@@ -1,0 +1,64 @@
+# Builds the ready-to-run Ariadne bundle (a Docker image) from this repository
+# and stores it in GitHub's own container registry:
+#
+#   ghcr.io/vance-zemke/ariadne-public
+#
+# It starts only when someone presses "Run workflow" on the Actions page,
+# or when a version tag such as v1.105.0-ariadne.1 is pushed.
+# It needs no passwords: GitHub gives each run its own temporary token.
+
+name: Ariadne bundle
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: ariadne-bundle
+  cancel-in-progress: true
+
+jobs:
+  bundle:
+    name: Build and push the bundle
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Bundle name and tags
+        id: meta
+        uses: docker/metadata-action@v6
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=raw,value=latest
+            type=ref,event=tag
+            type=sha
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Log in to GitHub's container registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: ./Dockerfile
+          push: true
+          platforms: linux/amd64
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
