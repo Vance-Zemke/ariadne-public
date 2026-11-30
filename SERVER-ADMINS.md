@@ -1,0 +1,171 @@
+# Running Ariadne on a Wanderer server: notes for server admins
+
+Last updated: 30 Nov 2026
+
+## In short
+
+Ariadne is a fork of Wanderer v1.105.0. It runs from one ready-made bundle (a Docker image), in place of Wanderer's own, on a server that already runs Wanderer's Community Edition with Docker.
+
+| What | Detail |
+| --- | --- |
+| Bundle name | `ghcr.io/vance-zemke/ariadne-public:latest` |
+| Replaces | `wandererltd/community-edition:latest` in `docker-compose.yml` |
+| Download | Public, no login needed, about 103 MB |
+| Platform | `linux/amd64` only. An ARM build can be added if a server needs it |
+| Source code | [github.com/Vance-Zemke/ariadne-public](https://github.com/Vance-Zemke/ariadne-public) |
+| Based on | Wanderer v1.105.0, the newest Wanderer release on 30 Nov 2026 |
+
+**The bundle has been built and its download tested. It has not been started on any server yet.** The first start on a second, parallel copy of the map is the first real run. Please start it there, not on the live map.
+
+Keys and passwords go only in your own settings file (`wanderer-conf.env`). None are in the bundle or in the public code.
+
+## Run Ariadne in place of Wanderer
+
+Set up a second copy of the [Community Edition](https://github.com/wanderer-industries/community-edition) folder exactly as for Wanderer, then change one line.
+
+1. In `docker-compose.yml`, in the service `wanderer`, change the bundle's name:
+
+    ```yaml
+    wanderer:
+      image: ghcr.io/vance-zemke/ariadne-public:latest
+    ```
+
+2. Leave the rest of `docker-compose.yml` as it is, including the `command:` line. That line runs `db createdb` and `db migrate` before the start, so the database is prepared without a separate step.
+3. Add the Ariadne lines to `wanderer-conf.env` (next section).
+4. Start it the usual way: `docker compose -f docker-compose.yml up -d`, with your reverse-proxy file added if you use one.
+5. On a fresh database, do Wanderer's normal first steps: log in with a first character, then open `/admin` and click "Update EVE DB Data".
+
+The other services of the Community Edition (`wanderer_db`, `eve-route-builder`, `wanderer-kills`) stay on Wanderer's own bundles. Ariadne's recipe file (`Dockerfile`) and its start script are Wanderer's, unchanged.
+
+## Settings lines Ariadne needs
+
+Ariadne reads every setting Wanderer reads, plus three lines in `wanderer-conf.env`.
+
+| Line in `wanderer-conf.env` | What it switches on | Without it |
+| --- | --- | --- |
+| `EVE_CLIENT_WITH_ASSETS_ID=<client id of the second EVE app>` | The asset features: the tick box "Access to character assets" on the Characters page, asset search, ship values | The asset features stay hidden. Everything else works |
+| `EVE_CLIENT_WITH_ASSETS_SECRET=<secret key of the second EVE app>` | The same; both lines are needed | The same |
+| `WANDERER_WEBHOOKS_ENABLED=true` | Discord messages: Wanderer's kill notifications and Ariadne's "My system alerts" pings | Alerts are still listed and marked on the map, but no Discord ping is sent |
+
+The settings file is read when the container is made, not at a restart. After a change, remove the container and make it again (`docker compose stop wanderer`, `docker compose rm wanderer`, then `up -d`).
+
+One Wanderer setting to leave alone: `WANDERER_LEGACY_CHARACTERS_PAGE_ENABLED`. Keep it unset or `false`. Ariadne's additions are on Wanderer's new Characters page; the old page has neither the comms name box nor the assets tick box.
+
+## The EVE app keys
+
+Ariadne uses two EVE apps: the normal one every Wanderer server already has, and a second one for the asset features. Both are made on [EVE's developer website](https://developers.eveonline.com/) the way Wanderer's Community Edition page describes: "MANAGE APPLICATIONS", "CREATE NEW APPLICATION", connection type "Authentication & API Access".
+
+| Item | App 1: the normal app | App 2: the assets app |
+| --- | --- | --- |
+| Needed for | Logging in, character locations, waypoints | "Access to character assets", asset search, ship values |
+| Already on a Wanderer server? | Yes | No, new for Ariadne |
+| Callback address | `https://[YOUR_DOMAIN]/auth/eve/callback` | The same address |
+| Lines in `wanderer-conf.env` | `EVE_CLIENT_ID`, `EVE_CLIENT_SECRET` | `EVE_CLIENT_WITH_ASSETS_ID`, `EVE_CLIENT_WITH_ASSETS_SECRET` |
+| Number of scopes | 5 | 8 (the same 5, plus 3) |
+
+Scopes for app 1, unchanged from Wanderer:
+
+- `esi-location.read_location.v1`
+- `esi-location.read_ship_type.v1`
+- `esi-location.read_online.v1`
+- `esi-ui.write_waypoint.v1`
+- `esi-search.search_structures.v1`
+
+Scopes for app 2: the five above, plus these three:
+
+- `esi-assets.read_assets.v1`
+- `esi-universe.read_structures.v1`
+- `esi-skills.read_skills.v1`
+
+Points to know:
+
+- `[YOUR_DOMAIN]` is the address of the copy the app is for. Ariadne builds the callback from `WEB_APP_URL`, so a second copy on its own address needs apps whose callback is that address.
+- Copy each app's Client ID and Secret Key from its settings page into `wanderer-conf.env`. Do not put them anywhere else.
+- Do not untick a scope on an app that is in use.
+- A character only uses app 2 when its owner ticks "Access to character assets" while adding it on the Characters page. Characters added without the tick use app 1 and work as in Wanderer.
+
+## The Discord ping for "My system alerts"
+
+Ariadne's alerts ping only the person who set the alert, through the map's own Discord webhook and Wanderer's own Discord sender. An admin sets up three things once per map; each player then adds one number of their own.
+
+The admin, once:
+
+1. `WANDERER_WEBHOOKS_ENABLED=true` in `wanderer-conf.env` (see above).
+2. In Discord, make a webhook for the channel the pings should appear in: the channel's cog, "Integrations", "Create Webhook", "Copy Webhook URL".
+3. In Ariadne, save that address on the map: Maps page (`/maps`), the cog on the map's tile, "Map Settings", tab "Notifications", box "Discord webhook URL", "Save". A green "Saved." appears, and "Send test message" posts a test into the channel.
+
+Alerts are sent even when "Discord kill notifications" on that tab is switched to "Disabled". The webhook address is a secret: anyone who has it can post into the channel.
+
+Each player, once:
+
+1. In Discord: settings, "Developer", switch "Developer Mode" on. Then right-click your own name in a server's member list and pick "Copy User ID".
+2. In Ariadne: right-click empty space on the wormhole map, "My system alerts", paste the number into "Discord user number:" and save. "Send test message" there sends a ping to that player only.
+
+Without steps 1 to 3 of the admin, players see "Discord messages are switched off on this server." or "This map has no Discord webhook yet." in the alerts window.
+
+Ariadne keeps alerts and Discord numbers in two tables it makes itself on first use (`al_alerts`, `al_alert_users`).
+
+## What differs from normal Wanderer
+
+For the server, Ariadne behaves like Wanderer v1.105.0: the same services, the same settings file, the same database layout.
+
+| Area | Wanderer v1.105.0 | Ariadne |
+| --- | --- | --- |
+| Database changes at the start | Wanderer's migrations | The same migrations, none added |
+| Own tables | None of these | Five, made by Ariadne itself on first use: `al_alerts`, `al_alert_users`, `al_comms_names`, `al_thera_added`, `al_thera_visited` |
+| Values saved in Wanderer's tables | Wanderer's | A few extra ones, such as an "IMM" connection lifetime and the map layout "Straight-line chains" |
+| Map systems layout of a new map | Wanderer's default | "Straight-line chains" |
+| Theme of a new user | Wanderer's default | "Ariadne Dark". Ariadne's features need an Ariadne theme; on Wanderer's themes it looks and works much like Wanderer |
+| Version shown in the app | 1.105.0 | 1.105.0, not changed |
+
+Three things follow for an admin:
+
+- **Wanderer versions.** Never start Ariadne on a database that a newer Wanderer than Ariadne's base has already changed. Today both are v1.105.0. When Wanderer releases a newer version, wait for an Ariadne bundle built on it.
+- **An existing map keeps its saved layout.** To use Ariadne's layout on a map that existed before: Maps page, the cog on the map's tile, "Map Settings", tab "Settings", "Map systems layout", pick "Straight-line chains".
+- **Going back to Wanderer on the same database is not tested.** Wanderer does not know Ariadne's extra values. Keep the live Wanderer and its database untouched until Ariadne has proved itself on the second copy.
+
+## Updating later, and going back
+
+A new Ariadne version replaces the bundle behind the name `latest`. Updating is Wanderer's own routine:
+
+```
+docker compose pull wanderer
+docker compose stop wanderer
+docker compose rm wanderer
+docker compose -f docker-compose.yml up -d
+```
+
+Back up the database before each update, as for Wanderer. The start runs any new database changes by itself.
+
+Every bundle also has a fixed name that never moves, of the form `ghcr.io/vance-zemke/ariadne-public:sha-5e4b47b` (this one is the first bundle, 30 Nov 2026). The list of all of them is on the [bundle's page on GitHub](https://github.com/Vance-Zemke/ariadne-public/pkgs/container/ariadne-public).
+
+| To | Do this |
+| --- | --- |
+| Stay on one version until you choose to update | Write its `sha-…` name in `docker-compose.yml` instead of `latest` |
+| Go back to the Ariadne version before an update | Write the earlier `sha-…` name, then stop, rm, up. If the update changed the database, restore the backup first |
+| Go back to Wanderer | Keep running the live Wanderer copy. Putting Wanderer's bundle onto a database Ariadne has used is not tested |
+
+## A choice for the admin: which database
+
+A second, parallel copy can have its own empty database, or a copy of the live map's database.
+
+| Choice | What it means for Ariadne |
+| --- | --- |
+| Its own empty database | The simplest first run. Maps, characters and access lists start from nothing |
+| A copy of the live database | Players see their real maps. The live copy must be on Wanderer v1.105.0 or older when the copy is taken, and the copy's address needs its own EVE apps and callback |
+
+Either works. Please do not point Ariadne at the live database itself.
+
+## How the bundle is made
+
+GitHub builds the bundle from the public code with one build file, [`.github/workflows/ariadne-bundle.yml`](https://github.com/Vance-Zemke/ariadne-public/blob/main/.github/workflows/ariadne-bundle.yml), and stores it in GitHub's own store for bundles (`ghcr.io`).
+
+| Step | What happens |
+| --- | --- |
+| 1. Start | Someone presses "Run workflow" on the repository's Actions page, or a version tag starting with `v` is pushed. Saving code alone starts nothing |
+| 2. Build | A GitHub machine checks out the code and runs Wanderer's own, unchanged `Dockerfile`. It builds on Wanderer's two public base bundles, `wandererltd/build-base` and `wandererltd/runner-base` |
+| 3. Store | The result is pushed as `latest`, as `sha-<commit>`, and as the version tag if there is one |
+
+The first build took about 9 minutes. The build file holds no keys or passwords: the login to GitHub's store uses the temporary token GitHub gives each run. It costs nothing on a public repository.
+
+Anyone who forks the repository can build their own bundle the same way; the bundle's name follows the fork's name.
