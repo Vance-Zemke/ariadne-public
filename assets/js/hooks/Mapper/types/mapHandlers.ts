@@ -32,6 +32,7 @@ export enum Commands {
   selectSystems = 'select_systems',
   linkSignatureToSystem = 'link_signature_to_system',
   signaturesUpdated = 'signatures_updated',
+  structuresUpdated = 'structures_updated', // Alliance Map theme
   systemCommentAdded = 'system_comment_added',
   systemCommentRemoved = 'system_comment_removed',
   characterActivityData = 'character_activity_data',
@@ -45,6 +46,8 @@ export enum Commands {
   pingAdded = 'ping_added',
   pingCancelled = 'ping_cancelled',
   pingBlocked = 'ping_blocked',
+  allianceRegionPings = 'alliance_region_pings', // Alliance Map theme: pings on the region map
+  allianceRegionBlip = 'alliance_region_blip', // Alliance Map theme: blips on the region map (job R)
 }
 
 export type Command =
@@ -71,6 +74,7 @@ export type Command =
   | Commands.centerSystem
   | Commands.linkSignatureToSystem
   | Commands.signaturesUpdated
+  | Commands.structuresUpdated
   | Commands.systemCommentAdded
   | Commands.systemCommentRemoved
   | Commands.systemCommentsUpdated
@@ -84,7 +88,9 @@ export type Command =
   | Commands.refreshTrackingData
   | Commands.pingAdded
   | Commands.pingCancelled
-  | Commands.pingBlocked;
+  | Commands.pingBlocked
+  | Commands.allianceRegionPings // Alliance Map theme
+  | Commands.allianceRegionBlip; // Alliance Map theme
 
 export type CommandInit = {
   systems: SolarSystemRawType[];
@@ -221,6 +227,7 @@ export interface CommandData {
   [Commands.centerSystem]: CommandCenterSystem;
   [Commands.linkSignatureToSystem]: CommandLinkSignatureToSystem;
   [Commands.signaturesUpdated]: CommandLinkSignaturesUpdated;
+  [Commands.structuresUpdated]: number | string; // Alliance Map theme: solar system id
   [Commands.characterActivityData]: CommandCharacterActivityData;
   [Commands.trackingCharactersData]: CommandTrackingCharactersData;
   [Commands.userSettingsUpdated]: CommandUserSettingsUpdated;
@@ -235,6 +242,8 @@ export interface CommandData {
   [Commands.pingAdded]: CommandPingAdded;
   [Commands.pingCancelled]: CommandPingCancelled;
   [Commands.pingBlocked]: CommandPingBlocked;
+  [Commands.allianceRegionPings]: unknown; // Alliance Map theme: {pings, now}
+  [Commands.allianceRegionBlip]: unknown; // Alliance Map theme: one blip
 }
 
 export interface MapHandlers {
@@ -251,6 +260,37 @@ export enum OutCommand {
   getRoutesBy = 'get_routes_by',
   getCharacterJumps = 'get_character_jumps',
   getStructures = 'get_structures',
+  getAllStructures = 'get_all_structures', // Alliance Map theme
+  getKspaceStats = 'get_kspace_stats', // Alliance Map theme: region map numbers
+  alTheraPopulate = 'al_thera_populate', // Alliance Map theme: "Populate connections" on Thera
+  getAllianceRoute = 'get_alliance_route', // Alliance Map theme: region map route strip
+  getAllianceHubJumps = 'get_alliance_hub_jumps', // Alliance Map theme: trade-hub jumps on wormhole-exit cards (job M)
+  getAllianceRegionPings = 'get_alliance_region_pings', // Alliance Map theme: pings on the region map
+  getAlliancePublicHoles = 'get_alliance_public_holes', // Alliance Map theme: Thera + Turnur holes (bug 18)
+  getAllianceStorms = 'get_alliance_storms', // Alliance Map theme: metaliminal storms (bug 89)
+  getAllianceSkyhooks = 'get_alliance_skyhooks', // Alliance Map theme: raidable Skyhooks (bug 172)
+  getAllianceWhEnds = 'get_alliance_wh_ends', // Alliance Map theme: arrow heads on wormhole lines (bug 187)
+  getAllianceAssets = 'get_alliance_assets', // Alliance Map theme: your characters' assets (bug 99)
+  refreshAllianceAssets = 'refresh_alliance_assets', // Alliance Map theme: "Refresh assets" (bug 99)
+  getAllianceAssetsDetail = 'get_alliance_assets_detail', // Alliance Map theme: assets "Details" window (bug 112)
+  searchAllianceAssets = 'search_alliance_assets', // Alliance Map theme: "Search assets" window (bug 150)
+  getAllianceSkill = 'get_alliance_skill', // Alliance Map theme: "Fetch skill level" (bug 113 part 2)
+  addAllianceRegionPing = 'add_alliance_region_ping', // Alliance Map theme
+  cancelAllianceRegionPing = 'cancel_alliance_region_ping', // Alliance Map theme
+  allianceRegionBlip = 'alliance_region_blip', // Alliance Map theme: blip on the region map (job R)
+  getAllianceGateMarks = 'get_alliance_gate_marks', // Alliance Map theme: bubbles / 'eyes' on gate lines (bug 189)
+  setAllianceGateBubble = 'set_alliance_gate_bubble', // Alliance Map theme (bug 189)
+  addAllianceGateEyes = 'add_alliance_gate_eyes', // Alliance Map theme (bug 189)
+  dropAllianceGateEyes = 'drop_alliance_gate_eyes', // Alliance Map theme (bug 189)
+  getAllianceAlerts = 'get_alliance_alerts', // Alliance Map theme: "My system alerts" (bug 160)
+  getAllianceAlertOptions = 'get_alliance_alert_options', // Alliance Map theme (bug 160)
+  getAllianceAlertMarks = 'get_alliance_alert_marks', // Alliance Map theme (bug 160)
+  findAllianceAlertSystems = 'find_alliance_alert_systems', // Alliance Map theme (bug 160)
+  addAllianceAlert = 'add_alliance_alert', // Alliance Map theme (bug 160)
+  removeAllianceAlert = 'remove_alliance_alert', // Alliance Map theme (bug 160)
+  setAllianceAlertActive = 'set_alliance_alert_active', // Alliance Map theme (bug 160)
+  setAllianceAlertDiscord = 'set_alliance_alert_discord', // Alliance Map theme (bug 160)
+  testAllianceAlert = 'test_alliance_alert', // Alliance Map theme (bug 160)
   getSignatures = 'get_signatures',
   getSystemStaticInfos = 'get_system_static_infos',
   getConnectionInfo = 'get_connection_info',

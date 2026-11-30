@@ -11,6 +11,7 @@ import {
   WdEveEntityPortraitSize,
   WdTooltipWrapper,
 } from '@/hooks/Mapper/components/ui-kit';
+import { pickPilotAlliance } from '@/hooks/Mapper/components/map/components/AllianceRegionMap/allianceRegionStore'; // Alliance Map theme
 import { WdCharStateWrapper } from '@/hooks/Mapper/components/characters/components/WdCharStateWrapper.tsx';
 
 interface CharactersProps {
@@ -34,6 +35,8 @@ export const Characters = ({ data }: CharactersProps) => {
       type: OutCommand.startTracking,
       data: { character_eve_id: character.eve_id },
     });
+    // Alliance Map theme (bug 59): our own pilot click, no zoom-in
+    if (pickPilotAlliance(character.eve_id, character.location?.solar_system_id?.toString())) return;
     emitMapEvent({
       name: Commands.centerSystem,
       data: character.location?.solar_system_id?.toString(),

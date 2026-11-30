@@ -110,6 +110,10 @@ defmodule WandererAppWeb.MapEventHandler do
     "get_routes",
     "get_routes_by",
     "get_user_routes",
+    # Alliance Map theme — region map route strip
+    "get_alliance_route",
+    # Alliance Map theme — job M: trade-hub jumps on wormhole-exit cards
+    "get_alliance_hub_jumps",
     "set_autopilot_waypoint",
     "add_hub",
     "delete_hub",
@@ -140,6 +144,11 @@ defmodule WandererAppWeb.MapEventHandler do
   @map_structures_ui_events [
     "update_structures",
     "get_structures",
+    "get_all_structures",
+    # Alliance Map theme: numbers for the k-space region map
+    "get_kspace_stats",
+    # Alliance Map theme: "Populate connections" on Thera (alliance_thera_fill.ex)
+    "al_thera_populate",
     "get_corporation_names",
     "get_corporation_ticker"
   ]
@@ -165,6 +174,48 @@ defmodule WandererAppWeb.MapEventHandler do
   @map_pings_ui_events [
     "add_ping",
     "cancel_ping"
+  ]
+
+  # Alliance Map theme — pings on the k-space region map (28 Oct 2026)
+  @alliance_region_pings_ui_events [
+    "get_alliance_region_pings",
+    "add_alliance_region_ping",
+    "cancel_alliance_region_ping",
+    "alliance_region_blip",
+    # bug 189: bubbles and 'eyes' on the region map's gate lines
+    "get_alliance_gate_marks",
+    "set_alliance_gate_bubble",
+    "add_alliance_gate_eyes",
+    "drop_alliance_gate_eyes",
+    # bug 18: public Thera + Turnur holes for the region map
+    "get_alliance_public_holes",
+    # bug 89: metaliminal storms for both maps
+    "get_alliance_storms",
+    # bug 172: raidable Skyhooks for the region map
+    "get_alliance_skyhooks",
+    # bug 187: arrow heads on wormhole lines
+    "get_alliance_wh_ends",
+    # bug 99: assets of your own characters (read only when asked)
+    "get_alliance_assets",
+    "refresh_alliance_assets",
+    "get_alliance_assets_detail",
+    # bug 150: asset search
+    "search_alliance_assets",
+    # bug 113 part 2: "Fetch skill level"
+    "get_alliance_skill"
+  ]
+
+  # Alliance Map theme — "My system alerts" (bug 160)
+  @alliance_alerts_ui_events [
+    "get_alliance_alerts",
+    "get_alliance_alert_options",
+    "find_alliance_alert_systems",
+    "get_alliance_alert_marks",
+    "add_alliance_alert",
+    "remove_alliance_alert",
+    "set_alliance_alert_active",
+    "set_alliance_alert_discord",
+    "test_alliance_alert"
   ]
 
   def handle_event(socket, %{event: event_name} = event)
@@ -206,6 +257,14 @@ defmodule WandererAppWeb.MapEventHandler do
   def handle_event(socket, %{event: event_name} = event)
       when event_name in @map_pings_events,
       do: MapPingsEventHandler.handle_server_event(event, socket)
+
+  # Alliance Map theme — pings on the k-space region map
+  def handle_event(socket, %{event: :alliance_region_pings} = event),
+    do: WandererAppWeb.AllianceRegionPingsEventHandler.handle_server_event(event, socket)
+
+  # Alliance Map theme — blips on the region map (job R)
+  def handle_event(socket, %{event: :alliance_region_blip} = event),
+    do: WandererAppWeb.AllianceRegionPingsEventHandler.handle_server_event(event, socket)
 
   def handle_event(socket, {ref, result}) when is_reference(ref) do
     Process.demonitor(ref, [:flush])
@@ -275,6 +334,16 @@ defmodule WandererAppWeb.MapEventHandler do
       when event in @map_pings_ui_events,
       do: MapPingsEventHandler.handle_ui_event(event, body, socket)
 
+  # Alliance Map theme — pings on the k-space region map
+  def handle_ui_event(event, body, socket)
+      when event in @alliance_region_pings_ui_events,
+      do: WandererAppWeb.AllianceRegionPingsEventHandler.handle_ui_event(event, body, socket)
+
+  # Alliance Map theme — "My system alerts" (bug 160)
+  def handle_ui_event(event, body, socket)
+      when event in @alliance_alerts_ui_events,
+      do: WandererAppWeb.AllianceAlertsEventHandler.handle_ui_event(event, body, socket)
+
   def handle_ui_event(
         event,
         body,
@@ -343,7 +412,7 @@ defmodule WandererAppWeb.MapEventHandler do
           type: type,
           ship_size_type: ship_size_type,
           locked: locked
-        } = _connection
+        } = connection
       ),
       do: %{
         id: "#{solar_system_source}_#{solar_system_target}",
@@ -352,9 +421,26 @@ defmodule WandererAppWeb.MapEventHandler do
         type: type,
         ship_size_type: ship_size_type,
         locked: locked,
+        # Alliance Map theme: bubbles / watchers on each connection end are kept in custom_info
+        custom_info: Map.get(connection, :custom_info),
+        # Alliance Map theme: when the lifetime countdown started, for the "at most … left" timer
+        start_time: al_connection_start_time(connection),
         source: "#{solar_system_source}",
         target: "#{solar_system_target}"
       }
+
+  # Alliance Map theme: the server's hidden start time of a connection's lifetime countdown
+  # (ISO 8601 text, or nil when not known yet)
+  defp al_connection_start_time(%{map_id: map_id, id: connection_id})
+       when not is_nil(map_id) and not is_nil(connection_id) do
+    case WandererApp.Cache.get("map_#{map_id}:conn_#{connection_id}:start_time") do
+      %DateTime{} = start_time -> DateTime.to_iso8601(start_time)
+      %NaiveDateTime{} = start_time -> NaiveDateTime.to_iso8601(start_time) <> "Z"
+      _ -> nil
+    end
+  end
+
+  defp al_connection_start_time(_connection), do: nil
 
   def map_ui_system(
         %{

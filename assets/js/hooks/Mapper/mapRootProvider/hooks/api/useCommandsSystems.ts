@@ -24,7 +24,7 @@ export const useCommandsSystems = () => {
   ref.current = { systems, systemSignatures, update, addSystemStatic, detailedKills };
 
   const addSystems = useCallback((systemsToAdd: CommandAddSystems) => {
-    const { update, addSystemStatic, systems } = ref.current;
+    const { update, addSystemStatic } = ref.current;
 
     systemsToAdd.forEach(sys => {
       if (sys.system_static_info) {
@@ -32,20 +32,22 @@ export const useCommandsSystems = () => {
       }
     });
 
+    // Alliance Map theme (16 Oct 2026): work on the LATEST list — see useCommandsConnections.ts
     update(
-      {
-        systems: [...systems.filter(sys => !systemsToAdd.some(x => sys.id === x.id)), ...systemsToAdd],
-      },
+      state => ({
+        systems: [...state.systems.filter(sys => !systemsToAdd.some(x => sys.id === x.id)), ...systemsToAdd],
+      }),
       true,
     );
   }, []);
 
   const removeSystems = useCallback((toRemove: CommandRemoveSystems) => {
-    const { update, systems } = ref.current;
+    const { update } = ref.current;
+    // Alliance Map theme (16 Oct 2026): work on the LATEST list — see useCommandsConnections.ts
     update(
-      {
-        systems: systems.filter(x => !toRemove.includes(parseInt(x.id))),
-      },
+      state => ({
+        systems: state.systems.filter(x => !toRemove.includes(parseInt(x.id))),
+      }),
       true,
     );
   }, []);

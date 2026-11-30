@@ -5,6 +5,10 @@ import { SolarSystemRawType } from '@/hooks/Mapper/types';
 import { WaypointSetContextHandler } from '@/hooks/Mapper/components/contexts/types.ts';
 import { ctxManager } from '@/hooks/Mapper/utils/contextManager.ts';
 import { useDeleteSystems } from '@/hooks/Mapper/components/contexts/hooks';
+import { isOldHomeStatus, setHomeLabel } from '@/hooks/Mapper/components/map/allianceHome'; // Alliance Map theme
+import { STATUSES } from '@/hooks/Mapper/components/map/constants.ts'; // Alliance Map theme
+import { useMapRootState } from '@/hooks/Mapper/mapRootProvider'; // Alliance Map theme
+import { AvailableThemes } from '@/hooks/Mapper/mapRootProvider/types.ts'; // Alliance Map theme
 // import { PingType } from '@/hooks/Mapper/types/ping.ts';
 
 interface UseContextMenuSystemHandlersProps {
@@ -26,8 +30,15 @@ export const useContextMenuSystemHandlers = ({
 
   const { deleteSystems } = useDeleteSystems();
 
-  const ref = useRef({ hubs, userHubs, system, systems, outCommand, deleteSystems });
-  ref.current = { hubs, userHubs, system, systems, outCommand, deleteSystems };
+  // Alliance Map theme
+  const {
+    storedSettings: { interfaceSettings },
+  } = useMapRootState();
+  const isAlliance =
+    interfaceSettings.theme === AvailableThemes.alliance || interfaceSettings.theme === AvailableThemes.allianceDark;
+
+  const ref = useRef({ hubs, userHubs, system, systems, outCommand, deleteSystems, isAlliance });
+  ref.current = { hubs, userHubs, system, systems, outCommand, deleteSystems, isAlliance };
 
   const open = useCallback((ev: any, systemId: string) => {
     setSystem(systemId);
@@ -143,9 +154,22 @@ export const useContextMenuSystemHandlers = ({
   }, []);
 
   const onSystemStatus = useCallback((status: number) => {
-    const { system, outCommand } = ref.current;
+    const { system, systems, outCommand, isAlliance } = ref.current;
     if (!system) {
       return;
+    }
+
+    // Alliance Map theme: a system that is home the OLD way (Status = Home) would lose its home look when
+    // another status replaces it, so give it the proper home marker first (allianceHome.ts). Undo treats
+    // both changes as one step (same system, within 1.5 s).
+    if (isAlliance && status !== STATUSES.home) {
+      const sys = systems.find(x => x.id === system);
+      if (sys && isOldHomeStatus(sys.status)) {
+        outCommand({
+          type: OutCommand.updateSystemLabels,
+          data: { system_id: system, value: setHomeLabel(sys.labels, true) },
+        });
+      }
     }
 
     outCommand({

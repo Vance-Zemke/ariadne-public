@@ -125,6 +125,9 @@ export const useMapRootHandlers = (ref: ForwardedRef<MapHandlers>) => {
             updateSystemSignatures(data as CommandSignaturesUpdated);
             break;
 
+          case Commands.structuresUpdated: // Alliance Map theme: map icons listen for it (allianceStructures.ts)
+            break;
+
           case Commands.linkSignatureToSystem: // USED
             setTimeout(() => {
               updateLinkSignatureToSystem(data as CommandLinkSignatureToSystem);
@@ -182,6 +185,9 @@ export const useMapRootHandlers = (ref: ForwardedRef<MapHandlers>) => {
             break;
           case Commands.pingBlocked:
             pingBlocked(data as CommandPingBlocked);
+            break;
+          case Commands.allianceRegionPings: // Alliance Map theme: read by the region map (allianceRegionPings.ts)
+          case Commands.allianceRegionBlip: // Alliance Map theme: read by the region map (allianceRegionBlips.ts)
             break;
           default:
             console.warn(`JOipP Interface handlers: Unknown command: ${type}`, data);

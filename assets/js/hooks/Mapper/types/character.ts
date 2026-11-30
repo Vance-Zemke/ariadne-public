@@ -33,6 +33,7 @@ export type CharacterTypeRaw = {
   corporation_id: number;
   corporation_name: string;
   corporation_ticker: string;
+  al_comms?: string | null; // Alliance Map theme — bug 71: the owner's comms name ("" when none)
 };
 
 export interface TrackingCharacter {

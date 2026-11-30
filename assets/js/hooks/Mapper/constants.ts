@@ -140,6 +140,12 @@ export const ALL_DEST_TYPES: DestinationType[] = [
     value: 'c1_c2_c3',
     whClassName: 'Z971_D382_L477',
   },
+  // Alliance Map theme — bug 217: a K162 that takes bigger ships than a C1 hole leads to a C2 or a C3
+  {
+    label: 'C2/C3',
+    value: 'c2_c3',
+    whClassName: 'D382_L477',
+  },
   {
     label: 'C4/C5',
     value: 'c4_c5',

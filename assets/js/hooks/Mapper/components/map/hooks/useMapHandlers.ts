@@ -115,6 +115,7 @@ export const useMapHandlers = (ref: ForwardedRef<MapHandlers>, onSelectionChange
           case Commands.pingCancelled:
           case Commands.routes:
           case Commands.signaturesUpdated:
+          case Commands.structuresUpdated:
           case Commands.linkSignatureToSystem:
           case Commands.detailedKillsUpdated:
           case Commands.characterActivityData:
@@ -122,6 +123,8 @@ export const useMapHandlers = (ref: ForwardedRef<MapHandlers>, onSelectionChange
           case Commands.updateActivity:
           case Commands.updateTracking:
           case Commands.userSettingsUpdated:
+          case Commands.allianceRegionPings: // Alliance Map theme
+          case Commands.allianceRegionBlip: // Alliance Map theme
             // do nothing
             break;
 

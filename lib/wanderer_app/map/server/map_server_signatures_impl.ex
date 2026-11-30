@@ -142,6 +142,10 @@ defmodule WandererApp.Map.Server.SignaturesImpl do
     # 5. Broadcast to any live subscribers
     Impl.broadcast!(map_id, :signatures_updated, system.solar_system_id)
 
+    # Alliance Map theme: signatures of Thera holes are linked to the other end from EVE Scout's list
+    if added_ids != [] or updated_ids != [],
+      do: WandererApp.Server.AllianceTheraFill.sigs_changed(map_id, system.solar_system_id)
+
     # ADDITIVE: Also broadcast to external event system (webhooks/WebSocket)
     # Send individual signature events
     Enum.each(added_sigs, fn sig ->

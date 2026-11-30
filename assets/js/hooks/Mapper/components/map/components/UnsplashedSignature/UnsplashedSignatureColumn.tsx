@@ -58,8 +58,10 @@ export const UnsplashedSignatureColumn = ({ signatures, wormholesData }: Unsplas
       const svg = svgRef.current;
       if (!svg) return;
       const rect = svg.getBoundingClientRect();
-      const localX = e.clientX - rect.left;
-      const localY = e.clientY - rect.top;
+      // Alliance Map (bug 236): the map's zoom scales the drawing on screen, so turn screen px back into drawing units
+      const k = rect.width > 0 ? svgWidth / rect.width : 1;
+      const localX = (e.clientX - rect.left) * k;
+      const localY = (e.clientY - rect.top) * k;
 
       const col = Math.floor(localX / (PILL_W + GAP));
       const row = Math.floor(localY / (PILL_H + GAP));
@@ -70,7 +72,7 @@ export const UnsplashedSignatureColumn = ({ signatures, wormholesData }: Unsplas
       const idx = withinPill ? row * COLS + col : -1;
       setHoveredIndex(idx < count ? idx : -1);
     },
-    [count],
+    [count, svgWidth],
   );
 
   const onMouseLeave = useCallback(() => setHoveredIndex(-1), []);
@@ -82,8 +84,10 @@ export const UnsplashedSignatureColumn = ({ signatures, wormholesData }: Unsplas
     const svgRect = svgRef.current.getBoundingClientRect();
     const col = hoveredIndex % COLS;
     const row = Math.floor(hoveredIndex / COLS);
-    tooltipX = svgRect.left + col * (PILL_W + GAP) + PILL_W / 2;
-    tooltipY = svgRect.top + row * (PILL_H + GAP) - 4;
+    // Alliance Map (bug 236): the same scale the other way, so the text sits over the mark at every map zoom
+    const k = svgWidth > 0 ? svgRect.width / svgWidth : 1;
+    tooltipX = svgRect.left + (col * (PILL_W + GAP) + PILL_W / 2) * k;
+    tooltipY = svgRect.top + row * (PILL_H + GAP) * k - 4;
   }
 
   return (

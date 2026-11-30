@@ -5,6 +5,7 @@ import type { PageCharacter, PageCharactersViewMode } from './types';
 import { PageCharactersStatus } from './types';
 import { usePageCharacters } from './PageCharactersProvider';
 import { AddCharacterCard } from './components/AddCharacterCard';
+import { AllianceAssetsScope, AllianceCommsBar } from './components/AlliancePageCharacters';
 import { CharacterCard } from './components/CharacterCard';
 import { CharactersTable } from './components/CharactersTable';
 import { EveCharactersView } from './components/EveCharactersView';
@@ -65,6 +66,7 @@ export const PageCharactersPage = (_props: PageCharactersPageProps) => {
   } = usePageCharacters();
   const [authorizeOpen, setAuthorizeOpen] = useState(false);
   const [trackWallet, setTrackWallet] = useState(false);
+  const [trackAssets, setTrackAssets] = useState(false); // Alliance Map theme (bug 235)
   const [deleteTarget, setDeleteTarget] = useState<PageCharacter | null>(null);
   const isEveView = viewMode === 'eve';
   const isTableView = viewMode === 'table';
@@ -95,11 +97,12 @@ export const PageCharactersPage = (_props: PageCharactersPageProps) => {
 
   const openAuthorize = (_character?: PageCharacter) => {
     setTrackWallet(false);
+    setTrackAssets(false);
     setAuthorizeOpen(true);
   };
 
   const submitAuthorization = async () => {
-    await authorizeCharacter(trackWallet);
+    await authorizeCharacter(trackWallet, trackAssets);
   };
 
   const confirmDelete = () => {
@@ -227,6 +230,8 @@ export const PageCharactersPage = (_props: PageCharactersPageProps) => {
             </div>
           )}
 
+          <AllianceCommsBar />
+
           {!promoHidden && !isEveView && (
             <aside className={styles.promoBanner}>
               <div className="flex items-center gap-3 text-sm text-stone-300">
@@ -303,7 +308,7 @@ export const PageCharactersPage = (_props: PageCharactersPageProps) => {
           <div>
             <div className="mb-2 flex items-end justify-between gap-4">
               <h3 className="text-xs font-medium uppercase tracking-wider text-stone-300">Requested ESI scopes</h3>
-              <span className="text-[10px] text-stone-600">Required scopes cannot be changed</span>
+              <span className="text-[11px] text-stone-400">Required scopes cannot be changed</span>
             </div>
 
             <div className="divide-y divide-white/5 border border-white/10 bg-black/20">
@@ -318,7 +323,7 @@ export const PageCharactersPage = (_props: PageCharactersPageProps) => {
                   />
                   <span className="min-w-0">
                     <span className="block text-xs text-stone-300">{scope.label}</span>
-                    <code className="mt-0.5 block text-[10px] text-stone-600">{scope.value}</code>
+                    <code className="mt-0.5 block text-[11px] text-stone-400">{scope.value}</code>
                   </span>
                 </label>
               ))}
@@ -333,13 +338,15 @@ export const PageCharactersPage = (_props: PageCharactersPageProps) => {
                   />
                   <span className="min-w-0">
                     <span className="block text-xs text-stone-200">{WALLET_AUTHORIZATION_SCOPE.label}</span>
-                    <code className="mt-0.5 block text-[10px] text-stone-500">{WALLET_AUTHORIZATION_SCOPE.value}</code>
+                    <code className="mt-0.5 block text-[11px] text-stone-400">{WALLET_AUTHORIZATION_SCOPE.value}</code>
                     <span className="mt-1 block text-[11px] text-stone-500">
                       Optional. Allows Wanderer to display this character&apos;s wallet balance.
                     </span>
                   </span>
                 </label>
               )}
+
+              <AllianceAssetsScope checked={trackAssets} onChange={setTrackAssets} />
             </div>
           </div>
         </div>

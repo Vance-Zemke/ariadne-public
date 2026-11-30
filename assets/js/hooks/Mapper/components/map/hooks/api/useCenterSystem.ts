@@ -19,7 +19,11 @@ export const useCenterSystem = () => {
     if (!systemNode) {
       return;
     }
-    ref.current.rf.setCenter(systemNode.position.x, systemNode.position.y, { duration: 1000 });
+    // Alliance Map theme: keep the person's zoom (without `zoom` React Flow goes to the map's highest zoom)
+    ref.current.rf.setCenter(systemNode.position.x, systemNode.position.y, {
+      duration: 1000,
+      zoom: ref.current.rf.getZoom(),
+    });
 
     ref.current.update({ systemHighlighted: systemId });
 

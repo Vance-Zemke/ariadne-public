@@ -18,6 +18,7 @@ export enum TimeStatus {
   _16h,
   _24h,
   _48h,
+  imminent, // new: likely to collapse in the next ~10 minutes (appended last so existing numeric values don't shift)
 }
 
 export enum ShipSizeStatus {
@@ -41,4 +42,7 @@ export type SolarSystemConnection = {
   target: string;
 
   type?: ConnectionType;
+
+  custom_info?: string | null; // Alliance Map theme: bubbles / watchers on each end (JSON)
+  start_time?: string | null; // Alliance Map theme: when the lifetime countdown started (ISO time, from the server)
 };

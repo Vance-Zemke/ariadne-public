@@ -1,0 +1,24 @@
+// Alliance Map theme — "at most … left" timer (17 Oct 2026)
+
+@keyframes al-left-past-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+// past the latest close: the lifetime word box is the pink of the IMM labels (red on a connection is for bubbles
+// only, 28 Nov 2026; it was red)
+.PastBadge {
+  background-color: #ac2083 !important;
+  color: #d0d4d8 !important; // pale grey writing, white glared (28 Nov 2026)
+}
+
+// past the latest close, in the Connection Info panel: pink text (it was red)
+.PastText {
+  color: #f11ab2;
+  font-weight: bold;
+}
+
+// ... and flashes (same speed as IMM), only while "Flash on 1 hour left" is ticked (28 Nov 2026)
+.PastFlash {
+  animation: al-left-past-pulse 0.7s ease-in-out infinite;
+}

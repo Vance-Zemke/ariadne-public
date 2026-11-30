@@ -18,6 +18,9 @@ import classes from './CharacterCard.module.scss';
 import { ZKB_ICON } from '@/hooks/Mapper/icons';
 import { charEveWhoLink, charZKBLink } from '@/hooks/Mapper/helpers/linkHelpers.ts';
 import { WdCharStateWrapper } from '../../characters/components';
+// Alliance Map theme — bug 71 comms name
+import { useAllianceAppearance } from '@/hooks/Mapper/components/map/allianceAppearance';
+import { commsOf } from '@/hooks/Mapper/components/map/components/AllianceComms/allianceComms';
 
 export type CharacterCardProps = {
   compact?: boolean;
@@ -65,6 +68,9 @@ export const CharacterCard = ({
 
   ...char
 }: CharacterCardInnerProps) => {
+  // Alliance Map theme — bug 71: "(Timmy)" after the name ("Show comms name everywhere" is fixed on since 27 Nov 2026)
+  const commsAll = useAllianceAppearance().commsEverywhere !== 0;
+  const comms = commsAll ? char.al_comms || commsOf(char.eve_id) : '';
   const handleSelect = useCallback(() => {
     emitMapEvent({
       name: Commands.centerSystem,
@@ -118,6 +124,7 @@ export const CharacterCard = ({
               >
                 {char.name}
               </span>
+              {comms && <span className="flex-shrink-0 text-gray-400 ml-1">({comms})</span>}
               {showTicker && <span className="flex-shrink-0 text-gray-400 ml-1">[{tickerText}]</span>}
             </div>
           </div>
@@ -164,6 +171,7 @@ export const CharacterCard = ({
               >
                 {char.name}
               </span>
+              {comms && <span className="flex-shrink-0 text-gray-400 ml-1">({comms})</span>}
               {showTicker && <span className="flex-shrink-0 text-gray-400 ml-1">[{tickerText}]</span>}
             </div>
           </div>
@@ -272,6 +280,7 @@ export const CharacterCard = ({
             >
               {char.name}
             </span>
+            {comms && <span className="flex-shrink-0 text-gray-400 ml-1">({comms})</span>}
             {showTicker && <span className="flex-shrink-0 text-gray-400 ml-1">[{tickerText}]</span>}
 
             <div className={clsx('flex gap-1 items-center h-full ml-[6px]')}>

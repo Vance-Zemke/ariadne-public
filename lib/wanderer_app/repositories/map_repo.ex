@@ -4,7 +4,7 @@ defmodule WandererApp.MapRepo do
   require Logger
 
   @default_map_options %{
-    "layout" => "left_to_right",
+    "layout" => "straight_chains",
     "store_custom_labels" => "false",
     "show_linked_signature_id" => "false",
     "show_linked_signature_id_temp_name" => "false",

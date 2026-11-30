@@ -8,8 +8,10 @@ defmodule WandererAppWeb.MapStructuresEventHandler do
 
   alias WandererAppWeb.MapCoreEventHandler
 
-  def handle_server_event(%{event: :structures_updated, payload: _solar_system_id}, socket) do
+  # Alliance Map theme: tell this browser's map that a system's structures changed (icons on the map refresh)
+  def handle_server_event(%{event: :structures_updated, payload: solar_system_id}, socket) do
     socket
+    |> WandererAppWeb.MapEventHandler.push_map_event("structures_updated", solar_system_id)
   end
 
   def handle_server_event(event, socket),
@@ -31,6 +33,53 @@ defmodule WandererAppWeb.MapStructuresEventHandler do
         {:reply, %{structures: []}, socket}
     end
   end
+
+  # Alliance Map theme: every structure on the map at once, grouped by solar system id,
+  # so each system box can show its structure icons (F = Fortizar, A = Astrahus...)
+  def handle_ui_event(
+        "get_all_structures",
+        _event,
+        %{assigns: %{map_id: map_id, map_loaded?: true}} = socket
+      ) do
+    case MapSystem.read_visible_by_map(%{map_id: map_id}) do
+      {:ok, systems} ->
+        all =
+          systems
+          |> Enum.map(fn system ->
+            {to_string(system.solar_system_id), get_system_structures(system.id)}
+          end)
+          |> Enum.reject(fn {_id, list} -> list == [] end)
+          |> Map.new()
+
+        {:reply, %{structures: all}, socket}
+
+      _ ->
+        {:reply, %{structures: %{}}, socket}
+    end
+  end
+
+  def handle_ui_event("get_all_structures", _event, socket),
+    do: {:reply, %{structures: %{}}, socket}
+
+  # Alliance Map theme: jumps / player kills / rats for the systems on the k-space region map
+  # (public EVE + zKillboard numbers, the same for everyone — see WandererApp.Server.AllianceKspaceStats)
+  def handle_ui_event("get_kspace_stats", %{"system_ids" => ids}, socket) when is_list(ids),
+    do: {:reply, WandererApp.Server.AllianceKspaceStats.get(Enum.take(ids, 2000)), socket}
+
+  # Alliance Map theme: "Populate connections" on Thera — Thera and its EVE Scout exits straight away
+  def handle_ui_event(
+        "al_thera_populate",
+        _event,
+        %{assigns: %{map_id: map_id, user_permissions: %{update_system: true}}} = socket
+      ) do
+    WandererApp.Server.AllianceTheraFill.populate(map_id)
+    {:reply, %{ok: true}, socket}
+  end
+
+  def handle_ui_event("al_thera_populate", _event, socket), do: {:reply, %{ok: false}, socket}
+
+  def handle_ui_event("get_kspace_stats", _event, socket),
+    do: {:reply, %{jumps: %{}, rats: %{}, kills: %{}, kills_source: "esi"}, socket}
 
   def handle_ui_event(
         "get_structures",

@@ -6,17 +6,27 @@ import { getSystemById } from '@/hooks/Mapper/helpers';
 import clsx from 'clsx';
 import { STATUS_COLOR_CLASSES, STATUS_NAMES, STATUSES_ORDER } from '@/hooks/Mapper/components/map/constants.ts';
 import { GRADIENT_MENU_ACTIVE_CLASSES } from '@/hooks/Mapper/constants.ts';
+import { STATUSES } from '@/hooks/Mapper/components/map/constants.ts'; // Alliance Map theme
+import { useMapRootState } from '@/hooks/Mapper/mapRootProvider'; // Alliance Map theme
+import { AvailableThemes } from '@/hooks/Mapper/mapRootProvider/types.ts'; // Alliance Map theme
 
 export const useStatusMenu = (
   systems: SolarSystemRawType[],
   systemId: string | undefined,
   onSystemStatus: (val: number) => void,
 ): (() => MenuItem) => {
-  const ref = useRef({ onSystemStatus, systemId, systems });
-  ref.current = { onSystemStatus, systemId, systems };
+  // Alliance Map theme: home is its own marker (pencil icon -> "Home system" tick box), so the old
+  // "Home" status is left out of this menu on Alliance themes (allianceHome.ts)
+  const {
+    storedSettings: { interfaceSettings },
+  } = useMapRootState();
+  const isAlliance =
+    interfaceSettings.theme === AvailableThemes.alliance || interfaceSettings.theme === AvailableThemes.allianceDark;
+  const ref = useRef({ onSystemStatus, systemId, systems, isAlliance });
+  ref.current = { onSystemStatus, systemId, systems, isAlliance };
 
   return useCallback(() => {
-    const { onSystemStatus, systemId, systems } = ref.current;
+    const { onSystemStatus, systemId, systems, isAlliance } = ref.current;
     const system = systemId ? getSystemById(systems, systemId) : undefined;
 
     if (!system) {
@@ -28,7 +38,8 @@ export const useStatusMenu = (
     }
 
     const isSelectedStatus = system.status;
-    const statusList = system.status ? STATUSES_ORDER : STATUSES_ORDER.slice(1);
+    const allStatuses = system.status ? STATUSES_ORDER : STATUSES_ORDER.slice(1);
+    const statusList = isAlliance ? allStatuses.filter(x => x !== STATUSES.home) : allStatuses; // Alliance Map theme
 
     const menuItem: MenuItem = {
       label: 'Status',

@@ -251,6 +251,15 @@ defmodule WandererApp.Esi.ApiClient do
         opts
       )
 
+  # Alliance Map theme — bug 99 assets: one page (params: page) of a character's assets, NOT cached
+  # (WandererApp.Server.AllianceAssets keeps only a small summary)
+  def get_character_assets(character_eve_id, opts \\ []),
+    do: get_character_auth_data(character_eve_id, "assets", opts)
+
+  # Alliance Map theme — bug 113 part 2 "Fetch skill level": a character's trained skills, NOT cached
+  def get_character_skills(character_eve_id, opts \\ []),
+    do: get_character_auth_data(character_eve_id, "skills", opts)
+
   def get_character_location(character_eve_id, opts \\ []),
     do: get_character_auth_data(character_eve_id, "location", opts ++ @cache_opts)
 
@@ -858,6 +867,8 @@ defmodule WandererApp.Esi.ApiClient do
     refresh_token_result =
       WandererApp.Ueberauth.Strategy.Eve.OAuth.get_refresh_token([],
         with_wallet: WandererApp.Character.can_track_wallet?(character),
+        # Alliance Map theme — bug 99 assets: keep the login fresh with the assets EVE app
+        with_assets: WandererApp.Character.can_read_assets?(character),
         is_admin?: WandererApp.Character.can_track_corp_wallet?(character),
         tracking_pool: tracking_pool,
         token: %OAuth2.AccessToken{refresh_token: refresh_token}

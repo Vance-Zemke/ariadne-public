@@ -36,6 +36,12 @@ import { SETTINGS_KEYS, SIGNATURE_WINDOW_ID, SignatureSettingsType } from '@/hoo
 import { useClipboard, useHotkey } from '@/hooks/Mapper/hooks';
 import useMaxWidth from '@/hooks/Mapper/hooks/useMaxWidth';
 import { useMapRootState } from '@/hooks/Mapper/mapRootProvider';
+import { sigColourVars } from '../AllianceSigColours/allianceSigColours'; // Alliance Map theme
+import sigClasses from '../AllianceSigColours/AllianceSigColours.module.scss'; // Alliance Map theme — bug 188
+import {
+  setAllianceSigRowSystem,
+  useAllianceHoverSystem,
+} from '@/hooks/Mapper/components/map/components/AllianceSigHover/allianceSigHover'; // Alliance Map theme — bug 188, bug 222
 import { useToast } from '@/hooks/Mapper/ToastProvider';
 import { formatSignaturesForClipboard } from '../helpers/formatSignaturesForClipboard';
 import { isSignatureEnabledByFilters } from '../helpers/isSignatureEnabledByFilters';
@@ -95,6 +101,12 @@ export const SystemSignaturesContent = ({
   } = useMapRootState();
 
   const tableRef = useRef<HTMLDivElement>(null);
+  // Alliance Map theme — bug 188: the system under the mouse on the wormhole map
+  const hoverSys = useAllianceHoverSystem();
+  useEffect(() => {
+    if (!hoverSys) return;
+    tableRef.current?.querySelector('tr.al-sig-hover-link')?.scrollIntoView({ block: 'nearest' });
+  }, [hoverSys]);
   const tooltipRef = useRef<WdTooltipHandlers>(null);
 
   const isCompact = useMaxWidth(tableRef, COMPACT_MAX_WIDTH);
@@ -250,12 +262,17 @@ export const SystemSignaturesContent = ({
   const onRowMouseEnter = useCallback((e: DataTableRowMouseEvent) => {
     setHoveredSignature(e.data as SystemSignature);
     tooltipRef.current?.show(e.originalEvent);
+    // Alliance Map theme — bug 222: the system this signature leads to gets a highlight on the wormhole map
+    const linked = (e.data as SystemSignature)?.linked_system?.solar_system_id;
+    setAllianceSigRowSystem(linked != null ? `${linked}` : null);
   }, []);
 
   const onRowMouseLeave = useCallback(() => {
     setHoveredSignature(null);
     tooltipRef.current?.hide();
+    setAllianceSigRowSystem(null); // Alliance Map theme — bug 222
   }, []);
+  useEffect(() => () => setAllianceSigRowSystem(null), []); // Alliance Map theme — bug 222
 
   const refVars = useRef({ settings, selectedSignatures, settingsSignatures, settingsSignaturesUpdate });
   refVars.current = { settings, selectedSignatures, settingsSignatures, settingsSignaturesUpdate };
@@ -267,15 +284,19 @@ export const SystemSignaturesContent = ({
         return '';
       }
 
-      return getSignatureRowClass(
+      const cls = getSignatureRowClass(
         rowData,
         refVars.current.selectedSignatures || [],
         refVars.current.settings[SETTINGS_KEYS.COLOR_BY_TYPE] as boolean,
         glowingRows,
         systemId,
       );
+      // Alliance Map theme — bug 188: this signature leads to the system under the mouse
+      const leadsToHover =
+        !!hoverSys && !!rowData.linked_system && `${rowData.linked_system.solar_system_id}` === hoverSys;
+      return leadsToHover ? `${cls} ${sigClasses.SigHoverLink} al-sig-hover-link` : cls;
     },
-    [glowingRows, systemId],
+    [glowingRows, systemId, hoverSys],
   );
 
   const handleSortSettings = useCallback((e: DataTableStateEvent) => {
@@ -287,7 +308,11 @@ export const SystemSignaturesContent = ({
   }, []);
 
   return (
-    <div ref={tableRef} className="flex h-full min-h-0 flex-col">
+    <div
+      ref={tableRef}
+      className="flex h-full min-h-0 flex-col"
+      style={sigColourVars(settings[SETTINGS_KEYS.ALLIANCE_SIG_COLOURS])}
+    >
       {filteredSignatures.length === 0 ? (
         <div className="w-full h-full flex justify-center items-center select-none text-stone-400/80 text-sm">
           No signatures

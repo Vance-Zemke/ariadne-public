@@ -63,3 +63,8 @@
     }
   }
 }
+
+/* Alliance Map theme: a tab longer than the window (Appearance) gets its scroll bar back */
+.tabViewContent :global(.p-tabview-panels) {
+  overflow-y: auto;
+}

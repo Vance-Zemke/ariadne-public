@@ -1,0 +1,370 @@
+// Alliance Map theme — bug 112: the assets "Details" window (wormhole map)
+.Title {
+  flex: 1;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+.TitleTotal {
+  color: #b7791f;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+:global(.alliance-dark-theme) .TitleTotal {
+  color: #fbbf24;
+}
+// selected value: on its own, right-hand end of the title bar, billions cyan / millions green (6 Nov 2026)
+.TitleValue {
+  margin-left: auto;
+  margin-right: 12px;
+  font-size: 14px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.ValB {
+  color: #0e7490;
+}
+.ValM {
+  color: #15803d;
+}
+:global(.alliance-dark-theme) .ValB {
+  color: #22d3ee;
+}
+:global(.alliance-dark-theme) .ValM {
+  color: #4ade80;
+}
+.Body {
+  font-size: 13px;
+}
+.Note {
+  opacity: 0.6;
+  font-size: 12px;
+}
+.Totals {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 2px 16px;
+  width: max-content;
+  margin-bottom: 8px;
+}
+.Num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.Head {
+  color: #b7791f;
+  font-weight: 700;
+  margin: 10px 0 4px;
+}
+:global(.alliance-dark-theme) .Head {
+  color: #fbbf24;
+}
+.Table {
+  width: 100%;
+  border-collapse: collapse;
+  th {
+    text-align: left;
+    font-weight: 600;
+    opacity: 0.7;
+    padding: 2px 6px;
+  }
+  // number column titles sit right above their numbers (7 Nov 2026)
+  th.Num {
+    text-align: right;
+  }
+  td {
+    padding: 2px 6px;
+    border-top: 1px solid rgba(127, 127, 127, 0.25);
+  }
+}
+.Head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.Group {
+  margin: 1px 0;
+}
+.GroupHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 4px;
+  border-radius: 4px;
+}
+.Clickable {
+  cursor: pointer;
+  &:hover {
+    background: rgba(127, 127, 127, 0.15);
+  }
+}
+.GroupName {
+  font-weight: 600;
+}
+.Chevron {
+  font-size: 0.8rem;
+  opacity: 0.8;
+}
+.Items {
+  margin: 0 0 6px 28px;
+  width: calc(100% - 28px);
+}
+.Tick {
+  cursor: pointer;
+  width: 14px;
+  height: 14px;
+}
+.HullCell {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+// freighters + jump freighters: red bold, so you know to untick them if you want (6 Nov 2026)
+.Freighter {
+  color: #dc2626;
+  font-weight: 700;
+}
+:global(.alliance-dark-theme) .Freighter {
+  color: #f87171;
+}
+// headings stand out: gold text on a shaded band (6 Nov 2026: "make the headings a little more obvious")
+.Head,
+.GroupHead {
+  background: rgba(183, 121, 31, 0.12);
+  border-radius: 4px;
+  padding: 3px 6px;
+}
+.GroupName {
+  color: #b7791f;
+  font-weight: 700;
+}
+:global(.alliance-dark-theme) .Head,
+:global(.alliance-dark-theme) .GroupHead {
+  background: rgba(251, 191, 36, 0.12);
+}
+:global(.alliance-dark-theme) .GroupName {
+  color: #fbbf24;
+}
+.Group + .Group {
+  margin-top: 3px;
+}
+// an unticked heading: greyed out, not in the totals
+.Off {
+  opacity: 0.45;
+}
+.Buttons {
+  display: flex;
+  gap: 8px;
+  margin-top: 12px;
+}
+// printing: only our printable copy is shown on paper
+.Print {
+  display: none;
+}
+@media print {
+  :global(body.alAssetsPrinting) > *:not(.Print) {
+    display: none !important;
+  }
+  :global(body.alAssetsPrinting) > .Print {
+    display: block;
+    color: #000;
+    background: #fff;
+    font-size: 11px;
+    padding: 12px;
+  }
+}
+// bug 113 suitcases (7 Nov 2026)
+.Suitcases {
+  margin-bottom: 10px;
+}
+.SuitBody {
+  margin: 2px 0 0 4px;
+}
+.SuitSpace {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+.Owner {
+  color: #9a5b13;
+}
+:global(.alliance-dark-theme) .Owner {
+  color: #d99a52;
+}
+// readable in both themes (7 Nov 2026: "quite dark on a dark background")
+.Select {
+  font-size: 12px;
+  font-weight: 600; // 7 Nov 2026: the number was too thin to read
+  padding: 1px 4px;
+  border: 1px solid rgba(127, 127, 127, 0.6);
+  border-radius: 3px;
+}
+// 7 Nov 2026 ("too bright", white on white): colours from the theme setting (the window is outside the map's
+// theme box); color-scheme makes Chrome draw the open list in the same colours
+.Select.SelectLight {
+  color-scheme: light;
+  background-color: #ffffff;
+  color: #111827;
+  option {
+    background-color: #ffffff;
+    color: #111827;
+  }
+  option:checked {
+    background-color: #dbeafe;
+    color: #111827;
+  }
+}
+.Select.SelectDark {
+  color-scheme: dark;
+  background-color: #1f2937;
+  color: #cbd5e1; // soft light grey, not the brightest white (7 Nov 2026)
+  border-color: rgba(203, 213, 225, 0.35);
+  option {
+    background-color: #1f2937;
+    color: #cbd5e1;
+  }
+  option:checked {
+    background-color: #374151;
+    color: #e2e8f0;
+  }
+}
+// the owner's row in the "Fetch skill level" list (same colours as .Owner; the list sits outside the theme box)
+.MenuOwnerLight :global(.p-menuitem-text) {
+  color: #9a5b13 !important;
+  font-weight: 600;
+}
+.MenuOwnerDark :global(.p-menuitem-text) {
+  color: #d99a52 !important;
+  font-weight: 600;
+}
+// the green tick + level after "Fetch skill level" worked
+.Fetched {
+  font-size: 11px;
+  font-weight: 700;
+  color: #22c55e; // readable on light and dark
+  white-space: nowrap;
+  cursor: default;
+}
+.FetchBtn {
+  font-size: 11px;
+  padding: 0 6px;
+  border: 1px solid rgba(127, 127, 127, 0.5);
+  border-radius: 3px;
+  cursor: pointer;
+  white-space: nowrap;
+  &:hover {
+    border-color: #8b5cf6;
+  }
+}
+// bug 113 part 2: a freighter type we don't know the skill for
+.FetchOff {
+  opacity: 0.6;
+  cursor: help;
+  &:hover {
+    border-color: rgba(127, 127, 127, 0.5);
+  }
+}
+// bug 113 part 2: "couldn't read" etc. under the skill drop-down
+.SkillMsg {
+  display: block;
+  color: #dc2626;
+  font-size: 11px;
+  white-space: normal;
+  max-width: 260px;
+}
+// bug 113 part 2: grey note rows in the "Fetch skill level" list
+.MenuNote {
+  :global {
+    .p-menuitem-content,
+    .p-menuitem-content:hover {
+      background-color: initial !important;
+    }
+  }
+}
+.MenuNoteText {
+  padding: 0.5rem 0.75rem;
+  opacity: 0.6;
+  white-space: nowrap;
+  cursor: default;
+  font-size: 0.85rem;
+}
+.Remove {
+  font-size: 0.75rem;
+  color: #dc2626;
+  padding: 2px;
+  border-radius: 3px;
+}
+.AddRow {
+  margin: 6px 0;
+}
+// 7 Nov 2026: bigger, on a pale green bar, so it's clear at a glance
+.Fits {
+  font-size: 15px;
+  font-weight: 700;
+  margin: 6px 0;
+  padding: 6px 10px;
+  border-radius: 4px;
+}
+.FitsLight {
+  background: #dcfce7;
+  color: #166534;
+  border: 1px solid #86efac;
+}
+.FitsDark {
+  background: #14532d;
+  color: #86efac; // soft green, not bright white
+  border: 1px solid #166534;
+}
+.NoFit {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #dc2626;
+  font-weight: 700;
+  margin: 4px 0;
+  padding: 2px 4px;
+  border-radius: 4px;
+}
+:global(.alliance-dark-theme) .NoFit {
+  color: #f87171;
+}
+.Warn {
+  color: #dc2626;
+  font-weight: 700;
+}
+:global(.alliance-dark-theme) .Warn {
+  color: #f87171;
+}
+// bug 114: "Reading from EVE…" next to the buttons, red pulsing like the card menu
+.Reading {
+  align-self: center;
+  color: #dc2626;
+  font-size: 12px;
+  animation: alDetailPulse 1.2s ease-in-out infinite;
+}
+@keyframes alDetailPulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+// bug 113: the suitcase tick boxes are green - they choose suitcases, they don't leave volume out (7 Nov 2026)
+.SuitTick {
+  // Tailwind's form styles colour a ticked box with "color", the browser's own box with accent-color
+  accent-color: #16a34a !important;
+  color: #16a34a !important;
+}
+// "Space used" has room for "1,139,970 / 1,139,970 m³ (100%)" (7 Nov 2026: "a little crowded")
+.SpaceCol {
+  min-width: 260px;
+}
+.SuitHead {
+  text-align: center !important;
+  width: 1%;
+  white-space: nowrap;
+}

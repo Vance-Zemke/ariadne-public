@@ -6,10 +6,10 @@ import { BUILT_IN_TOOLTIP_OPTIONS } from './constants.ts';
 const MASS_STATUS = [
   {
     id: MassState.verge,
-    label: 'Verge',
+    label: 'CRIT',
     className: 'bg-red-400 hover:!bg-red-400',
     inactiveClassName: 'bg-red-400/30',
-    description: 'Mass status: Verge of collapse',
+    description: 'Mass status: Verge of collapse (critical)',
   },
   {
     id: MassState.half,
@@ -31,12 +31,15 @@ export interface WdMassStatusSelectorProps {
   massStatus?: MassState;
   onChangeMassStatus(massStatus: MassState): void;
   className?: string;
+  // Alliance Map theme: clicking the already-picked button again sends this value (un-picks it)
+  deselectValue?: MassState;
 }
 
 export const WdMassStatusSelector = ({
   massStatus = MassState.normal,
   onChangeMassStatus,
   className,
+  deselectValue,
 }: WdMassStatusSelectorProps) => {
   return (
     <form>
@@ -54,7 +57,9 @@ export const WdMassStatusSelector = ({
               { [x.inactiveClassName]: massStatus !== x.id },
               x.className,
             )}
-            onClick={() => onChangeMassStatus(x.id)}
+            onClick={() =>
+              onChangeMassStatus(deselectValue !== undefined && massStatus === x.id ? deselectValue : x.id)
+            }
           >
             {x.label}
           </WdButton>

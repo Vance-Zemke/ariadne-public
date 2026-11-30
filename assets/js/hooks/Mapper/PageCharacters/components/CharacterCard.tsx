@@ -15,6 +15,7 @@ import {
   isUnknownStructure,
 } from '../utils';
 import styles from './CharacterCard.module.scss';
+import { AllianceAssetsCardRow } from './AlliancePageCharacters';
 
 export interface CharacterCardProps {
   character: PageCharacter;
@@ -123,6 +124,7 @@ export const CharacterCard = ({ character, showBalance, deleting, onAuthorize, o
             <dd className={styles.balanceValue}>{formatWalletBalance(character.wallet_balance)}</dd>
           </>
         )}
+        <AllianceAssetsCardRow character={character} />
       </dl>
 
       <div className={styles.toolbar}>

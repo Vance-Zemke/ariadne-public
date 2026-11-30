@@ -37,12 +37,15 @@ export interface WdShipSizeSelectorProps {
   shipSize?: ShipSizeStatus;
   onChangeShipSize(shipSize: ShipSizeStatus): void;
   className?: string;
+  // Alliance Map theme: clicking the already-picked button again sends this value (un-picks it)
+  deselectValue?: ShipSizeStatus;
 }
 
 export const WdShipSizeSelector = ({
   shipSize = ShipSizeStatus.large,
   onChangeShipSize,
   className,
+  deselectValue,
 }: WdShipSizeSelectorProps) => {
   return (
     <form>
@@ -64,7 +67,9 @@ export const WdShipSizeSelector = ({
                 { [style.inactiveClassName]: shipSize !== size },
                 style.className,
               )}
-              onClick={() => onChangeShipSize(size)}
+              onClick={() =>
+                onChangeShipSize(deselectValue !== undefined && shipSize === size ? deselectValue : size)
+              }
             >
               <span className="text-[11px] font-bold">{SHIP_SIZES_NAMES_SHORT[size]}</span>
             </WdButton>

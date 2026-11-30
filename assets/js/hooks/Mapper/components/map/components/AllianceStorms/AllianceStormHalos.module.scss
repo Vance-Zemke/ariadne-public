@@ -1,0 +1,17 @@
+// Alliance Map theme — bug 103: all storm swirls in one layer at the back of React Flow's viewport
+// (the viewport is its own stacking context, so z-index -1 = behind its lines and cards, still above the background)
+.Layer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+.Halo {
+  position: absolute;
+  pointer-events: none;
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+}

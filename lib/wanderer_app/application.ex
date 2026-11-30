@@ -162,6 +162,8 @@ defmodule WandererApp.Application do
           WandererApp.Server.ServerStatusTracker,
           WandererApp.Server.TheraDataFetcher,
           WandererApp.Server.TurnurDataFetcher,
+          # Alliance Map theme: jumps / kills / rats for the k-space region map
+          WandererApp.Server.AllianceKspaceStats,
           {WandererApp.Character.TrackerPoolSupervisor, []},
           {WandererApp.Map.MapPoolSupervisor, []},
           WandererApp.Character.TrackerManager,

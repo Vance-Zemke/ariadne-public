@@ -11,6 +11,17 @@ import { InputText } from 'primereact/inputtext';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { MarkdownEditor } from '@/hooks/Mapper/components/mapInterface/components/MarkdownEditor';
 import { SYSTEM_CUSTOM_LABEL_MAX_LENGTH } from '@/hooks/Mapper/constants/system.ts';
+import { AvailableThemes } from '@/hooks/Mapper/mapRootProvider/types.ts'; // Alliance Map theme
+import {
+  HOME_LABEL,
+  HOME_NAME_MAX,
+  homeNameOf,
+  isAllianceHome,
+  isOldHomeStatus,
+  withHomeName,
+} from '@/hooks/Mapper/components/map/allianceHome'; // Alliance Map theme
+import { STATUSES } from '@/hooks/Mapper/components/map/constants'; // Alliance Map theme
+import { noteWriter, withNotes } from '@/hooks/Mapper/components/map/allianceNoteAge'; // Alliance Map theme
 
 interface SystemSettingsDialog {
   systemId: string;
@@ -20,9 +31,12 @@ interface SystemSettingsDialog {
 
 export const SystemSettingsDialog = ({ systemId, visible, setVisible }: SystemSettingsDialog) => {
   const {
-    data: { systems, systemCustomLabelMaxLength },
+    data: { systems, systemCustomLabelMaxLength, characters, userCharacters, mainCharacterEveId },
     outCommand,
   } = useMapRootState();
+  // Alliance Map theme: who is writing, for the hover on a hand-written name / label (allianceNoteAge.ts)
+  const writerRef = useRef('');
+  writerRef.current = noteWriter(characters, userCharacters, mainCharacterEveId, systemId);
 
   const isTempSystemNameEnabled = useMapGetOption('show_temp_system_name') === 'true';
 
@@ -33,22 +47,85 @@ export const SystemSettingsDialog = ({ systemId, visible, setVisible }: SystemSe
   const [label, setLabel] = useState('');
   const [temporaryName, setTemporaryName] = useState('');
   const [description, setDescription] = useState('');
+  // Alliance Map theme: "Home system" tick box (allianceHome.ts)
+  const [home, setHome] = useState(false);
+  const [homeName, setHomeName] = useState(''); // Alliance Map theme — bug 104: custom word instead of "Home"
+  const {
+    storedSettings: { interfaceSettings },
+  } = useMapRootState();
+  const isAlliance =
+    interfaceSettings.theme === AvailableThemes.alliance || interfaceSettings.theme === AvailableThemes.allianceDark;
   const inputRef = useRef<HTMLInputElement>();
 
-  const ref = useRef({ name, description, temporaryName, label, outCommand, systemId, system, systemStaticInfo });
-  ref.current = { name, description, label, temporaryName, outCommand, systemId, system, systemStaticInfo };
+  const ref = useRef({
+    name,
+    description,
+    temporaryName,
+    label,
+    outCommand,
+    systemId,
+    system,
+    systemStaticInfo,
+    home,
+    isAlliance,
+    homeName, // Alliance Map theme — bug 104
+  });
+  ref.current = {
+    name,
+    description,
+    label,
+    temporaryName,
+    outCommand,
+    systemId,
+    system,
+    systemStaticInfo,
+    home,
+    isAlliance,
+    homeName, // Alliance Map theme — bug 104
+  };
 
   const handleSave = useCallback(() => {
-    const { name, description, label, temporaryName, outCommand, systemId, system, systemStaticInfo } = ref.current;
+    const {
+      name,
+      description,
+      label,
+      temporaryName,
+      outCommand,
+      systemId,
+      system,
+      systemStaticInfo,
+      home,
+      isAlliance,
+      homeName, // Alliance Map theme — bug 104
+    } = ref.current;
 
     const outLabel = new LabelsManager(system?.labels ?? '');
+    const oldLabel = outLabel.customLabel ?? ''; // Alliance Map theme
     outLabel.updateCustomLabel(label);
+    // Alliance Map theme: when the name / label was written and by whom (allianceNoteAge.ts)
+    const realName = systemStaticInfo?.solar_system_name ?? '';
+    const ownName = (s?: string | null) => ((s ?? '').trim() === realName ? '' : (s ?? '').trim());
+    const noteTexts = {
+      n: { old: ownName(system?.name), now: ownName(name) },
+      l: { old: oldLabel, now: label },
+    };
+    // Alliance Map theme: home marker on/off (only on Alliance themes; other themes leave it as it is)
+    if (isAlliance) {
+      outLabel.delLabels(['', HOME_LABEL]);
+      if (home) outLabel.addLabels([HOME_LABEL]);
+      if (!home && isOldHomeStatus(system?.status)) {
+        outCommand({ type: OutCommand.updateSystemStatus, data: { system_id: systemId, value: STATUSES.unknown } });
+      }
+    }
 
     outCommand({
       type: OutCommand.updateSystemLabels,
       data: {
         system_id: systemId,
-        value: outLabel.toString(),
+        // Alliance Map theme — bug 104 + the notes for the hover on a hand-written text
+        value: isAlliance
+          ? withNotes(withHomeName(outLabel.toString(), home ? homeName : ''), noteTexts, writerRef.current)
+          : outLabel.toString(),
       },
     });
 
@@ -108,6 +185,8 @@ export const SystemSettingsDialog = ({ systemId, visible, setVisible }: SystemSe
     setLabel(labels.customLabel);
     setTemporaryName(system.temporary_name || '');
     setDescription(system.description || '');
+    setHome(isAllianceHome(system.labels, system.status)); // Alliance Map theme
+    setHomeName(homeNameOf(system.labels)); // Alliance Map theme — bug 104
   }, []);
 
   return (
@@ -210,6 +289,37 @@ export const SystemSettingsDialog = ({ systemId, visible, setVisible }: SystemSe
                     onChange={e => setTemporaryName(e.target.value)}
                   />
                 </IconField>
+              </div>
+            )}
+
+            {isAlliance && (
+              // Alliance Map theme: home is its own marker, so a home can also have a status (Dangerous…)
+              <div className="flex items-center gap-3">
+                <label
+                  className="flex items-center gap-2 cursor-pointer whitespace-nowrap"
+                  title="Marks this as a home system: bigger, rounded, home colours (Map settings → Appearance → Home system). Shared with everyone on the map. You can still give it a status like Dangerous. Several systems can be home."
+                >
+                  <input
+                    type="checkbox"
+                    checked={home}
+                    onChange={e => setHome(e.target.checked)}
+                    className="w-4 h-4 accent-sky-500 cursor-pointer"
+                  />
+                  Home system
+                </label>
+                {/* bug 104 (7 Nov 2026): a custom word shown on the card instead of "Home". Always there (greyed
+                    when Home isn't ticked) so nothing moves when the tick box changes */}
+                <span className={home ? 'whitespace-nowrap' : 'whitespace-nowrap opacity-40'}>Home Name:</span>
+                <InputText
+                  className="flex-1 min-w-0"
+                  placeholder="Home"
+                  value={homeName}
+                  maxLength={HOME_NAME_MAX}
+                  disabled={!home}
+                  autoComplete="off"
+                  title={'Set a "home name", it helps differentiate homes when multiple homes are used.'}
+                  onChange={e => setHomeName(e.target.value)}
+                />
               </div>
             )}
 

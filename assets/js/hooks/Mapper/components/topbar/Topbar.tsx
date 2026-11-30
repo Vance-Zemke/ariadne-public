@@ -4,6 +4,7 @@ import { WithChildren } from '@/hooks/Mapper/types/common.ts';
 import clsx from 'clsx';
 import { useMemo } from 'react';
 import { Characters } from '../characters/Characters';
+import { AllianceFollowMe } from '../map/components/AllianceRegionMap/AllianceFollowMe'; // Alliance Map theme
 
 const Topbar = ({ children }: WithChildren) => {
   const {
@@ -24,6 +25,7 @@ const Topbar = ({ children }: WithChildren) => {
     >
       <span className="flex-1"></span>
       <span className="mr-2"></span>
+      <AllianceFollowMe /> {/* Alliance Map theme (bug 63): Follow me on the wormhole map */}
       <div className="flex gap-1 items-center">
         <Characters data={charsToShow} />
       </div>

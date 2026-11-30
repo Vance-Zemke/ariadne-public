@@ -17,10 +17,17 @@ import { isWormholeSpace } from '@/hooks/Mapper/components/map/helpers/isWormhol
 import { getSystemStaticInfo } from '@/hooks/Mapper/mapRootProvider/hooks/useLoadSystemStatic';
 import { MapAddIcon, MapDeleteIcon } from '@/hooks/Mapper/icons';
 import { PingType } from '@/hooks/Mapper/types';
+import { OutCommand } from '@/hooks/Mapper/types/mapHandlers'; // Alliance Map theme
+import { THERA_ID } from '@/hooks/Mapper/components/map/components/AllianceScout/allianceScout'; // Alliance Map theme
 import { useMapRootState } from '@/hooks/Mapper/mapRootProvider';
 import clsx from 'clsx';
 import { MenuItem } from 'primereact/menuitem';
 import { MenuItemWithInfo, WdMenuItem } from '@/hooks/Mapper/components/ui-kit';
+import { AvailableThemes } from '@/hooks/Mapper/mapRootProvider/types.ts'; // Alliance Map theme
+import { STATUS_NAMES, STATUSES } from '@/hooks/Mapper/components/map/constants'; // Alliance Map theme
+import { startRegionJump } from '@/hooks/Mapper/components/map/components/AllianceRegionMap/allianceRegionStore'; // Alliance Map theme
+import { useAllianceWhRouteMenu } from '@/hooks/Mapper/components/map/components/AllianceRegionMap/allianceWhRouteMenu'; // Alliance Map theme
+import { useAllianceAssetsMenu } from '@/hooks/Mapper/components/map/components/AllianceAssets/useAllianceAssetsMenu'; // Alliance Map theme — bug 99 assets
 
 export const useContextMenuSystemItems = ({
   onDeleteSystem,
@@ -53,7 +60,14 @@ export const useContextMenuSystemItems = ({
 
   const {
     data: { pings, isSubscriptionActive },
+    storedSettings: { interfaceSettings }, // Alliance Map theme
+    outCommand, // Alliance Map theme
   } = useMapRootState();
+  // Alliance Map theme: home is its own tick box in the Edit window (allianceHome.ts), not a Status
+  const isAlliance =
+    interfaceSettings.theme === AvailableThemes.alliance || interfaceSettings.theme === AvailableThemes.allianceDark;
+  const getAssetsMenu = useAllianceAssetsMenu(systemId, isAlliance); // Alliance Map theme — bug 99 assets
+  const getWhRouteMenu = useAllianceWhRouteMenu(systemId, isAlliance); // Alliance Map theme
 
   const ping = useMemo(() => (pings.length === 1 ? pings[0] : undefined), [pings]);
   const isShowPingBtn = useMemo(() => {
@@ -95,8 +109,34 @@ export const useContextMenuSystemItems = ({
         },
       },
       { separator: true },
+      // Alliance Map theme: dotlan-style region map for k-space systems (18 Oct 2026)
+      ...(isAlliance && !isWormholeSpace(systemStaticInfo.system_class)
+        ? [
+            { label: 'Go to region map', icon: PrimeIcons.MAP, command: () => startRegionJump(systemId) },
+            { separator: true },
+          ]
+        : []),
+      // Alliance Map theme: Thera and every EVE Scout exit as real systems, straight away (12 Nov 2026)
+      ...(isAlliance && systemId === THERA_ID && canManageSystem
+        ? [
+            {
+              label: 'Populate connections',
+              icon: PrimeIcons.SITEMAP,
+              command: () => outCommand({ type: OutCommand.alTheraPopulate, data: {} }),
+            },
+            { separator: true },
+          ]
+        : []),
       getTags(),
-      getStatus(),
+      // Alliance Map theme: no "Home" in the Status list (home is set in the Edit window)
+      (() => {
+        const st = getStatus();
+        if (!isAlliance) return st;
+        return {
+          ...st,
+          items: (st.items as MenuItem[] | undefined)?.filter(i => i.label !== STATUS_NAMES[STATUSES.home]),
+        };
+      })(),
       ...getLabels(),
       ...getWaypointMenu(systemId, systemStaticInfo.system_class),
       {
@@ -109,6 +149,9 @@ export const useContextMenuSystemItems = ({
         command: onHubToggle,
       },
       ...getUserRoutes(),
+      // Alliance Map theme: a route to this system, wormhole or k-space, in parts where needed (17 Nov 2026)
+      ...getWhRouteMenu(),
+      ...getAssetsMenu(), // Alliance Map theme — bug 99 assets (5 Nov 2026: after the route rows)
       { separator: true },
       ...getJumpMenu(systemId, systemStaticInfo.system_class),
       { separator: true },
@@ -206,5 +249,9 @@ export const useContextMenuSystemItems = ({
     onTogglePing,
     ping,
     isShowPingBtn,
+    isAlliance,
+    getAssetsMenu, // Alliance Map theme — bug 99 assets
+    getWhRouteMenu, // Alliance Map theme
+    outCommand, // Alliance Map theme
   ]);
 };

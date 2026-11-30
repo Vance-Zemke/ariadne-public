@@ -8,8 +8,13 @@ import {
   SettingsTypes,
   SIGNATURE_SETTINGS,
 } from '@/hooks/Mapper/components/mapInterface/widgets/SystemSignatures/constants.ts';
-import { DEFAULT_SIGNATURE_SETTINGS, SignatureSettingsType } from '@/hooks/Mapper/constants/signatures.ts';
+import {
+  DEFAULT_SIGNATURE_SETTINGS,
+  SETTINGS_KEYS,
+  SignatureSettingsType,
+} from '@/hooks/Mapper/constants/signatures.ts'; // Alliance Map theme: + SETTINGS_KEYS
 import { WdButton } from '@/hooks/Mapper/components/ui-kit';
+import { AllianceSigColoursTab } from '../AllianceSigColours/AllianceSigColoursTab'; // Alliance Map theme
 
 interface SystemSignatureSettingsDialogProps {
   settings: SignatureSettingsType;
@@ -89,6 +94,14 @@ export const SystemSignatureSettingsDialog = ({
                 <div className="my-2 border-t border-stone-700/50"></div>
                 {SIGNATURE_SETTINGS.uiOther.map(renderSetting)}
               </div>
+            </TabPanel>
+            {/* Alliance Map theme: colour per signature group */}
+            <TabPanel header="Appearance">
+              <AllianceSigColoursTab
+                value={settings[SETTINGS_KEYS.ALLIANCE_SIG_COLOURS]}
+                colorByType={!!settings[SETTINGS_KEYS.COLOR_BY_TYPE]}
+                onChange={next => setSettings(prev => ({ ...prev, [SETTINGS_KEYS.ALLIANCE_SIG_COLOURS]: next }))}
+              />
             </TabPanel>
           </TabView>
         </div>

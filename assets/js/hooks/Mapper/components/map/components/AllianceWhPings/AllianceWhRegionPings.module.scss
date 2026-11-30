@@ -1,0 +1,113 @@
+// Alliance Map theme — region map pings shown on the WORMHOLE map too (29 Oct 2026 bug list)
+// same look as the region map's pings (AllianceRegionMap.module.scss "pings on the region map")
+.Root {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  overflow: hidden;
+}
+.Svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.Outline {
+  fill: none;
+  stroke: #22c55e;
+}
+.Ring {
+  fill: none;
+  stroke: #22c55e;
+  transform-box: fill-box;
+  transform-origin: center;
+  opacity: 0;
+  animation: alWhRegionPingRing 2.4s linear infinite;
+}
+// start big, shrink onto the system, fading out as they get close (same as the rally rings)
+@keyframes alWhRegionPingRing {
+  0% {
+    transform: scale(1);
+    opacity: 0;
+  }
+  10% {
+    opacity: 0.95;
+  }
+  100% {
+    transform: scale(0.08);
+    opacity: 0;
+  }
+}
+.LeadUnder {
+  stroke: #000000;
+}
+.Lead {
+  stroke: #ffffff;
+}
+.LabelBox {
+  fill: rgba(255, 252, 240, 0.92);
+  stroke: #16a34a;
+  stroke-width: 2;
+  stroke-dasharray: 7 5;
+}
+.Msg {
+  font-family: Shentox, Rogan, sans-serif;
+  font-size: 16px;
+  font-weight: 800;
+  font-style: italic;
+  fill: #166534;
+}
+.In {
+  font-family: Shentox, Rogan, sans-serif;
+  font-size: 15px;
+  font-weight: 700;
+  font-style: italic;
+  fill: #166534;
+}
+.Sub {
+  font-family: Shentox, Rogan, sans-serif;
+  font-size: 13px;
+  font-weight: 600;
+  fill: #57606a;
+}
+.Who {
+  fill: #2563eb;
+  font-weight: 700;
+}
+// Alliance Dark and Wanderer's own (dark) themes
+:global(.alliance-dark-theme) .LabelBox,
+.Wanderer .LabelBox {
+  fill: rgba(22, 32, 26, 0.92);
+  stroke: #4ade80;
+}
+:global(.alliance-dark-theme) .Msg,
+:global(.alliance-dark-theme) .In,
+.Wanderer .Msg,
+.Wanderer .In {
+  fill: #86efac;
+}
+:global(.alliance-dark-theme) .Sub,
+.Wanderer .Sub {
+  fill: #8b949e;
+}
+:global(.alliance-dark-theme) .Who,
+.Wanderer .Who {
+  fill: #60a5fa;
+}
+// bug 11 (30 Oct 2026): the small green circle on the chosen wormhole end / structure icon
+.Centre {
+  fill: none;
+  stroke: #16a34a;
+  pointer-events: none;
+}
+// bug 12 (30 Oct 2026): a wormhole's J number on a rally label — light grey in dark (feedback: stands out from the green, white too bright)
+.WhNum {
+  fill: #57606a;
+}
+:global(.alliance-dark-theme) .WhNum,
+.Wanderer .WhNum {
+  fill: #b8c0c8;
+}

@@ -10,10 +10,10 @@ export const useCharacterAuthorization = (
   const { show: showToast } = useToast();
 
   return useCallback(
-    async (trackWallet: boolean) => {
+    async (trackWallet: boolean, trackAssets = false) => {
       const reply = await outCommand<PageCharactersCommandReply>({
         type: PageCharactersOutCommand.authorize,
-        data: { track_wallet: trackWallet },
+        data: { track_wallet: trackWallet, track_assets: trackAssets },
       });
 
       if (!reply.ok) {

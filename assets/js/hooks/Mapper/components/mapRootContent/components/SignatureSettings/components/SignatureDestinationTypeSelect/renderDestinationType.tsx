@@ -13,7 +13,7 @@ export const renderDestinationType = (option: DestinationType) => {
     return renderNoValue();
   }
 
-  if (['c1_c2_c3', 'c4_c5'].includes(value)) {
+  if (['c1_c2_c3', 'c2_c3', 'c4_c5'].includes(value)) {
     const arr = whClassName.split('_');
 
     return (

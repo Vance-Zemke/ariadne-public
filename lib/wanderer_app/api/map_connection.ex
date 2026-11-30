@@ -190,13 +190,16 @@ defmodule WandererApp.Api.MapConnection do
     read :get_link_pairs_advanced do
       argument(:map_id, :string, allow_nil?: false)
       argument(:include_mass_crit, :boolean, allow_nil?: false)
-      argument(:include_eol, :boolean, allow_nil?: false)
+      # Alliance Map: these two replace include_eol (time_status 1 = 1H, 7 = IMM)
+      argument(:avoid_1h, :boolean, allow_nil?: false)
+      argument(:avoid_imm, :boolean, allow_nil?: false)
       argument(:include_frig, :boolean, allow_nil?: false)
 
       filter(
         expr(
           map_id == ^arg(:map_id) and (^arg(:include_mass_crit) or mass_status != 2) and
-            (^arg(:include_eol) or time_status != 1) and
+            (^arg(:avoid_1h) == false or time_status != 1) and
+            (^arg(:avoid_imm) == false or time_status != 7) and
             (^arg(:include_frig) or ship_size_type != 0)
         )
       )

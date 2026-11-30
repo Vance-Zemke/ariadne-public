@@ -77,6 +77,17 @@ defmodule WandererApp.Map do
     end
   end
 
+  # Alliance Map theme (16 Oct 2026): change ONE part of the cached map (systems / connections) inside
+  # Cachex's lock. Wanderer used to read the whole list, change it, and write it back in two separate
+  # steps, so two changes at the same moment could overwrite each other — e.g. a deleted connection
+  # came back as an invisible "ghost" in the cache and then could not be added again.
+  defp update_map_key(map_id, key, fun) do
+    Cachex.get_and_update(:map_cache, map_id, fn
+      nil -> {:commit, %{key => fun.(Map.new())}}
+      map -> {:commit, Map.put(map, key, fun.(Map.get(map, key) || Map.new()))}
+    end)
+  end
+
   def update_map(map_id, map_update) do
     Cachex.get_and_update(:map_cache, map_id, fn map ->
       case map do
@@ -475,46 +486,25 @@ defmodule WandererApp.Map do
   end
 
   def add_system(map_id, %{solar_system_id: solar_system_id} = system) do
-    systems = map_id |> get_map!() |> Map.get(:systems, Map.new())
-
-    case not Map.has_key?(systems, solar_system_id) do
-      true ->
-        map_id
-        |> update_map(%{systems: Map.put(systems, solar_system_id, system)})
-
-        :ok
-
-      _ ->
-        :ok
-    end
+    # Alliance Map theme: atomic (see update_map_key)
+    update_map_key(map_id, :systems, &Map.put_new(&1, solar_system_id, system))
+    :ok
   end
 
   def update_system_by_solar_system_id(
         map_id,
         update
       ) do
-    updated_systems =
-      map_id |> get_map!() |> Map.get(:systems, Map.new()) |> update_by_solar_system_id(update)
-
-    map_id
-    |> update_map(%{systems: updated_systems})
+    # Alliance Map theme: atomic (see update_map_key)
+    update_map_key(map_id, :systems, &update_by_solar_system_id(&1, update))
 
     :ok
   end
 
   def remove_system(map_id, solar_system_id) do
-    systems = map_id |> get_map!() |> Map.get(:systems, Map.new())
-
-    case systems |> Map.get(solar_system_id) do
-      nil ->
-        :ok
-
-      _system ->
-        map_id
-        |> update_map(%{systems: Map.drop(systems, [solar_system_id])})
-
-        :ok
-    end
+    # Alliance Map theme: atomic (see update_map_key)
+    update_map_key(map_id, :systems, &Map.delete(&1, solar_system_id))
+    :ok
   end
 
   def remove_systems(_map_id, []), do: :ok
@@ -574,21 +564,14 @@ defmodule WandererApp.Map do
         %{solar_system_source: solar_system_source, solar_system_target: solar_system_target} =
           connection
       ) do
-    connections = map_id |> get_map!() |> Map.get(:connections, Map.new())
+    # Alliance Map theme: atomic (see update_map_key)
+    update_map_key(map_id, :connections, fn connections ->
+      if is_connection_exist?(connections, connection),
+        do: connections,
+        else: Map.put_new(connections, "#{solar_system_source}_#{solar_system_target}", connection)
+    end)
 
-    case not (connections |> is_connection_exist?(connection)) do
-      true ->
-        map_id
-        |> update_map(%{
-          connections:
-            Map.put_new(connections, "#{solar_system_source}_#{solar_system_target}", connection)
-        })
-
-        :ok
-
-      _ ->
-        :ok
-    end
+    :ok
   end
 
   def is_connection_exist?(
@@ -605,13 +588,12 @@ defmodule WandererApp.Map do
         %{solar_system_source: solar_system_source, solar_system_target: solar_system_target} =
           connection
       ) do
-    connections = map_id |> get_map!() |> Map.get(:connections, Map.new())
-
-    map_id
-    |> update_map(%{
-      connections:
-        Map.put(connections, "#{solar_system_source}_#{solar_system_target}", connection)
-    })
+    # Alliance Map theme: atomic (see update_map_key)
+    update_map_key(
+      map_id,
+      :connections,
+      &Map.put(&1, "#{solar_system_source}_#{solar_system_target}", connection)
+    )
 
     :ok
   end
@@ -621,12 +603,12 @@ defmodule WandererApp.Map do
         %{solar_system_source: solar_system_source, solar_system_target: solar_system_target} =
           _connection
       ) do
-    connections = map_id |> get_map!() |> Map.get(:connections, Map.new())
-
-    map_id
-    |> update_map(%{
-      connections: Map.drop(connections, ["#{solar_system_source}_#{solar_system_target}"])
-    })
+    # Alliance Map theme: atomic (see update_map_key)
+    update_map_key(
+      map_id,
+      :connections,
+      &Map.delete(&1, "#{solar_system_source}_#{solar_system_target}")
+    )
 
     :ok
   end

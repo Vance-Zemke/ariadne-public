@@ -1,0 +1,48 @@
+// Alliance Map theme (bug 235): the comms name bar and the "assets too" mark of the React Characters page.
+
+.commsBar {
+  padding: 0.75rem 1rem;
+  @apply border-stone-800 bg-stone-900/60;
+  border-width: 1px;
+  border-style: solid;
+  text-align: left;
+}
+
+.commsRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.commsLabel {
+  @apply text-stone-200;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.commsNow {
+  color: #d99a52;
+  font-size: 0.875rem;
+}
+
+.commsNote {
+  @apply text-green-400;
+  font-size: 0.75rem;
+}
+
+.commsNoteBad {
+  @apply text-red-300;
+  font-size: 0.75rem;
+}
+
+.commsHelp {
+  margin-top: 0.5rem;
+  @apply text-stone-400;
+  font-size: 0.75rem;
+  line-height: 1.1rem;
+}
+
+.assetsToo {
+  color: #d99a52;
+}

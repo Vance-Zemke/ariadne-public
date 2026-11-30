@@ -270,6 +270,9 @@ config :ueberauth, Ueberauth,
            "esi-location.read_location.v1 esi-location.read_ship_type.v1 esi-location.read_online.v1 esi-ui.write_waypoint.v1 esi-search.search_structures.v1",
          wallet_scope:
            "esi-location.read_location.v1 esi-location.read_ship_type.v1 esi-location.read_online.v1 esi-ui.write_waypoint.v1 esi-search.search_structures.v1 esi-wallet.read_character_wallet.v1",
+         # Alliance Map theme — bug 99 assets: its own EVE app (EVE_CLIENT_WITH_ASSETS_ID / _SECRET), like the wallet one
+         assets_scope:
+           "esi-location.read_location.v1 esi-location.read_ship_type.v1 esi-location.read_online.v1 esi-ui.write_waypoint.v1 esi-search.search_structures.v1 esi-assets.read_assets.v1 esi-universe.read_structures.v1 esi-skills.read_skills.v1",
          admin_scope:
            "esi-location.read_location.v1 esi-location.read_ship_type.v1 esi-location.read_online.v1 esi-ui.write_waypoint.v1 esi-search.search_structures.v1 esi-wallet.read_character_wallet.v1 esi-wallet.read_corporation_wallets.v1 esi-mail.send_mail.v1",
          callback_url: "#{web_app_url}/auth/eve/callback"
@@ -305,6 +308,9 @@ config :ueberauth, WandererApp.Ueberauth.Strategy.Eve.OAuth,
   client_secret_8: System.get_env("EVE_CLIENT_SECRET_8", ""),
   client_secret_9: System.get_env("EVE_CLIENT_SECRET_9", ""),
   client_secret_10: System.get_env("EVE_CLIENT_SECRET_10", ""),
+  # Alliance Map theme — bug 99 assets: an optional third EVE app; empty = the assets tick box is hidden
+  client_id_with_assets: System.get_env("EVE_CLIENT_WITH_ASSETS_ID", ""),
+  client_secret_with_assets: System.get_env("EVE_CLIENT_WITH_ASSETS_SECRET", ""),
   client_secret_with_wallet:
     System.get_env("EVE_CLIENT_WITH_WALLET_SECRET", "<EVE_CLIENT_WITH_WALLET_SECRET>"),
   client_secret_with_corp_wallet:

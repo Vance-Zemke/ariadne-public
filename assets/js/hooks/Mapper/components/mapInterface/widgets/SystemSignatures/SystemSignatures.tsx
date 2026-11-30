@@ -53,6 +53,7 @@ export const SystemSignatures = () => {
 
   useHotkey(true, ['z', 'Z'], (event: KeyboardEvent) => {
     if (deletedSignatures.length > 0 && countdown > 0) {
+      (event as KeyboardEvent & { __alWandererUndo?: boolean }).__alWandererUndo = true; // Alliance Map theme: personal undo stays out
       event.preventDefault();
       event.stopPropagation();
       handleUndo();

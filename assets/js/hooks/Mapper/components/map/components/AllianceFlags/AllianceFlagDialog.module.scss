@@ -1,0 +1,52 @@
+/* Alliance Map theme — "Flag connection" window (uses the Rolling Assistant window's box, head and colours) */
+.Input {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--roll-dim);
+  background: var(--roll-btn);
+  color: var(--roll-strong);
+}
+.Drop {
+  width: 120px;
+}
+.Set {
+  align-self: center;
+  padding: 5px 22px;
+  border-radius: 4px;
+  background: #15803d;
+  color: #ffffff;
+  font-weight: 700;
+  cursor: pointer;
+}
+.List {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--roll-dim);
+}
+.Item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.ItemText {
+  color: var(--roll-strong);
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.ItemWho {
+  color: var(--roll-dim);
+  font-size: 12px;
+}
+.Remove {
+  flex: none;
+  padding: 2px 10px;
+  border-radius: 4px;
+  background: var(--roll-btn);
+  color: var(--roll-text);
+  cursor: pointer;
+}

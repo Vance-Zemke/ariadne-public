@@ -1,0 +1,87 @@
+/* Alliance Map theme — Roll assistant window (portaled to the page, so its colours are fixed per theme here) */
+.Box {
+  position: fixed;
+  top: 96px;
+  right: 340px;
+  width: 380px;
+  z-index: 999;
+  border-radius: 6px;
+  font-size: 13px;
+  line-height: 1.35;
+  text-align: left;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
+  user-select: none;
+}
+.Dark {
+  --roll-bg: #16202c;
+  --roll-head: #1f2c3b;
+  --roll-text: #c9ced4;
+  --roll-dim: #8a94a0;
+  --roll-edge: #c2410c;
+  --roll-btn: #2a3a4d;
+  --roll-strong: #f1f3f5;
+  --roll-trial: #fbbf24;
+}
+.Light {
+  --roll-bg: #f4f1ea;
+  --roll-head: #e4ded1;
+  --roll-text: #2b2b2b;
+  --roll-dim: #6b6b6b;
+  --roll-edge: #c2410c;
+  --roll-btn: #dcd5c6;
+  --roll-strong: #111111;
+  --roll-trial: #b45309;
+}
+.Box {
+  background: var(--roll-bg);
+  color: var(--roll-text);
+  border: 1px solid var(--roll-edge);
+}
+.Head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 10px;
+  background: var(--roll-head);
+  border-radius: 6px 6px 0 0;
+  font-weight: 700;
+  cursor: move;
+  touch-action: none;
+}
+.Close {
+  color: var(--roll-dim);
+  padding: 0 4px;
+  cursor: pointer;
+}
+.Body {
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.Trial {
+  color: var(--roll-trial);
+  font-weight: 700;
+}
+.Names {
+  color: var(--roll-dim);
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+.Row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.Label {
+  width: 110px;
+  flex: none;
+  color: var(--roll-dim);
+}
+
+.Stop {
+  font-weight: 700;
+  color: #ef4444;
+}
+

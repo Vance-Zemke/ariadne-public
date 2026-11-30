@@ -10,6 +10,7 @@ import useMaxWidth from '@/hooks/Mapper/hooks/useMaxWidth.ts';
 import clsx from 'clsx';
 import { RoutesByCategoryType, RoutesByScopeType, RoutesType } from '@/hooks/Mapper/mapRootProvider/types.ts';
 import { DEFAULT_ROUTES_SETTINGS } from '@/hooks/Mapper/mapRootProvider/constants.ts';
+import { normalizeRoutesSettings } from '@/hooks/Mapper/components/map/components/AllianceRegionMap/allianceRouteTicks.ts';
 import { TooltipPosition, WdImgButton } from '@/hooks/Mapper/components/ui-kit';
 import { PrimeIcons } from 'primereact/api';
 
@@ -66,7 +67,7 @@ export const WRoutesBy = ({ type = 'blueLoot', title = 'Routes By' }: WRoutesByP
 
   const criteriaType = settingsRoutesBy.type ?? type;
   const securityType = settingsRoutesBy.scope ?? 'ALL';
-  const routesSettings = settingsRoutesBy.routes ?? DEFAULT_ROUTES_SETTINGS;
+  const routesSettings = normalizeRoutesSettings(settingsRoutesBy.routes ?? DEFAULT_ROUTES_SETTINGS); // Alliance Map
   const routesListBy = data.routesListBy;
   const availableRoutesBy = data.availableRoutesBy;
 

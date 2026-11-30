@@ -226,6 +226,12 @@ defmodule WandererApp.Character do
 
   def can_track_wallet?(_), do: false
 
+  # Alliance Map theme — bug 99 assets: the character was added with "Access to character assets"
+  def can_read_assets?(%{scopes: scopes} = _character) when is_binary(scopes),
+    do: scopes |> String.split(" ") |> Enum.member?("esi-assets.read_assets.v1")
+
+  def can_read_assets?(_), do: false
+
   def can_track_corp_wallet?(%{scopes: scopes} = _character)
       when not is_nil(scopes),
       do: scopes |> String.split(" ") |> Enum.member?(@read_corp_wallet_scope)

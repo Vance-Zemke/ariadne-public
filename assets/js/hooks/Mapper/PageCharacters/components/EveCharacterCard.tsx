@@ -19,6 +19,7 @@ import {
   isUnknownStructure,
 } from '../utils';
 import styles from './EveCharactersView.module.scss';
+import { AllianceAssetsEveMark } from './AlliancePageCharacters';
 
 export interface EveCharacterCardProps {
   character: PageCharacter;
@@ -193,6 +194,7 @@ export const EveCharacterCard = ({
           <div className={styles.lastDetailRow}>
             {walletVisible && <span className="flex-none text-stone-500">Balance</span>}
             {walletVisible && <span className="ml-2 truncate">{formatWalletBalance(character.wallet_balance)}</span>}
+            <AllianceAssetsEveMark character={character} />
           </div>
         </div>
 

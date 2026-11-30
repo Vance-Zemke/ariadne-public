@@ -45,7 +45,7 @@ defmodule WandererApp.Server.TurnurDataFetcher do
        do: false
 
   defp _is_filtered(%{time_status: 1}, %{
-         include_eol: false
+         avoid_1h: true
        }),
        do: false
 
@@ -173,8 +173,9 @@ defmodule WandererApp.Server.TurnurDataFetcher do
   defp _get_ship_size("xlarge"), do: 2
   defp _get_ship_size(_), do: 1
 
-  defp _get_time_status(remaining_hours) when remaining_hours < 2, do: 0
-  defp _get_time_status(_), do: 1
+  # 1 = end of life (the same value map connections use), 0 = normal
+  defp _get_time_status(remaining_hours) when remaining_hours < 2, do: 1
+  defp _get_time_status(_), do: 0
 
   defp _cache_items([]), do: WandererApp.Cache.put(@name, [])
 

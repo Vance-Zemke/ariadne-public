@@ -1,5 +1,6 @@
-import { useEffect, useState, useCallback } from 'react';
-import { OutCommand } from '@/hooks/Mapper/types/mapHandlers';
+import { useEffect, useState, useCallback, useRef } from 'react';
+import { Commands, OutCommand } from '@/hooks/Mapper/types/mapHandlers';
+import { useMapEventListener } from '@/hooks/Mapper/events'; // Alliance Map theme
 import { mapServerStructure, getActualStructures, StructureItem, statusesRequiringTimer } from '../helpers';
 
 interface UseSystemStructuresProps {
@@ -40,6 +41,16 @@ export function useSystemStructures({ systemId, outCommand }: UseSystemStructure
   useEffect(() => {
     fetchStructures();
   }, [fetchStructures]);
+
+  // Alliance Map theme: load the list again when this system's structures change (Undo / Redo, or
+  // someone else's edit) — otherwise the window keeps showing the old list
+  const reloadTimer = useRef<ReturnType<typeof setTimeout>>();
+  useEffect(() => () => clearTimeout(reloadTimer.current), []);
+  useMapEventListener(event => {
+    if (event.name !== Commands.structuresUpdated || !systemId || `${event.data}` !== `${systemId}`) return;
+    clearTimeout(reloadTimer.current);
+    reloadTimer.current = setTimeout(fetchStructures, 300);
+  });
 
   const sanitizeEndTimers = useCallback((item: StructureItem) => {
     if (!statusesRequiringTimer.includes(item.status)) {

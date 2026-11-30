@@ -1,5 +1,6 @@
 import { createContext, useContext } from 'react';
-import type { PageCharactersContextValue, PageCharactersProviderProps } from './types';
+import type { AlCommsSaveReply, PageCharactersContextValue, PageCharactersProviderProps } from './types';
+import { PageCharactersOutCommand } from './types';
 import { useCharacterAuthorization } from './hooks/useCharacterAuthorization';
 import { useCharacterDeletion } from './hooks/useCharacterDeletion';
 import { usePageCharactersData } from './hooks/usePageCharactersData';
@@ -31,6 +32,11 @@ export const PageCharactersProvider = ({ fwdRef, outCommand, children }: PageCha
     authorizeCharacter,
     deleteCharacter: deletion.deleteCharacter,
     refresh: data.refresh,
+    // Alliance Map theme (bug 235)
+    alAssetsEnabled: data.alAssetsEnabled,
+    alCommsName: data.alCommsName,
+    alCommsSave: (text: string) =>
+      outCommand<AlCommsSaveReply>({ type: PageCharactersOutCommand.alCommsSave, data: { comms_name: text } }),
   };
 
   return <PageCharactersContext.Provider value={value}>{children}</PageCharactersContext.Provider>;

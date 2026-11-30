@@ -17,6 +17,10 @@ defmodule WandererApp.Ueberauth.Strategy.Eve do
   """
   def handle_request!(%{params: params} = conn) do
     with_wallet = Map.get(params, "w", "false") in ~w(true 1)
+    # Alliance Map theme — bug 99 assets ("a" = the assets tick box; only when the assets EVE app is set up)
+    with_assets =
+      Map.get(params, "a", "false") in ~w(true 1) and
+        WandererApp.Server.AllianceAssets.enabled?()
     is_admin? = Map.get(params, "admin", "false") in ~w(true 1)
     invite_token = Map.get(params, "invite", nil)
 
@@ -29,6 +33,8 @@ defmodule WandererApp.Ueberauth.Strategy.Eve do
         scopes =
           cond do
             is_admin? -> option(conn, :admin_scope) || params["scope"]
+            # Alliance Map theme — bug 99 assets
+            with_assets -> option(conn, :assets_scope) || params["scope"]
             with_wallet -> option(conn, :wallet_scope) || params["scope"]
             true -> option(conn, :default_scope) || params["scope"]
           end
@@ -46,12 +52,17 @@ defmodule WandererApp.Ueberauth.Strategy.Eve do
           |> with_param(:hl, conn)
           |> with_state_param(conn)
 
-        opts = oauth_client_options_from_conn(conn, with_wallet, is_admin?)
+        opts =
+          oauth_client_options_from_conn(conn, with_wallet, is_admin?)
+          # Alliance Map theme — bug 99 assets
+          |> Keyword.put(:with_assets, with_assets)
 
         WandererApp.Cache.put(
           "eve_auth_#{params[:state]}",
           [
             with_wallet: with_wallet,
+            # Alliance Map theme — bug 99 assets
+            with_assets: with_assets,
             is_admin?: is_admin?,
             tracking_pool: Keyword.get(opts, :tracking_pool)
           ],

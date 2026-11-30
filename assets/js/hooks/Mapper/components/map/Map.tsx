@@ -35,6 +35,25 @@ import { useBackgroundVars } from './hooks/useBackgroundVars';
 import { MapViewport, OnMapAddSystemCallback, OnMapSelectionChange } from './map.types';
 import type { Viewport } from '@reactflow/core/dist/esm/types';
 import { usePrevious } from 'primereact/hooks';
+import { AllianceConnectionEnds } from './components/AllianceEnds/AllianceConnectionEnds'; // Alliance Map theme
+import { AllianceUndoEdgeFixer } from './components/AllianceUndo/AllianceUndoEdgeFixer'; // Alliance Map theme
+import { AllianceWhPing } from './components/AllianceRegionMap/AllianceWhPing'; // Alliance Map theme
+import { AllianceWhGateJump } from './components/AllianceRegionMap/AllianceWhGateJump'; // Alliance Map theme — bug 15
+import { AllianceStructuresLoader } from './components/AllianceStructures/AllianceStructuresLoader'; // Alliance Map theme
+import { AllianceStructureMarks } from './components/AllianceStructures/AllianceStructureMarks'; // Alliance Map theme
+import { AllianceTips } from './components/AllianceTips/AllianceTips'; // Alliance Map theme
+import { AllianceRallyRings } from './components/AllianceRally/AllianceRallyRings'; // Alliance Map theme
+import { AllianceRollAssistant } from './components/AllianceRoll/AllianceRollAssistant'; // Alliance Map theme — Roll assistant
+import { AllianceFlagDialog } from './components/AllianceFlags/AllianceFlagDialog'; // Alliance Map theme — flags on a connection
+import { AllianceAlertsDialog } from './components/AllianceAlerts/AllianceAlertsDialog'; // Alliance Map theme — "My system alerts"
+import { AllianceWhBlips } from './components/AllianceBlips/AllianceWhBlips'; // Alliance Map theme — job S
+import { AllianceWhRegionPings } from './components/AllianceWhPings/AllianceWhRegionPings'; // Alliance Map theme — region pings
+import { AllianceZoom } from './components/AllianceZoom/AllianceZoom'; // Alliance Map theme
+import { AllianceStormHalos } from './components/AllianceStorms/AllianceStormHalos'; // Alliance Map theme — bug 103
+import { structMenuJustOpened } from './components/AllianceStructures/allianceStructMarks'; // Alliance Map theme
+import { useAllianceAppearance } from './allianceAppearance'; // Alliance Map theme
+import { setAllianceHoverSystem } from './components/AllianceSigHover/allianceSigHover'; // Alliance Map theme — bug 188
+import { makeAllianceEdge } from './components/SolarSystemEdge/allianceEdgeGeometry'; // Alliance Map theme
 
 const initialNodes: Node<SolarSystemRawType>[] = [
   // {
@@ -124,7 +143,17 @@ const MapComp = ({
   const { handleConnectionContext, ...connectionCtxProps } = useContextMenuConnectionHandlers();
   const { update } = useMapState();
   const { variant, gap, size, color } = useBackgroundVars(theme);
-  const { isPanAndDrag, nodeComponent, connectionMode } = getBehaviorForTheme(theme || 'default');
+  const { isPanAndDrag, nodeComponent, connectionMode, edgeComponent } = getBehaviorForTheme(theme || 'default');
+  const themedEdgeTypes = useMemo(() => (edgeComponent ? { floating: edgeComponent } : edgeTypes), [edgeComponent]); // Alliance Map theme
+  // Alliance Map theme: Wanderer gives every system a fixed 130 x 34 size (convertSystem2Node.ts). Our boxes are
+  // set by Map settings → Appearance, so tell React Flow the real size, for left-drag selection and the minimap.
+  // Home uses the normal box size too: its position is the normal box's top-left corner, and home grows evenly round it.
+  const allianceAppearance = useAllianceAppearance();
+  const themedNodes = useMemo(() => {
+    if (!edgeComponent) return nodes;
+    const E = makeAllianceEdge(allianceAppearance);
+    return nodes.map(n => ({ ...n, width: E.boxW, height: E.boxH }));
+  }, [nodes, edgeComponent, allianceAppearance]);
 
   const refVars = useRef({ onChangeViewport });
   refVars.current = { onChangeViewport };
@@ -236,7 +265,7 @@ const MapComp = ({
         className={clsx(classes.MapRoot, { [classes.BackgroundAlternateColor]: isSoftBackground })}
       >
         <ReactFlow
-          nodes={nodes}
+          nodes={themedNodes} // Alliance Map theme
           edges={edges}
           onNodesChange={handleNodesChange}
           onEdgesChange={onEdgesChange}
@@ -244,7 +273,7 @@ const MapComp = ({
           // TODO we need save into session all of this
           //      and on any action do either
           defaultViewport={defaultViewport}
-          edgeTypes={edgeTypes}
+          edgeTypes={themedEdgeTypes}
           nodeTypes={nodeTypes}
           connectionMode={connectionMode}
           snapToGrid
@@ -253,13 +282,13 @@ const MapComp = ({
           onSelectionDragStop={handleSelectionDragStop}
           onConnectStart={() => update({ isConnecting: true })}
           onConnectEnd={() => update({ isConnecting: false })}
-          onNodeMouseEnter={(_, node) => update({ hoverNodeId: node.id })}
+          onNodeMouseEnter={(_, node) => { update({ hoverNodeId: node.id }); setAllianceHoverSystem(node.id); }} // Alliance Map theme — bug 188
           onPaneClick={event => {
             event.preventDefault();
             event.stopPropagation();
           }}
           // onKeyUp=
-          onNodeMouseLeave={() => update({ hoverNodeId: null })}
+          onNodeMouseLeave={() => { update({ hoverNodeId: null }); setAllianceHoverSystem(null); }} // Alliance Map theme — bug 188
           onEdgeClick={(_, t) => {
             onConnectionInfoClick?.(t.data);
           }}
@@ -268,7 +297,7 @@ const MapComp = ({
           // TODO don't know why this error appear - but it annoying
           // eslint-disable-next-line @typescript-eslint/ban-ts-comment
           // @ts-expect-error
-          onPaneContextMenu={handleRootContext}
+          onPaneContextMenu={ev => (structMenuJustOpened() ? ev.preventDefault() : handleRootContext(ev))} // Alliance Map theme: not over a structure menu
           onSelectionContextMenu={(ev, nodes) => onSelectionContextMenu?.(ev, nodes)}
           onSelectionChange={handleSelectionChange} // TODO - somewhy calling 2 times. don't know why
           // onSelectionEnd={handleSelectionChange}
@@ -276,7 +305,13 @@ const MapComp = ({
           onMouseDown={resetContexts}
           onMoveEnd={handleMoveEnd}
           minZoom={0.2}
-          maxZoom={1.5}
+          maxZoom={edgeComponent ? 2.5 : 1.5} // Alliance Map theme: zoom in further, box size is fixed (was 1.5)
+          // Alliance Map theme: the ONLY way to zoom is the Map zoom slider (Appearance tab) — for people without a mouse wheel
+          // wheel, and different pilots' own wheel-zoom habits were drifting away from what the slider showed.
+          // Wanderer's other themes are untouched (mouse wheel / pinch / double-click still zoom there).
+          zoomOnScroll={!edgeComponent}
+          zoomOnPinch={!edgeComponent}
+          zoomOnDoubleClick={!edgeComponent}
           elevateNodesOnSelect
           deleteKeyCode={['']}
           {...(isPanAndDrag
@@ -294,6 +329,23 @@ const MapComp = ({
             <MiniMap pannable zoomable ariaLabel="Mini map" className={minimapClasses} position={minimapPlacement} />
           )}
           {isShowBackgroundPattern && <Background variant={variant} gap={gap} size={size} color={color} />}
+          {edgeComponent && <AllianceConnectionEnds />} {/* Alliance Map theme: bubbles / watchers on connection ends */}
+          <AllianceStructuresLoader /> {/* Alliance Map theme: structure icons on system boxes */}
+          <AllianceUndoEdgeFixer /> {/* Alliance Map theme: lets Undo redraw connection lines cleanly */}
+          <AllianceWhPing /> {/* Alliance Map theme: crosshair after a half wormhole card on the region map is clicked */}
+          {edgeComponent && <AllianceWhGateJump />} {/* Alliance Map theme — bug 15: gate jump to / from the region map */}
+          {edgeComponent && <AllianceStructureMarks />} {/* Alliance Map theme: bubbles / watchers on structure icons */}
+          {edgeComponent && <AllianceStormHalos />} {/* Alliance Map theme — bug 103: storm swirls behind every card */}
+          {edgeComponent && <AllianceRallyRings />} {/* Alliance Map theme: rings on the chosen rally wormhole / structure */}
+          <AllianceWhBlips alliance={!!edgeComponent} /> {/* Alliance Map theme — job S: Shift + click blips, every theme */}
+          <AllianceWhRegionPings alliance={!!edgeComponent} /> {/* Alliance Map theme: region map pings, every theme */}
+          {edgeComponent && <AllianceTips />} {/* Alliance Map theme: hover tips in the page's light / dark colours */}
+          {edgeComponent && (
+            // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+            // @ts-expect-error — onChangeViewport's own MapViewport type is written too narrowly (map.types.ts); the
+            // same mismatch handleMoveEnd above works round with // @ts-ignore
+            <AllianceZoom onSaveViewport={onChangeViewport} /> // Alliance Map theme: Map zoom slider (Appearance tab) — saves its own changes
+          )}
         </ReactFlow>
         {/* <button className="z-auto btn btn-primary absolute top-20 right-20" onClick={handleGetPassages}>
           Test // DON NOT REMOVE
@@ -302,6 +354,9 @@ const MapComp = ({
 
       <ContextMenuRoot {...rootCtxProps} />
       <ContextMenuConnection {...connectionCtxProps} />
+      {edgeComponent && <AllianceRollAssistant />} {/* Alliance Map theme: Roll assistant window */}
+      {edgeComponent && <AllianceFlagDialog />} {/* Alliance Map theme: "Flag connection" window */}
+      {edgeComponent && <AllianceAlertsDialog />} {/* Alliance Map theme: "My system alerts" window + marks */}
     </>
   );
 };

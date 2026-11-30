@@ -1,0 +1,77 @@
+// Alliance Map theme — bug 99 part 3: the "Assets" rows in the wormhole map's card menu
+.Row {
+  :global {
+    .p-menuitem-content {
+      background-color: initial;
+    }
+  }
+}
+.Link {
+  cursor: pointer;
+}
+.Dim {
+  opacity: 0.6;
+  cursor: default;
+}
+.Arrow {
+  font-size: 0.75rem;
+}
+// billions cyan (Minecraft diamonds), millions green (emeralds) — 5 Nov 2026
+.IskB {
+  color: #0e7490;
+  font-weight: 700;
+}
+.IskM {
+  color: #15803d;
+  font-weight: 700;
+}
+// place names yellow, character names orange-brown (5 Nov 2026)
+.Place {
+  color: #a16207;
+  font-weight: 700;
+}
+.Char {
+  color: #9a5b13;
+  font-weight: 700;
+}
+:global(.alliance-dark-theme) .IskB {
+  color: #22d3ee;
+}
+:global(.alliance-dark-theme) .IskM {
+  color: #4ade80;
+}
+:global(.alliance-dark-theme) .Place {
+  color: #fde047;
+}
+:global(.alliance-dark-theme) .Char {
+  color: #d99a52;
+}
+// "reading from EVE…": red + pulsing, like the region map (5 Nov 2026)
+.Reading {
+  color: #dc2626;
+  animation: alAssetsPulse 1.2s ease-in-out infinite;
+}
+@keyframes alAssetsPulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+// bug 112: "Details" button at the end of the Total volume row
+// green so it stands out (6 Nov 2026)
+.Details {
+  margin-left: 10px;
+  padding: 1px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #fff;
+  background: #16a34a;
+  border-radius: 4px;
+  &:hover {
+    background: #15803d;
+  }
+}

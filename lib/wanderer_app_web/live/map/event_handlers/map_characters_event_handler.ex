@@ -342,6 +342,16 @@ defmodule WandererAppWeb.MapCharactersEventHandler do
         :alliance_name
       ])
       |> Map.put(:alliance_ticker, Map.get(character, :alliance_ticker, ""))
+      # Alliance Map theme — bug 71: the owner's comms name ("" when none)
+      |> Map.put(
+        :al_comms,
+        WandererApp.Server.AllianceCommsNames.get(
+          case Map.get(character, :user_id) do
+            nil -> nil
+            id -> to_string(id)
+          end
+        )
+      )
       |> Map.put_new(:ship, WandererApp.Character.get_ship(character))
       |> Map.put_new(:location, get_location(character))
 

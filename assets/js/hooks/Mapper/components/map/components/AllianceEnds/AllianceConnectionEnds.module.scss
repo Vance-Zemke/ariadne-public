@@ -1,0 +1,277 @@
+// Alliance Map theme — bubbles, watching eyes and the connection-end menu (AllianceConnectionEnds.tsx).
+// Colours from the EVE Dash Map; the eye colour, name brightness and name background come from
+// Map settings → Appearance (--al-eye-* variables set in allianceAppearance.ts).
+
+.Root {
+  position: absolute;
+  inset: 0;
+  z-index: 4; // over the systems and lines (same level as React Flow's own layer, but later on the page)
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.Svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+// bubbles: see-through, so the text under them stays readable
+.Bubble {
+  fill: rgba(214, 40, 40, 0.12);
+  stroke: rgb(198, 40, 40); // how see-through it is comes from Appearance, "Outline see-through" (starts on 40 %)
+  pointer-events: none;
+}
+.BubbleDot {
+  fill: #d81b1b;
+  stroke: #ffffff;
+  pointer-events: none;
+}
+
+// the spot you right-click where a connection meets a system
+.Spot {
+  pointer-events: all;
+  cursor: context-menu;
+}
+.SpotHit {
+  fill: transparent;
+  stroke: transparent;
+}
+.Spot:hover .SpotHit,
+.ShowSpots .SpotHit {
+  fill: rgba(31, 111, 224, 0.12);
+  stroke: #1f6fe0;
+  stroke-width: 1.5px;
+  stroke-dasharray: 4 3;
+  vector-effect: non-scaling-stroke;
+}
+
+.SpotEdge {
+  stroke: transparent;
+  pointer-events: none;
+}
+.Spot:hover .SpotEdge,
+.ShowSpots .SpotEdge {
+  stroke: #1f6fe0;
+  stroke-width: 1.5px;
+  stroke-dasharray: 4 3;
+  vector-effect: non-scaling-stroke;
+}
+
+// the watching eye
+.Watch {
+  pointer-events: none;
+}
+.LeadUnder {
+  stroke: #000000;
+}
+.Lead {
+  stroke: #ffffff;
+}
+.Dot {
+  fill: #d9534f; // where the eye's dotted line meets the connection
+}
+.EyeWhite {
+  fill: #ffffff;
+  stroke: none;
+}
+.EyeRim {
+  fill: none;
+  stroke: #16202c;
+  stroke-width: 2;
+}
+.EyeIris {
+  fill: var(--al-eye-iris, #3d7fd0);
+}
+.EyePupil {
+  fill: #16202c;
+}
+.EyeBack {
+  fill: var(--al-box-bg, #ffffff);
+  opacity: var(--al-eye-bg, 0);
+}
+.EyeName {
+  font-family: var(--rf-node-font-family, sans-serif);
+  font-weight: 700;
+  fill: var(--al-eye-name-light, #4a5562);
+}
+.EyeMain {
+  font-weight: 600;
+}
+:global(.alliance-dark-theme) {
+  .EyeRim {
+    stroke: #c8dff0;
+  }
+  .EyeName {
+    fill: var(--al-eye-name-dark, #c4ccd4);
+  }
+}
+
+// the right-click menu on one end
+.Menu {
+  position: absolute;
+  z-index: 10;
+  pointer-events: auto;
+  min-width: 200px;
+  max-width: 440px;
+  max-height: 70vh;
+  overflow-y: auto;
+  padding: 4px 0 6px;
+  background: var(--al-box-bg, #ffffff);
+  color: var(--al-box-text, #16202c);
+  border: 1px solid var(--al-box-border, #a9b9cc);
+  border-radius: 6px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  font-family: var(--rf-node-font-family, sans-serif);
+  font-size: 13px;
+}
+.MenuTitle {
+  padding: 5px 12px 3px;
+  font-weight: 700;
+  font-size: 14px;
+}
+.MenuQuiet {
+  font-weight: 400;
+  color: var(--al-box-sub, #475a6e);
+}
+.MenuHint {
+  padding: 0 12px 6px;
+  font-size: 12px;
+  color: var(--al-box-sub, #475a6e);
+}
+.WatchList {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px;
+  padding: 0 12px 4px;
+  max-height: 260px;
+  overflow-y: auto;
+}
+.WatchBtn {
+  text-align: left;
+  padding: 3px 7px;
+  border-radius: 4px;
+  border: 1px solid var(--al-box-border, #a9b9cc);
+  background: transparent;
+  color: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  &:hover {
+    border-color: #1f6fe0;
+  }
+}
+.WatchBtnAway {
+  opacity: 0.4;
+  cursor: not-allowed;
+  &:hover {
+    border-color: var(--al-box-border, #a9b9cc);
+  }
+}
+.WatchBtnOn {
+  background: #fde68a;
+  color: #16202c;
+  border-color: #16202c;
+  font-weight: 700;
+}
+.MenuSep {
+  height: 1px;
+  margin: 4px 0;
+  background: var(--al-box-border, #a9b9cc);
+}
+.MenuItem {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 6px 12px;
+  background: transparent;
+  border: none;
+  color: inherit;
+  cursor: pointer;
+  &:hover {
+    color: #1f6fe0;
+  }
+}
+// "Watching hole" on the left, the watchers' names on the right, with a gap between
+.MenuItem.MenuRow {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+// "Just show eyes icon" (Appearance → Watching eyes): names hidden until the eye is hovered (13 Oct 2026)
+.EyeHover {
+  pointer-events: all;
+  cursor: default;
+}
+.EyeHover .EyeNames {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.1s;
+}
+.EyeHover:hover .EyeNames,
+.ShowNames .EyeHover .EyeNames {
+  opacity: 1;
+}
+
+// Bubbles and 'eyes' just come on and just go (bug 218; they blinked and faded from 17 Oct 2026 until then).
+// Lengths must match APPEAR_MS / GONE_MS in allianceMarkAnim.ts.
+@keyframes alMarkGone {
+  0% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes alMarkNew {
+  0%,
+  20%,
+  40%,
+  60%,
+  100% {
+    opacity: 1;
+  }
+  10%,
+  30%,
+  50% {
+    opacity: 0.15;
+  }
+}
+.MarkGone {
+  animation: alMarkGone 5s linear forwards;
+}
+// bug 218: nothing blinks when it appears any more (bubbles and 'eyes' just come on)
+.MarkNew {
+  animation: none;
+}
+// something fading out can still be hovered, to see who / what it was
+.MarkGoneHover {
+  pointer-events: all;
+  cursor: default;
+}
+
+// structure 'eyes': hover the eye to see which structures it watches (17 Oct 2026)
+.EyeTip {
+  pointer-events: all;
+  cursor: default;
+}
+
+// 28 Nov 2026: on the dark theme the dashed click area at a connection's end shows in light grey with a
+// stronger fill and a thicker dash (the blue was hard to see on the dark map); the light theme keeps the blue
+:global(.alliance-dark-theme) .Spot:hover .SpotHit,
+:global(.alliance-dark-theme) .ShowSpots .SpotHit {
+  fill: rgba(208, 212, 216, 0.22);
+  stroke: #d0d4d8;
+  stroke-width: 2px;
+}
+:global(.alliance-dark-theme) .Spot:hover .SpotEdge,
+:global(.alliance-dark-theme) .ShowSpots .SpotEdge {
+  stroke: #d0d4d8;
+  stroke-width: 2px;
+}

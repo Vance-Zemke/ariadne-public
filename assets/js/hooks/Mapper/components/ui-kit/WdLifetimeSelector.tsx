@@ -5,6 +5,16 @@ import { BUILT_IN_TOOLTIP_OPTIONS } from './constants.ts';
 
 const LIFE_TIME = [
   {
+    id: TimeStatus.imminent,
+    label: 'IMM',
+    // IMM is pink, as its line. White writing only when picked or under the mouse;
+    // not picked it keeps the dim writing of the other buttons
+    className: 'bg-[#f11ab2] hover:!bg-[#f11ab2] hover:!text-white',
+    activeClassName: '!text-white',
+    inactiveClassName: 'bg-[#f11ab2]/30',
+    description: 'Imminent: likely to collapse very soon',
+  },
+  {
     id: TimeStatus._1h,
     label: '1H',
     className: 'bg-purple-400 hover:!bg-purple-400',
@@ -52,16 +62,19 @@ export interface WdLifetimeSelectorProps {
   lifetime?: TimeStatus;
   onChangeLifetime(lifetime: TimeStatus): void;
   className?: string;
+  // Alliance Map theme: clicking the already-picked button again sends this value (un-picks it)
+  deselectValue?: TimeStatus;
 }
 
 export const WdLifetimeSelector = ({
   lifetime = TimeStatus._24h,
   onChangeLifetime,
   className,
+  deselectValue,
 }: WdLifetimeSelectorProps) => {
   return (
     <form>
-      <div className={clsx('grid grid-cols-[1fr_1fr_1fr_1fr_1fr_1fr] gap-1', className)}>
+      <div className={clsx('grid grid-cols-[1fr_1fr_1fr_1fr_1fr_1fr_1fr] gap-1', className)}>
         {LIFE_TIME.map(x => (
           <WdButton
             key={x.id}
@@ -73,9 +86,12 @@ export const WdLifetimeSelector = ({
             className={clsx(
               `py-[1px] justify-center min-w-auto w-auto border-0 text-[12px] font-bold leading-[20px]`,
               { [x.inactiveClassName]: lifetime !== x.id },
+              'activeClassName' in x && lifetime === x.id ? x.activeClassName : undefined,
               x.className,
             )}
-            onClick={() => onChangeLifetime(x.id)}
+            onClick={() =>
+              onChangeLifetime(deselectValue !== undefined && lifetime === x.id ? deselectValue : x.id)
+            }
           >
             {x.label}
           </WdButton>

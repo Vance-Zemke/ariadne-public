@@ -14,10 +14,11 @@ type RoutesFlagsType = Omit<RoutesType, 'path_type' | 'avoid'>;
 
 const checkboxes: { label: string; propName: keyof RoutesFlagsType }[] = [
   { label: 'Include Mass Crit', propName: 'include_mass_crit' },
-  { label: 'Include EOL', propName: 'include_eol' },
   { label: 'Include Frigate', propName: 'include_frig' },
   { label: 'Include Cruise', propName: 'include_cruise' },
   { label: 'Include Thera connections', propName: 'include_thera' },
+  { label: 'Avoid <1Hr', propName: 'avoid_1h' },
+  { label: 'Avoid IMM and IMM?', propName: 'avoid_imm' },
   { label: 'Avoid Wormholes', propName: 'avoid_wormholes' },
   { label: 'Avoid Pochven', propName: 'avoid_pochven' },
   { label: 'Avoid Edencom systems', propName: 'avoid_edencom' },

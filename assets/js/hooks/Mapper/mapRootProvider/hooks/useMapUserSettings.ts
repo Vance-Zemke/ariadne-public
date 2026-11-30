@@ -1,6 +1,6 @@
 import useLocalStorageState from 'use-local-storage-state';
 import { MapUserSettings, MapUserSettingsStructure } from '@/hooks/Mapper/mapRootProvider/types.ts';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MapRootData } from '@/hooks/Mapper/mapRootProvider';
 import { useSettingsValueAndSetter } from '@/hooks/Mapper/mapRootProvider/hooks/useSettingsValueAndSetter.ts';
 import fastDeepEqual from 'fast-deep-equal';
@@ -9,6 +9,7 @@ import { useActualizeRemoteMapSettings } from '@/hooks/Mapper/mapRootProvider/ho
 import { createDefaultStoredSettings } from '@/hooks/Mapper/mapRootProvider/helpers/createDefaultStoredSettings.ts';
 import { applyMigrations, extractData } from '@/hooks/Mapper/mapRootProvider/migrations';
 import { LS_KEY, LS_KEY_LEGASY } from '@/hooks/Mapper/mapRootProvider/version.ts';
+import { normalizeRoutesSettings } from '@/hooks/Mapper/components/map/components/AllianceRegionMap/allianceRouteTicks.ts';
 
 const EMPTY_OBJ = {};
 
@@ -50,12 +51,14 @@ export const useMapUserSettings = ({ map_slug }: MapRootData, outCommand: OutCom
     'interface',
   );
 
-  const [settingsRoutes, settingsRoutesUpdate] = useSettingsValueAndSetter(
+  const [settingsRoutesRaw, settingsRoutesUpdate] = useSettingsValueAndSetter(
     mapUserSettings,
     setMapUserSettings,
     map_slug,
     'routes',
   );
+  // Alliance Map: settings saved before "Avoid <1Hr" / "Avoid IMM and IMM?" existed
+  const settingsRoutes = useMemo(() => normalizeRoutesSettings(settingsRoutesRaw), [settingsRoutesRaw]);
   const [settingsRoutesBy, settingsRoutesByUpdate] = useSettingsValueAndSetter(
     mapUserSettings,
     setMapUserSettings,

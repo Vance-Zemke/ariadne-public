@@ -2,7 +2,8 @@ import { PrimeReactProvider } from 'primereact/api';
 import { ErrorBoundary } from 'react-error-boundary';
 
 import { MapHandlers } from '@/hooks/Mapper/types/mapHandlers.ts';
-import { ErrorInfo, useCallback, useEffect, useRef } from 'react';
+import { ErrorInfo, useCallback, useEffect, useMemo, useRef } from 'react';
+import { wrapOutCommandForUndo } from '@/hooks/Mapper/components/map/components/AllianceUndo'; // Alliance Map theme
 import { ReactFlowProvider } from 'reactflow';
 import { useMapperHandlers } from './useMapperHandlers';
 
@@ -22,6 +23,7 @@ export default function MapRoot({ hooks }) {
   const mapperHandlerRefs = useRef([providerRef]);
 
   const { handleCommand, handleMapEvent } = useMapperHandlers(mapperHandlerRefs.current, hooksRef);
+  const undoCommand = useMemo(() => wrapOutCommandForUndo(handleCommand), [handleCommand]); // Alliance Map theme: personal undo
 
   const logError = useCallback((error: Error, info: ErrorInfo) => {
     if (!hooksRef.current) {
@@ -41,7 +43,7 @@ export default function MapRoot({ hooks }) {
   return (
     <PrimeReactProvider>
       <ToastProvider>
-        <MapRootProvider fwdRef={providerRef} outCommand={handleCommand}>
+        <MapRootProvider fwdRef={providerRef} outCommand={undoCommand /* Alliance Map theme */}>
           <ErrorBoundary FallbackComponent={ErrorFallback} onError={logError}>
             <ReactFlowProvider>
               <MapRootContent />

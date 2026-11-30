@@ -25,7 +25,7 @@ export const STORED_INTERFACE_DEFAULT_VALUES: InterfaceStoredSettings = {
   isShowUnsplashedSignatures: false,
   isShowBackgroundPattern: true,
   isSoftBackground: false,
-  theme: AvailableThemes.default,
+  theme: AvailableThemes.allianceDark, // Alliance Map: a new user starts on Ariadne Dark (28 Nov 2026)
   pingsPlacement: PingsPlacement.rightTop,
   minimapPlacement: MiniMapPlacement.rightBottom,
   hideBookmarkWarning: false,
@@ -39,11 +39,12 @@ export const STORED_INTERFACE_DEFAULT_VALUES: InterfaceStoredSettings = {
 
 export const DEFAULT_ROUTES_SETTINGS: RoutesType = {
   path_type: 'shortest',
-  include_mass_crit: true,
-  include_eol: true,
+  include_mass_crit: false, // Alliance Map: starts unticked (28 Nov 2026)
   include_frig: true,
   include_cruise: true,
   include_thera: true,
+  avoid_1h: false, // Alliance Map (28 Nov 2026): these two replace include_eol
+  avoid_imm: true,
   avoid_wormholes: false,
   avoid_pochven: false,
   avoid_edencom: false,

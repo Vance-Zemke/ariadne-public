@@ -336,6 +336,10 @@ defmodule WandererApp.Map.Server.SystemsImpl do
       |> case do
         {:ok, _result} ->
           :ok = WandererApp.Map.remove_system(map_id, solar_system_id)
+          # Alliance Map theme: Thera gone = its EVE Scout list starts again (alliance_thera_fill.ex)
+          WandererApp.Server.AllianceTheraFill.removed(map_id, solar_system_id)
+          # Alliance Map theme: "My system alerts" look at the chain again
+          WandererApp.Server.AllianceAlerts.touch(map_id)
           @ddrt.delete([solar_system_id], "rtree_#{map_id}")
           Impl.broadcast!(map_id, :systems_removed, [solar_system_id])
 
@@ -593,7 +597,14 @@ defmodule WandererApp.Map.Server.SystemsImpl do
       {:ok, location} ->
         rtree_name = "rtree_#{map_id}"
 
-        {:ok, position} = calc_new_system_position(map_id, old_location, rtree_name, map_opts)
+        {:ok, position} =
+          calc_new_system_position(
+            map_id,
+            old_location,
+            rtree_name,
+            map_opts,
+            location.solar_system_id
+          )
 
         case WandererApp.MapSystemRepo.get_by_map_and_solar_system_id(
                map_id,
@@ -882,6 +893,8 @@ defmodule WandererApp.Map.Server.SystemsImpl do
       case system_result do
         {:ok, system} ->
           :ok = WandererApp.Map.add_system(map_id, system)
+          # Alliance Map theme: "My system alerts" look at the chain again
+          WandererApp.Server.AllianceAlerts.touch(map_id)
 
           WandererApp.Cache.put(
             "map_#{map_id}:system_#{system.id}:last_activity",
@@ -1055,12 +1068,38 @@ defmodule WandererApp.Map.Server.SystemsImpl do
   defp maybe_update_temporary_name(system, _temporary_name),
     do: system
 
-  defp calc_new_system_position(map_id, old_location, rtree_name, opts),
-    do:
+  defp calc_new_system_position(
+         map_id,
+         old_location,
+         rtree_name,
+         opts,
+         new_solar_system_id \\ nil
+       ) do
+    # Alliance Map theme: also check the systems really on the map, so a new
+    # system never lands on top of one the cached index has lost.
+    systems = WandererApp.Map.list_systems!(map_id)
+
+    occupied = WandererApp.Map.PositionCalculator.occupied_rects(systems, new_solar_system_id)
+
+    old_system = WandererApp.Map.find_system_by_location(map_id, old_location)
+
+    # Alliance Map theme (bug 168): "Straight-line chains" layout
+    if opts[:layout] == "straight_chains" do
       {:ok,
-       map_id
-       |> WandererApp.Map.find_system_by_location(old_location)
-       |> WandererApp.Map.PositionCalculator.get_new_system_position(rtree_name, opts)}
+       WandererApp.Map.PositionCalculator.straight_chain_position(
+         old_system,
+         Enum.reject(systems, &(&1.solar_system_id == new_solar_system_id)),
+         WandererApp.Map.list_connections!(map_id),
+         rtree_name,
+         opts,
+         occupied
+       )}
+    else
+      {:ok,
+       old_system
+       |> WandererApp.Map.PositionCalculator.get_new_system_position(rtree_name, opts, occupied)}
+    end
+  end
 
   defp update_system(
          map_id,

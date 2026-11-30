@@ -1,0 +1,229 @@
+// Alliance Map theme — two looks: "Alliance Light" and "Alliance Dark", picked in Map settings → Theme.
+// Every Alliance colour lives in a variable here, so the box, line and map code never has colours of its own.
+// Light = the earlier EVE Dash Map light-mode shades. Dark = Wanderer's own (Pathfinder, soft background) greys
+// + EVE Dash Map dark-mode shades for the class colours, home and lines.
+// Sizes (box size, outline, text, Signatures window text) come from Map settings → Appearance:
+// see components/map/allianceAppearance.ts, which sets --al-box-* / --al-sig-zoom on the theme root.
+@use './eve-common-variables';
+@use './eve-common';
+
+// ── shared by both looks + the LIGHT colours ─────────────────────────────────
+.alliance-theme,
+.alliance-dark-theme {
+  // fonts: Wanderer's own default font, kept so the Alliance theme matches the rest of the map
+  --rf-node-font-family: 'Shentox', 'Rogan', sans-serif;
+  --rf-node-font-weight: 700;
+  --rf-local-counter-font-weight: 700;
+
+  // map background
+  --rf-bg-color: #eef2f6;
+  --rf-soft-bg-color: #e4eaf1;
+  --rf-bg-variant: "dots";
+  --rf-bg-gap: 20;
+  --rf-bg-size: 1.5;
+  --rf-bg-pattern-color: #a9b9cc;
+
+  // Wanderer's own bits inside a box
+  --rf-node-bg-color: #ffffff;
+  --rf-node-soft-bg-color: #ffffff;
+  --rf-text-color: #16202c;
+  --rf-tag-color: #4a90c2;
+  --rf-region-name: #475a6e;
+  --rf-custom-name: #0068a6;
+  --rf-node-local-counter: #2e8b3e; // green = only other people here (2 Nov 2026)
+  --rf-has-user-characters: #9a5b00;
+
+  // wormhole class colours — classic Wanderer convention: C1–C2 blue, C3–C4 orange, C5–C6 red
+  // (overrides eve-common-variables.scss, which gives each class its own distinct colour)
+  --eve-wh-type-color-c1: #428bca;
+  --eve-wh-type-color-c2: #428bca;
+  --eve-wh-type-color-c3: #e28a0d;
+  --eve-wh-type-color-c4: #e28a0d;
+  --eve-wh-type-color-c5: #d9534f;
+  --eve-wh-type-color-c6: #d9534f;
+
+  // system box
+  --al-box-bg: #ffffff;
+  --al-box-text: #16202c;
+  --al-rally-wh-dim: #b7c1cc;      // rally label: WH number's first 3 digits (slightly grey, brighter 15 Oct 2026)
+  --al-rally-wh-bright: #000000;   // rally label: WH number's last 3 digits (what pilots say) (brighter)
+  --al-box-sub: #475a6e;          // second line, icons, quiet kills
+  --al-box-border: #a9b9cc;
+  --al-hover: #0068a6;
+  --al-selected: #0068a6;
+  --al-selected-glow: rgba(0, 104, 166, 0.35);
+  --al-here-border: #9a5b00;      // you are here (amber)
+  --al-here-bg: #fff6e6;
+  // home: Appearance → Home system → Colour sets the -l / -d variables; Green = these defaults
+  --al-home-color: var(--al-home-color-l, #137a36);       // home border
+  --al-home-fill: var(--al-home-fill-l, #e3f5e8);
+  --al-home-fill-here: var(--al-home-fill-here-l, #cdeed7);
+  --al-kills-busy: #b85300;
+  --al-tag-bg: #4a90c2;
+  --al-tag-text: #ffffff;
+
+  // Wanderer status borders (the soft tint is made from the same colour)
+  --al-st-friendly: #117a3a;
+  --al-st-lookingFor: #2f5fbf;
+  --al-st-warning: #b85300;
+  --al-st-target: #6a32c8;
+  --al-st-dangerous: #c4122f;
+  --al-st-tint: 16%;
+
+  // class / static colours
+  --al-c1: #0b7fa6;
+  --al-c2: #2f5fbf;
+  --al-c3: #5f7d12;
+  --al-c4: #b35a1f;
+  --al-c5: #c23a3a;
+  --al-c6: #a32020;
+  --al-c13: #555555;
+  --al-h: #0e8f6c;
+  --al-hs-blue: #1f63c9; // high-sec blue for "Simpler k-space colours" (15 Oct 2026)
+  --al-l: #b85e00;
+  --al-n: #c4122f;
+  --al-p: #c4122f;
+  --al-t: #333333;
+
+  // connection lines (normal wormhole line = neutral grey, chosen 12 Oct 2026; was blue #1f6fe0)
+  --al-line: #7d848c;
+  --al-line-hover: #4a5058;
+  --al-life1h: hsl(312 85% 36%); // 1H; the less glaring pink fixed on 28 Nov 2026 (was #d1128f)
+  --al-life4h: #8e3fcc;
+  --al-life-imminent: hsl(312 85% 36%); // IMM: the 1H pink (16 Nov 2026; was red #ff2d2d)
+  --al-bubbled: #ff2d2d;          // a bubbled connection: red, flashing (bug 171, 16 Nov 2026)
+  --al-gate: #8fa3b8;
+  --al-bridge: #5f9e1a;
+  --al-mass-verge: #c00000;
+  --al-mass-half: #e07b00;
+
+  // faction background images on k-space systems (Map settings → "Highlight Low/High-security systems")
+  --al-region-bg-opacity: 0.5;
+}
+
+// ── DARK colours (only what changes) ─────────────────────────────────────────
+.alliance-dark-theme {
+  // map background: the dark grey from a real Wanderer map
+  --rf-bg-color: #282828;
+  --rf-soft-bg-color: #282828;
+  --rf-bg-pattern-color: #3a3a3a;
+
+  --rf-node-bg-color: #313335;
+  --rf-node-soft-bg-color: #313335;
+  --rf-text-color: #dcdcdc;
+  --rf-region-name: #9aa4ae;
+  --rf-custom-name: #6fb1e0;
+  --rf-node-local-counter: #5cb85c; // green = only other people here (2 Nov 2026)
+  --rf-has-user-characters: #f0b030;
+
+  --al-box-bg: #313335;
+  --al-box-text: #dcdcdc;
+  --al-rally-wh-dim: #c4c9ce;      // rally label: WH number's first 3 digits (slightly grey, brighter 15 Oct 2026)
+  --al-rally-wh-bright: #eef1f4;   // rally label: WH number's last 3 digits (what pilots say) (brighter, not harsh pure white — 15 Oct 2026)
+  --al-box-sub: #9aa4ae;
+  --al-box-border: #47637a;
+  --al-hover: #6fa8d6;
+  --al-selected: #4da3ff;
+  --al-selected-glow: rgba(77, 163, 255, 0.4);
+  --al-here-border: #f0b030;
+  --al-here-bg: #3a3018;
+  --al-home-color: var(--al-home-color-d, #3ee07a);
+  --al-home-fill: var(--al-home-fill-d, #2d4433);
+  --al-home-fill-here: var(--al-home-fill-here-d, #355a3f);
+  --al-kills-busy: #f0923a;
+
+  --al-st-friendly: #3ec06a;
+  --al-st-lookingFor: #5f8fef;
+  --al-st-warning: #f0923a;
+  --al-st-target: #a070f0;
+  --al-st-dangerous: #f0473c;
+  --al-st-tint: 22%;
+
+  --al-c1: #4cc3e6;
+  --al-c2: #5f9ce8;
+  --al-c3: #a9c94a;
+  --al-c4: #e8945a;
+  --al-c5: #f06b6b;
+  --al-c6: #e55353;
+  --al-c13: #c8c8c8;
+  --al-h: #35d0a5;
+  --al-hs-blue: #3d9bf0; // high-sec blue for "Simpler k-space colours" (15 Oct 2026)
+  --al-l: #f0923a;
+  --al-n: #f0473c;
+  --al-p: #ff3b3b;
+  --al-t: #ffffff;
+
+  --al-line: #9aa0a6;             // neutral grey (was blue #4da3ff)
+  --al-line-hover: #d0d4d8;
+  --al-life1h: hsl(312 85% 36%); // the same pink on both themes since 28 Nov 2026 (was #f11ab2)
+  --al-life4h: #a654e3;
+  --al-life-imminent: hsl(312 85% 36%);
+  --al-bubbled: #ff4d4d;
+  --al-gate: #7d8a96;
+  --al-bridge: #7cc23a;
+  --al-mass-verge: #ff4d4d;
+  --al-mass-half: #ffa040;
+
+  --al-region-bg-opacity: 0.55; // a bit stronger on the dark background so it still shows
+}
+
+// ── Signatures window text size (Map settings → Appearance) ──────────────────
+// zooms only the inside of the window, not its title bar or frame
+.alliance-theme,
+.alliance-dark-theme {
+  [data-window-id='system_signatures_window'] > :last-child {
+    zoom: var(--al-sig-zoom, 1);
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Hover tips in the page's own light / dark colours (14 Oct 2026).
+// Our own tips: components/AllianceTips. These rules recolour Wanderer's richer tips (PrimeReact
+// `.p-tooltip` and WdTooltip `.wd-tooltip`), which are drawn outside the theme root, hence body:has().
+// On Light, Wanderer's light text colours (meant for a dark tip) are mapped to darker ones so they stay readable.
+body:has(.alliance-theme) {
+  .p-tooltip .p-tooltip-text,
+  .wd-tooltip {
+    background: #ffffff !important;
+    color: #16202c !important;
+    border: 1px solid #b9c6d4 !important;
+    box-shadow: 0 2px 10px rgba(22, 32, 44, 0.18) !important;
+    background-image: none !important;
+  }
+  .p-tooltip .p-tooltip-arrow {
+    display: none;
+  }
+  :is(.p-tooltip, .wd-tooltip) {
+    :is([class*='text-stone-'], [class*='text-gray-'], [class*='text-neutral-'], [class*='text-slate-'], [class*='text-zinc-'], .text-white) {
+      color: #2a3a4c !important;
+    }
+    :is([class*='text-green-'], [class*='text-lime-'], [class*='text-emerald-']) {
+      color: #117a3a !important;
+    }
+    :is([class*='text-red-'], [class*='text-rose-']) {
+      color: #c0392b !important;
+    }
+    :is([class*='text-yellow-'], [class*='text-amber-'], [class*='text-orange-']) {
+      color: #9a5b00 !important;
+    }
+    :is([class*='text-sky-'], [class*='text-blue-'], [class*='text-cyan-']) {
+      color: #1d5fa8 !important;
+    }
+    :is([class*='text-purple-'], [class*='text-violet-'], [class*='text-fuchsia-']) {
+      color: #6b3fa0 !important;
+    }
+  }
+}
+body:has(.alliance-dark-theme) {
+  .p-tooltip .p-tooltip-text,
+  .wd-tooltip {
+    background: #2b2d30 !important;
+    color: #dcdcdc !important;
+    border: 1px solid #47637a !important;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.55) !important;
+    background-image: none !important;
+  }
+  .p-tooltip .p-tooltip-arrow {
+    display: none;
+  }
+}

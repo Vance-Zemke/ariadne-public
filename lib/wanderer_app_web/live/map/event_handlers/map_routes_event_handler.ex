@@ -12,6 +12,18 @@ defmodule WandererAppWeb.MapRoutesEventHandler do
   @default_alpha_routes_limit 1
   @paid_routes_limit 15
 
+  # Alliance Map theme — static info sent with the region map route strip
+  @alliance_route_attrs [
+    :system_class,
+    :class_title,
+    :security,
+    :triglavian_invasion_status,
+    :solar_system_id,
+    :solar_system_name,
+    :region_name,
+    :is_shattered
+  ]
+
   def handle_server_event(
         %{
           event: :routes,
@@ -203,6 +215,105 @@ defmodule WandererAppWeb.MapRoutesEventHandler do
     end)
 
     {:noreply, socket}
+  end
+
+  # Alliance Map theme — region map route strip (19 Oct 2026): ONE route from the pilot's system to
+  # the clicked system, through the map's wormholes, with Wanderer's own route-service helper and the pilot's
+  # Routes window settings. Replies straight away (the route service runs next to the server).
+  def handle_ui_event(
+        "get_alliance_route",
+        %{"from" => from, "to" => to} = event,
+        %{assigns: %{map_id: map_id, map_loaded?: true}} = socket
+      ) do
+    from = "#{from}"
+    to = "#{to}"
+    settings = event |> Map.get("routes_settings") |> get_routes_settings()
+
+    {:ok, %{routes: routes, systems_static_data: statics}} =
+      WandererApp.Map.Routes.find(map_id, [to], from, settings, false)
+
+    systems =
+      case Enum.find(routes, fn r -> "#{r.destination}" == to end) do
+        %{has_connection: true, systems: s} -> [String.to_integer(from) | s]
+        _ -> []
+      end
+
+    origin_static =
+      case WandererApp.CachedInfo.get_system_static_info(String.to_integer(from)) do
+        {:ok, %{} = s} -> [Map.take(s, @alliance_route_attrs)]
+        _ -> []
+      end
+
+    {:reply,
+     %{
+       success: systems != [],
+       systems: systems,
+       systems_static_data: origin_static ++ Enum.reject(statics, &is_nil/1)
+     }, socket}
+  rescue
+    e ->
+      Logger.error("[AllianceRoute] could not get route: #{inspect(e)}")
+      {:reply, %{success: false, systems: [], systems_static_data: [], error: true}, socket}
+  end
+
+  # Alliance Map theme — job M (19 Oct 2026): jumps from k-space systems to the trade hubs, for the
+  # wormhole-exit cards. Safest route over STARGATES ONLY (avoid_wormholes: the chain is not used, so the number
+  # is "from this exit by gates"), with Wanderer's own route-service helper. Several systems in one request.
+  # Reply: %{hub_jumps: %{"<system id>" => %{"<hub id>" => jumps}}} — a hub with no route is left out.
+  @alliance_trade_hubs [30_000_142, 30_002_187, 30_002_659, 30_002_510, 30_002_053]
+
+  def handle_ui_event(
+        "get_alliance_hub_jumps",
+        %{"system_ids" => system_ids},
+        %{assigns: %{map_id: map_id, map_loaded?: true}} = socket
+      )
+      when is_list(system_ids) do
+    hubs = @alliance_trade_hubs |> Enum.map(&"#{&1}")
+    settings = %{path_type: "secure", avoid_wormholes: true, include_thera: false}
+
+    hub_jumps =
+      system_ids
+      |> Enum.map(&"#{&1}")
+      |> Enum.uniq()
+      |> Enum.take(200)
+      |> Task.async_stream(
+        fn id ->
+          # a failure for one system must not stop the others (tasks are linked to this process)
+          try do
+            {:ok, %{routes: routes}} = WandererApp.Map.Routes.find(map_id, hubs, id, settings, false)
+
+            jumps =
+              routes
+              |> Enum.flat_map(fn
+                %{destination: dest, has_connection: true, systems: s} -> [{"#{dest}", length(s)}]
+                _ -> []
+              end)
+              |> Map.new()
+
+            # a hub system itself: 0 jumps to its own hub
+            jumps = if id in hubs, do: Map.put(jumps, id, 0), else: jumps
+            {id, jumps}
+          rescue
+            e ->
+              Logger.error("[AllianceHubs] could not get hub jumps for #{id}: #{inspect(e)}")
+              :failed
+          end
+        end,
+        max_concurrency: 4,
+        timeout: :timer.seconds(30),
+        on_timeout: :kill_task
+      )
+      |> Enum.flat_map(fn
+        {:ok, {id, jumps}} -> [{id, jumps}]
+        _ -> []
+      end)
+      |> Map.new()
+
+    {:reply, %{hub_jumps: hub_jumps}, socket}
+  rescue
+    e ->
+      Logger.error("[AllianceHubs] could not get hub jumps: #{inspect(e)}")
+      {:reply, %{hub_jumps: %{}, error: true}, socket}
   end
 
   def handle_ui_event(
@@ -418,7 +529,6 @@ defmodule WandererAppWeb.MapRoutesEventHandler do
   defp get_routes_settings(%{
          "path_type" => path_type,
          "include_mass_crit" => include_mass_crit,
-         "include_eol" => include_eol,
          "include_frig" => include_frig,
          "include_cruise" => include_cruise,
          "avoid_wormholes" => avoid_wormholes,
@@ -427,11 +537,12 @@ defmodule WandererAppWeb.MapRoutesEventHandler do
          "avoid_triglavian" => avoid_triglavian,
          "include_thera" => include_thera,
          "avoid" => avoid
-       }),
+       } = routes_settings),
        do: %{
          path_type: path_type,
          include_mass_crit: include_mass_crit,
-         include_eol: include_eol,
+         avoid_1h: al_avoid_1h(routes_settings),
+         avoid_imm: al_avoid_imm(routes_settings),
          include_frig: include_frig,
          include_cruise: include_cruise,
          avoid_wormholes: avoid_wormholes,
@@ -443,6 +554,15 @@ defmodule WandererAppWeb.MapRoutesEventHandler do
        }
 
   defp get_routes_settings(_), do: %{}
+
+  # Alliance Map: "Avoid <1Hr" and "Avoid IMM and IMM?" replace "Include EOL". A browser with settings saved
+  # before that still sends include_eol: unticked there means both are avoided
+  defp al_avoid_1h(%{"avoid_1h" => value}) when is_boolean(value), do: value
+  defp al_avoid_1h(%{"include_eol" => false}), do: true
+  defp al_avoid_1h(_), do: false
+
+  defp al_avoid_imm(%{"avoid_imm" => value}) when is_boolean(value), do: value
+  defp al_avoid_imm(_), do: true
 
   defp set_autopilot_waypoint(
          current_user,

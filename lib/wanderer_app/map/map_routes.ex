@@ -8,7 +8,8 @@ defmodule WandererApp.Map.Routes do
   @default_routes_settings %{
     path_type: "shortest",
     include_mass_crit: true,
-    include_eol: false,
+    avoid_1h: true,
+    avoid_imm: true,
     include_frig: true,
     include_cruise: true,
     avoid_wormholes: false,
@@ -32,7 +33,8 @@ defmodule WandererApp.Map.Routes do
 
   @get_link_pairs_advanced_params [
     :include_mass_crit,
-    :include_eol,
+    :avoid_1h,
+    :avoid_imm,
     :include_frig
   ]
 
@@ -104,6 +106,7 @@ defmodule WandererApp.Map.Routes do
             |> Map.take(@get_link_pairs_advanced_params)
             |> Map.put_new(:map_id, map_id)
             |> WandererApp.Api.MapConnection.get_link_pairs_advanced!()
+            |> WandererApp.Map.AllianceRouteFilter.drop_probably_imm(map_id, routes_settings)
             |> Enum.map(fn %{
                              solar_system_source: solar_system_source,
                              solar_system_target: solar_system_target
@@ -123,6 +126,9 @@ defmodule WandererApp.Map.Routes do
               false ->
                 {:ok, []}
             end
+
+          # Alliance Map: for a Thera hole that is on the map, the map's connection decides, not EVE Scout's time
+          thera_chains = WandererApp.Map.AllianceRouteFilter.drop_on_map(thera_chains, map_id)
 
           chains = remove_intersection([map_chains | thera_chains] |> List.flatten())
 
@@ -280,17 +286,12 @@ defmodule WandererApp.Map.Routes do
       "error_saving_params"
   end
 
+  # A link can arrive in both directions (a map connection and an EVE Scout
+  # pair for the same hole). Keep one copy instead of dropping both: each pair
+  # is turned into "a|b" and "b|a" afterwards, so direction doesn't matter.
   defp remove_intersection(pairs_arr) do
-    tuples = pairs_arr |> Enum.map(fn x -> {x.first, x.second} end)
-
-    tuples
-    |> Enum.reduce([], fn {first, second} = x, acc ->
-      if Enum.member?(tuples, {second, first}) do
-        acc
-      else
-        [x | acc]
-      end
-    end)
+    pairs_arr
+    |> Enum.map(fn x -> {min(x.first, x.second), max(x.first, x.second)} end)
     |> Enum.uniq()
     |> Enum.map(fn {first, second} ->
       %{

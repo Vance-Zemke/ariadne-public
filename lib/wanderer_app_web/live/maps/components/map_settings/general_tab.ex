@@ -2,6 +2,8 @@ defmodule WandererAppWeb.Maps.MapSettings.GeneralTab do
   use WandererAppWeb, :html
 
   @layout_options [
+    # Alliance Map theme
+    {"Straight-line chains", "straight_chains"},
     {"Left To Right", "left_to_right"},
     {"Top To Bottom", "top_to_bottom"}
   ]

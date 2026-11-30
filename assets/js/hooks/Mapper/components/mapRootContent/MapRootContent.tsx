@@ -19,6 +19,11 @@ import { OldSettingsDialog } from '@/hooks/Mapper/components/mapRootContent/comp
 import { TopSearch } from '@/hooks/Mapper/components/mapRootContent/components/TopSearch';
 import { JumpPlanner, JumpPlannerInitialSystem } from '@/hooks/Mapper/components/mapRootContent/components/JumpPlanner';
 import { MapKillsNotifications } from './components/MapKillsNotifications/MapKillsNotifications.tsx';
+import { useAllianceAppearanceVars } from '@/hooks/Mapper/components/map/allianceAppearance.ts'; // Alliance Map theme
+import { AllianceUndoButton } from '@/hooks/Mapper/components/map/components/AllianceUndo'; // Alliance Map theme
+import { AllianceAssetsDetail } from '@/hooks/Mapper/components/map/components/AllianceAssets/AllianceAssetsDetail'; // Alliance Map theme
+import { AllianceAssetsSearch } from '@/hooks/Mapper/components/map/components/AllianceAssets/AllianceAssetsSearch'; // Alliance Map theme
+import { AllianceRegionMap, useRegionMapSystem } from '@/hooks/Mapper/components/map/components/AllianceRegionMap'; // Alliance Map theme
 
 interface JumpPlannerDialogState {
   visible: boolean;
@@ -43,6 +48,8 @@ export const MapRootContent = ({}: MapRootContentProps) => {
   const { handleHideCharacterActivity } = useCharacterActivityHandlers();
 
   const themeClass = `${interfaceSettings.theme ?? 'default'}-theme`;
+  const allianceVars = useAllianceAppearanceVars(interfaceSettings.allianceAppearance); // Alliance Map theme
+  const regionMapOpen = useRegionMapSystem() !== null; // Alliance Map theme: dotlan-style region map open
 
   const [showOnTheMap, setShowOnTheMap] = useState(false);
   const [showMapSettings, setShowMapSettings] = useState(false);
@@ -51,7 +58,13 @@ export const MapRootContent = ({}: MapRootContentProps) => {
   const [jumpPlannerState, setJumpPlannerState] = useState<JumpPlannerDialogState>(CLOSED_JUMP_PLANNER_STATE);
 
   /* Important Notice - this solution needs for use one instance of MapInterface */
-  const mapInterface = isReady ? <MapInterface /> : null;
+  // Alliance Map theme: Wanderer's windows are hidden (not closed) while the region map is open, so they come
+  // back in the same places afterwards
+  const mapInterface = isReady ? (
+    <div className="contents" style={regionMapOpen ? { visibility: 'hidden' } : undefined}>
+      <MapInterface />
+    </div>
+  ) : null;
 
   const handleShowOnTheMap = useCallback(() => setShowOnTheMap(true), []);
   const handleShowMapSettings = useCallback(() => setShowMapSettings(true), []);
@@ -82,8 +95,16 @@ export const MapRootContent = ({}: MapRootContentProps) => {
   useSkipContextMenu();
 
   return (
-    <div className={themeClass}>
-      <Layout map={<MapWrapper onShowJumpPlanner={handleShowJumpPlannerForSystem} />}>
+    <div className={themeClass} style={allianceVars /* Alliance Map theme */}>
+      <Layout
+        map={
+          /* Alliance Map theme: the region map lies over the wormhole map (the panels stay on top) */
+          <div className="relative flex w-full h-full">
+            <MapWrapper onShowJumpPlanner={handleShowJumpPlannerForSystem} />
+            <AllianceRegionMap />
+          </div>
+        }
+      >
         {!isShowMenu ? (
           <div className="absolute top-0 left-14 w-[calc(100%-3.5rem)] h-[calc(100%-3.5rem)] pointer-events-none">
             <div className="absolute top-0 left-0 w-[calc(100%-3.5rem)] h-full pointer-events-none">
@@ -135,6 +156,9 @@ export const MapRootContent = ({}: MapRootContentProps) => {
         />
 
         {hasOldSettings && <OldSettingsDialog />}
+        {isReady && !regionMapOpen && <AllianceUndoButton /> /* Alliance Map theme: personal undo */}
+        {isReady && <AllianceAssetsDetail /> /* Alliance Map theme: assets "Details" window (bug 112) */}
+        {isReady && <AllianceAssetsSearch /> /* Alliance Map theme: "Search assets" window (bug 150) */}
         <MapKillsNotifications />
       </Layout>
     </div>

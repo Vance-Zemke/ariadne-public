@@ -7,6 +7,7 @@ import { useTheme } from '@/hooks/Mapper/hooks/useTheme.ts';
 import { AvailableThemes } from '@/hooks/Mapper/mapRootProvider/types.ts';
 import classes from './LocalCounter.module.scss';
 import { useMapState } from '@/hooks/Mapper/components/map/MapProvider.tsx';
+import { useAllianceAppearance } from '@/hooks/Mapper/components/map/allianceAppearance'; // Alliance Map theme
 import { useLocalCharactersItemTemplate } from '@/hooks/Mapper/components/mapInterface/widgets/LocalCharacters/hooks/useLocalCharacters.tsx';
 
 interface LocalCounterProps {
@@ -31,20 +32,22 @@ export const LocalCounter = ({
   } = useMapState();
   const itemTemplate = useLocalCharactersItemTemplate(localShowShipName);
   const theme = useTheme();
+  // Alliance Map theme (bug 239): with comms names shown after the character names the rows need more room
+  const alWide = useAllianceAppearance().commsEverywhere !== 0;
 
   const pilotTooltipContent = useMemo(() => {
     return (
       <div
         style={{
           width: '100%',
-          minWidth: '300px',
+          minWidth: alWide ? '380px' : '300px',
           overflow: 'hidden',
         }}
       >
         <LocalCharactersList items={localCounterCharacters} itemTemplate={itemTemplate} itemSize={26} autoSize={true} />
       </div>
     );
-  }, [localCounterCharacters, itemTemplate]);
+  }, [localCounterCharacters, itemTemplate, alWide]);
 
   if (localCounterCharacters.length === 0) {
     return null;

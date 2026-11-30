@@ -1,4 +1,5 @@
 import { LayoutEventBlocker } from '@/hooks/Mapper/components/ui-kit';
+import { TimeStatus } from '@/hooks/Mapper/types';
 import { WdLifetimeSelector, WdLifetimeSelectorProps } from '@/hooks/Mapper/components/ui-kit/WdLifetimeSelector.tsx';
 
 export const LifetimeActionsWrapper = (props: WdLifetimeSelectorProps) => {
@@ -6,7 +7,8 @@ export const LifetimeActionsWrapper = (props: WdLifetimeSelectorProps) => {
     <LayoutEventBlocker className="flex flex-col gap-1 w-[100%] h-full px-2 pt-[4px]">
       <div className="text-[12px] text-stone-500 font-semibold">Life time:</div>
 
-      <WdLifetimeSelector {...props} />
+      {/* Alliance Map theme: click the picked lifetime again to clear it (no lifetime set) */}
+      <WdLifetimeSelector deselectValue={TimeStatus.reserved} {...props} />
     </LayoutEventBlocker>
   );
 };

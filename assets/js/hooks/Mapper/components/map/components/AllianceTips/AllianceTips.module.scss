@@ -1,0 +1,136 @@
+// Alliance Map — themed hover tips (see AllianceTips.tsx). Light by default, .Dark on Alliance Dark.
+.Tip {
+  position: fixed;
+  z-index: 10001;
+  pointer-events: none;
+  max-width: 380px;
+  padding: 6px 10px;
+  border-radius: 4px;
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: pre-line;
+  background: #ffffff;
+  color: #16202c;
+  border: 1px solid #b9c6d4;
+  box-shadow: 0 2px 10px rgba(22, 32, 44, 0.18);
+}
+.Dark {
+  background: #2b2d30;
+  color: #dcdcdc;
+  border-color: #47637a;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.55);
+}
+.Head {
+  font-weight: 700;
+  margin-bottom: 4px;
+}
+.Rows {
+  display: grid;
+  grid-template-columns: auto auto;
+  column-gap: 28px;
+  row-gap: 3px;
+}
+.Row {
+  display: contents;
+}
+.Val {
+  text-align: right;
+}
+.Good {
+  color: #117a3a;
+}
+.Bad {
+  color: #c0392b;
+}
+.Dark .Good {
+  color: #3ec06a;
+}
+.Dark .Bad {
+  color: #ef6b6b;
+}
+// colour marks in plain tips (14 Oct 2026): red = bubbled time, blue = alliance mates, grey = right-click help
+.Red {
+  color: #c0392b;
+}
+.Mate {
+  color: #1f63c6;
+  font-weight: 600;
+}
+.Hint {
+  color: #8a96a3;
+}
+.Dark .Red {
+  color: #ef6b6b;
+}
+.Dark .Mate {
+  color: #6ea8ff;
+}
+.Dark .Hint {
+  color: #8e959c;
+}
+
+// security colours in tips (<hs>, <ls>, <ns>) — region map route kills (18 Oct 2026)
+.SecHs {
+  color: #15803d;
+  font-weight: 700;
+}
+.SecLs {
+  color: #c2410c;
+  font-weight: 700;
+}
+.SecNs {
+  color: #dc2626;
+  font-weight: 700;
+}
+.Dark .SecHs {
+  color: #4ade80;
+}
+.Dark .SecLs {
+  color: #fb923c;
+}
+.Dark .SecNs {
+  color: #f87171;
+}
+// orange text in tips (<o>…</o>, route strip note, 19 Oct 2026)
+.Orange {
+  color: #c2410c;
+}
+.Dark .Orange {
+  color: #fb923c;
+}
+
+// bug 99 (5 Nov 2026): ISK in the assets hover — billions cyan, millions green (as on the box)
+.IskB {
+  color: #0e7490;
+  font-weight: 700;
+}
+.IskM {
+  color: #15803d;
+  font-weight: 700;
+}
+.Dark .IskB {
+  color: #22d3ee;
+}
+.Dark .IskM {
+  color: #4ade80;
+}
+// bug 99: place names in the assets hover (5 Nov 2026: yellow)
+.Yellow {
+  color: #a16207;
+  font-weight: 700;
+}
+.Dark .Yellow {
+  color: #fde047;
+}
+// bug 99 (5 Nov 2026): the assets hover is wider (long station names)
+.Tip.Wide {
+  max-width: 640px;
+}
+// bug 99 (5 Nov 2026): character names in the assets hover, orange-brown
+.CharBrown {
+  color: #9a5b13;
+  font-weight: 700;
+}
+.Dark .CharBrown {
+  color: #d99a52;
+}

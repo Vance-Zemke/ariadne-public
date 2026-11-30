@@ -77,7 +77,7 @@ export class LabelsManager {
   }
 
   clearLabels() {
-    this.parsedLabels.labels = [];
+    this.parsedLabels.labels = this.parsedLabels.labels.filter(x => x === 'al-home'); // Alliance Map theme: keep the home marker (allianceHome.ts)
   }
 
   get customLabel() {

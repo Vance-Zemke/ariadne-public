@@ -84,7 +84,8 @@ config :swoosh, :api_client, false
 
 config :logger, :console,
   level: :info,
-  format: "$time $metadata[$level] $message\n"
+  format: "$time $metadata[$level] $message\n",
+  metadata: [:character_id, :method, :path, :reset_seconds, :remaining_requests, :tracking_pool]
 
 # WandererKills service configuration (WebSocket-based)
 config :wanderer_app,

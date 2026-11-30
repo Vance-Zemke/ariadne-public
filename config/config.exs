@@ -48,6 +48,9 @@ config :ueberauth, Ueberauth,
            "esi-location.read_location.v1 esi-location.read_ship_type.v1 esi-location.read_online.v1 esi-ui.write_waypoint.v1 esi-search.search_structures.v1",
          wallet_scope:
            "esi-location.read_location.v1 esi-location.read_ship_type.v1 esi-location.read_online.v1 esi-ui.write_waypoint.v1 esi-search.search_structures.v1 esi-wallet.read_character_wallet.v1",
+         # Alliance Map theme — bug 99 assets: its own EVE app (EVE_CLIENT_WITH_ASSETS_ID / _SECRET), like the wallet one
+         assets_scope:
+           "esi-location.read_location.v1 esi-location.read_ship_type.v1 esi-location.read_online.v1 esi-ui.write_waypoint.v1 esi-search.search_structures.v1 esi-assets.read_assets.v1 esi-universe.read_structures.v1 esi-skills.read_skills.v1",
          admin_scope:
            "esi-location.read_location.v1 esi-location.read_ship_type.v1 esi-location.read_online.v1 esi-ui.write_waypoint.v1 esi-search.search_structures.v1 esi-wallet.read_character_wallet.v1 esi-wallet.read_corporation_wallets.v1 esi-mail.send_mail.v1",
          callback_path: "/auth/eve/callback"

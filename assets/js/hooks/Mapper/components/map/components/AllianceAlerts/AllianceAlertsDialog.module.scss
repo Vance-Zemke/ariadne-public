@@ -1,0 +1,288 @@
+/* Alliance Map theme — "My system alerts" window (portaled to the page, so its colours are fixed per theme here) */
+.Box {
+  position: fixed;
+  width: 760px;
+  z-index: 999;
+  border-radius: 6px;
+  font-size: 13px;
+  line-height: 1.35;
+  text-align: left;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
+  background: var(--aw-bg);
+  color: var(--aw-text);
+  border: 1px solid #c2410c;
+}
+.Dark {
+  --aw-bg: #16202c;
+  --aw-head: #1f2c3b;
+  --aw-text: #c9ced4;
+  --aw-dim: #8a94a0;
+  --aw-btn: #2a3a4d;
+  --aw-strong: #f1f3f5;
+  --aw-bad: #f87171;
+  --aw-on: #0f766e;
+  --aw-title: #fbbf24;
+}
+.Light {
+  --aw-bg: #f4f1ea;
+  --aw-head: #e4ded1;
+  --aw-text: #2b2b2b;
+  --aw-dim: #6b6b6b;
+  --aw-btn: #dcd5c6;
+  --aw-strong: #111111;
+  --aw-bad: #b91c1c;
+  --aw-on: #5eead4;
+  --aw-title: #92400e;
+}
+.Head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 10px;
+  background: var(--aw-head);
+  border-radius: 6px 6px 0 0;
+  font-weight: 700;
+  cursor: move;
+  touch-action: none;
+  user-select: none;
+}
+.Close {
+  color: var(--aw-dim);
+  padding: 0 4px;
+  cursor: pointer;
+}
+.Body {
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.Row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.Label {
+  width: 292px;
+  flex: none;
+  color: var(--aw-title);
+}
+.Label2 {
+  flex: none;
+  color: var(--aw-title);
+}
+.Input {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 6px;
+  border-radius: 4px;
+  border: 1px solid var(--aw-dim);
+  background: var(--aw-btn);
+  color: var(--aw-strong);
+}
+.Btn {
+  flex: none;
+  padding: 3px 10px;
+  border-radius: 4px;
+  background: var(--aw-btn);
+  color: var(--aw-text);
+  cursor: pointer;
+  &:hover {
+    color: var(--aw-strong);
+  }
+}
+.Drop {
+  flex: 1;
+  min-width: 0;
+}
+.DropSmall {
+  width: 104px;
+  flex: none;
+}
+.Section {
+  padding-top: 8px;
+  border-top: 1px solid var(--aw-dim);
+  color: var(--aw-strong);
+  font-weight: 700;
+}
+.List {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 190px;
+  overflow-y: auto;
+}
+.Item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.ItemText {
+  color: var(--aw-strong);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.ItemNote {
+  color: var(--aw-text);
+}
+.ItemHead {
+  display: flex;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--aw-title);
+}
+.ItemOn {
+  width: 84px;
+  flex: none;
+  display: flex;
+  justify-content: center;
+}
+.ItemMain {
+  flex: 1;
+  min-width: 0;
+}
+.ItemOff .ItemMain {
+  opacity: 0.5;
+}
+.Tick {
+  cursor: pointer;
+  color: #15803d;
+  accent-color: #15803d;
+}
+.Dim {
+  color: var(--aw-dim);
+  font-size: 12px;
+}
+.Strong {
+  color: var(--aw-strong);
+  font-weight: 700;
+}
+.Note {
+  font-size: 12px;
+  color: var(--aw-dim);
+}
+.Bad {
+  color: var(--aw-bad);
+}
+.Help {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--aw-dim);
+  margin-top: 2px;
+}
+.Kind {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 100px;
+}
+.Chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.Chip {
+  padding: 2px 8px;
+  border-radius: 4px;
+  border: 1px solid var(--aw-dim);
+  background: var(--aw-btn);
+  color: var(--aw-text);
+  cursor: pointer;
+  &:disabled {
+    opacity: 0.35;
+    cursor: default;
+  }
+}
+.ChipOn {
+  background: var(--aw-on);
+  border-color: var(--aw-on);
+  color: var(--aw-strong);
+  font-weight: 700;
+}
+.Add {
+  align-self: center;
+  padding: 5px 22px;
+  border-radius: 4px;
+  background: #15803d;
+  color: #ffffff;
+  font-weight: 700;
+  cursor: pointer;
+  &:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+}
+/* "System name:" — the box and the list of found systems that hangs below it */
+.Find {
+  flex: 1;
+  min-width: 0;
+  position: relative;
+  display: flex;
+}
+.FindList {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  margin-top: 2px;
+  z-index: 2;
+  border-radius: 4px;
+  border: 1px solid var(--aw-dim);
+  background: var(--aw-head);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4);
+}
+.FindRow {
+  display: flex;
+  gap: 12px;
+  padding: 3px 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.FindRowOn {
+  background: var(--aw-btn);
+}
+.FindName {
+  flex: none;
+  min-width: 84px;
+  color: var(--aw-strong);
+  font-weight: 700;
+}
+.FindDetail {
+  color: var(--aw-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* the second, smaller line of a label */
+.LabelSub {
+  font-size: 12px;
+}
+/* the red message line, with the two buttons of the "Replace it?" question */
+.AskRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 26px;
+  font-size: 12px;
+}
+.Actions {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 10px;
+}
+.EditBtns {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.Hidden {
+  visibility: hidden;
+}
+/* the alert that is loaded into the rows below */
+.ItemEdit {
+  background: var(--aw-btn);
+  border-radius: 4px;
+}

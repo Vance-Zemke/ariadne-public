@@ -8,6 +8,8 @@ import { IconField } from 'primereact/iconfield';
 import { InputText } from 'primereact/inputtext';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { SYSTEM_CUSTOM_LABEL_MAX_LENGTH } from '@/hooks/Mapper/constants/system.ts';
+import { AvailableThemes } from '@/hooks/Mapper/mapRootProvider/types.ts'; // Alliance Map theme
+import { noteWriter, withNotes } from '@/hooks/Mapper/components/map/allianceNoteAge'; // Alliance Map theme
 
 interface SystemCustomLabelDialog {
   systemId: string;
@@ -17,9 +19,15 @@ interface SystemCustomLabelDialog {
 
 export const SystemCustomLabelDialog = ({ systemId, visible, setVisible }: SystemCustomLabelDialog) => {
   const {
-    data: { systems, systemCustomLabelMaxLength },
+    data: { systems, systemCustomLabelMaxLength, characters, userCharacters, mainCharacterEveId },
+    storedSettings: { interfaceSettings },
     outCommand,
   } = useMapRootState();
+  // Alliance Map theme: when the label was written and by whom, for its hover (allianceNoteAge.ts)
+  const isAlliance =
+    interfaceSettings.theme === AvailableThemes.alliance || interfaceSettings.theme === AvailableThemes.allianceDark;
+  const noteRef = useRef({ isAlliance, writer: '' });
+  noteRef.current = { isAlliance, writer: noteWriter(characters, userCharacters, mainCharacterEveId, systemId) };
 
   const system = getSystemById(systems, systemId);
 
@@ -46,13 +54,16 @@ export const SystemCustomLabelDialog = ({ systemId, visible, setVisible }: Syste
     }
 
     const outLabel = new LabelsManager(system.labels ?? '');
+    const oldLabel = outLabel.customLabel ?? ''; // Alliance Map theme
     outLabel.updateCustomLabel(label);
 
     outCommand({
       type: OutCommand.updateSystemLabels,
       data: {
         system_id: system.id,
-        value: outLabel.toString(),
+        value: noteRef.current.isAlliance
+          ? withNotes(outLabel.toString(), { l: { old: oldLabel, now: label } }, noteRef.current.writer) // Alliance Map theme
+          : outLabel.toString(),
       },
     });
 

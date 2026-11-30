@@ -1,0 +1,440 @@
+// Alliance Map theme — system box styled like a private EVE Dashboard map.
+// All colours are variables set in styles/alliance-theme.scss (Alliance Light / Alliance Dark).
+// Reuses Wanderer's bookmark / handle / signature styles, then adds our own box.
+@use './SolarSystemNodeDefault.module.scss';
+
+.AllianceNode {
+  // Sizes come from Map settings → Appearance (allianceAppearance.ts sets these variables on the theme root;
+  // the numbers after the comma are the defaults). The connection lines read the same settings,
+  // so boxes and lines always stay in step.
+  // Whole box size: 0.6 = 60% (box, borders, text, icons all shrink together).
+  zoom: var(--al-box-zoom, 0.6);
+
+  // size before zoom, like the private map's wormhole cards (default 232 × 80)
+  width: calc(var(--al-box-w, 232) * 1px);
+  height: calc(var(--al-box-h, 80) * 1px);
+  box-sizing: border-box;
+  padding: 6px 10px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  position: relative;
+  z-index: 3;
+  overflow: hidden;
+
+  background: var(--al-box-bg);
+  color: var(--al-box-text);
+  border: var(--al-box-line, 1.5px) solid var(--al-box-border);
+  border-radius: 7px;
+  font-family: var(--rf-node-font-family);
+
+  &:hover { border-color: var(--al-hover); }
+
+  // you are here: amber border, warm fill
+  &.here { border: 4px solid var(--al-here-border); background: var(--al-here-bg); padding: 3.5px 7.5px; }
+
+  // home: bigger, rounded ends, green.
+  // Size, roundness, outline and colour come from Map settings → Appearance → Home system (the numbers are defaults).
+  &.home {
+    --home-scale: var(--al-home-scale, 1.2);                // 1.2 = 20% bigger than other systems
+    --home-radius: calc(var(--al-home-radius, 32) * 1px);   // rounded ends
+    --home-line: var(--al-home-line, 3px);                  // outline thickness
+    --home-color: var(--al-home-color);          // border colour
+    --home-fill: var(--al-home-fill);            // background
+    --home-fill-here: var(--al-home-fill-here);  // background when you are in home
+
+    width: calc(var(--al-box-w, 232) * 1px * var(--home-scale));
+    height: calc(var(--al-box-h, 80) * 1px * var(--home-scale));
+    // grow evenly round the centre of a normal box, so home lines up with systems on the same grid row
+    left: calc(var(--al-box-w, 232) * 1px * (1 - var(--home-scale)) / 2);
+    top: calc(var(--al-box-h, 80) * 1px * (1 - var(--home-scale)) / 2);
+    border-radius: var(--home-radius);
+    background: var(--home-fill);
+    border: var(--home-line) solid var(--home-color);
+    padding: 6px 20px;          // extra side room so text clears the rounded ends
+    .Title { font-size: calc(18.7px * var(--home-scale) * var(--al-box-text, 1)); }
+    .ClassTitle { font-size: calc(18.7px * var(--home-scale) * var(--al-box-text, 1)); }
+    .Statics { font-size: calc(14.3px * var(--home-scale) * var(--al-box-text, 1)); }
+    .Sub, .Kills { font-size: calc(14px * var(--home-scale) * var(--al-box-text, 1)); }
+    // match the local pilot-count icon/number to the Kills text at home scale
+    .StructRight {
+      --rf-local-counter-icon-font-size: calc(17px * var(--home-scale) * var(--al-box-text, 1));
+      --rf-local-counter-font-size: calc(17px * var(--home-scale) * var(--al-box-text, 1));
+      --rf-local-counter-line-height: calc(17px * var(--home-scale) * var(--al-box-text, 1));
+    }
+    .RightBits {
+      --rf-local-counter-icon-font-size: calc(14px * var(--home-scale) * var(--al-box-text, 1));
+      --rf-local-counter-font-size: calc(14px * var(--home-scale) * var(--al-box-text, 1));
+      --rf-local-counter-line-height: calc(14px * var(--home-scale) * var(--al-box-text, 1));
+    }
+    .Tag { right: var(--home-radius); }
+  }
+  // your pilots are in home (tick box "Your pilots' locations: gold outline"): the same gold outline as other systems,
+  // home keeps its own fill (the old thicker green outline + yellow fill was hard to notice — 20 Oct 2026).
+  // Padding shrinks by the extra border width so the text doesn't move.
+  &.home.here {
+    background: var(--home-fill);
+    border: 4px solid var(--al-here-border);
+    padding: calc(6px + var(--home-line) - 4px) calc(20px + var(--home-line) - 4px);
+  }
+
+  // security-status border colour (Map settings → Appearance → System boxes → "Colour border by security status")
+  // placed before selected/rally/status so those still win when a system is both
+  // per-decimal EVE security-status border colours (15 Oct 2026)
+  &.secBorder10 { border-color: var(--eve-security-color-10); }
+  &.secBorder09 { border-color: var(--eve-security-color-09); }
+  &.secBorder08 { border-color: var(--eve-security-color-08); }
+  &.secBorder07 { border-color: var(--eve-security-color-07); }
+  &.secBorder06 { border-color: var(--eve-security-color-06); }
+  &.secBorder05 { border-color: var(--eve-security-color-05); }
+  &.secBorder04 { border-color: var(--eve-security-color-04); }
+  &.secBorder03 { border-color: var(--eve-security-color-03); }
+  &.secBorder02 { border-color: var(--eve-security-color-02); }
+  &.secBorder01 { border-color: var(--eve-security-color-01); }
+  &.secBorder00 { border-color: var(--eve-security-color-00); }
+  &.secBorderNeg { border-color: var(--eve-security-color-00); }
+
+  // picked — outline + glow in one colour (Map settings → Appearance → System boxes → Selected system: colour / glow strength)
+  // was a blue border, which looked like high-sec (20 Oct 2026)
+  &.selected { box-shadow: var(--al-sel-glow, 0 0 20px 4px #9a1af1); }
+  // "Selected system: coloured outline" tick box
+  &.selectedBorder { border-color: var(--al-sel-col, #9a1af1) !important; }
+
+  // rally point (Ping: RALLY) — green outline (orange until 29 Oct 2026) + Wanderer-style moving diagonal stripes behind the text
+  // (the outline alone looked like the amber "you are here" border, so the ping seemed not to work)
+  &.rally {
+    // the rally rings layer paints above the system boxes (so it can shrink onto a wormhole end or
+    // structure outside this box) — lift THIS box above it, so its own title isn't covered (15 Oct 2026)
+    z-index: 5;
+    box-shadow: 0 0 0 3px #22c55e; // green like every rally (29 Oct 2026)
+    // the title needs to read clearly even with a ring passing close by — a soft halo in the box's
+    // own background colour, plus a touch heavier weight (15 Oct 2026)
+    .Title {
+      text-shadow: 0 0 3px var(--al-box-bg), 0 0 3px var(--al-box-bg), 0 0 6px var(--al-box-bg);
+      font-weight: 800;
+    }
+    &::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      pointer-events: none;
+      background: repeating-linear-gradient(45deg, rgba(34, 197, 94, 0.32) 0px, rgba(34, 197, 94, 0.32) 8px, transparent 8px, transparent 21px);
+      background-size: 30px 30px;
+      animation: al-rally-stripes 3s linear infinite;
+    }
+  }
+
+  // Wanderer status colours: tint from the right (strength = Appearance → Status colour strength) only the fill (the border keeps its own meaning, e.g. security status)
+  &.eve-system-status-friendly    { background-image: linear-gradient(275deg, color-mix(in srgb, var(--al-st-friendly) var(--al-st-tint), transparent), transparent 100%); }
+  &.eve-system-status-lookingFor { background-image: linear-gradient(275deg, color-mix(in srgb, var(--al-st-lookingFor) var(--al-st-tint), transparent), transparent 100%); }
+  &.eve-system-status-warning     { background-image: linear-gradient(275deg, color-mix(in srgb, var(--al-st-warning) var(--al-st-tint), transparent), transparent 100%); }
+  &.eve-system-status-target      { background-image: linear-gradient(275deg, color-mix(in srgb, var(--al-st-target) var(--al-st-tint), transparent), transparent 100%); }
+  &.eve-system-status-dangerous   { background-image: linear-gradient(275deg, color-mix(in srgb, var(--al-st-dangerous) var(--al-st-tint), transparent), transparent 100%); }
+
+  // home that ALSO has a status: keep the home border and shape, but use that status's fill
+  @each $st in friendly, lookingFor, warning, target, dangerous {
+    &.home.homeStatus.eve-system-status-#{$st} {
+      border-color: var(--home-color);
+      background-color: var(--al-box-bg);
+      background-image: linear-gradient(275deg, color-mix(in srgb, var(--al-st-#{$st}) var(--al-st-tint), transparent), transparent 100%);
+    }
+  }
+
+  // region faction background (Map settings → "Highlight Low/High-security systems"): our own evened-out copies of
+  // Wanderer's pictures (alliance-*.png, made by blending each with its upside-down copy so it isn't light on top and dark
+  // underneath — bug 80, 2 Nov 2026). Wanderer's own files are untouched.
+  &.Pochven, &.Mataria, &.Amarria, &.Gallente, &.Caldaria {
+    &::after {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background-size: cover;
+      background-position: 50% 50%;
+      background-repeat: no-repeat;
+      z-index: -1;
+      border-radius: 5px;
+      opacity: var(--al-nebula, var(--al-region-bg-opacity, 0.2)); // Appearance → Nebula background strength
+    }
+  }
+  &.Mataria  { &::after { background-image: url('/images/alliance-mataria-180.png'); } }
+  &.Caldaria { &::after { background-image: url('/images/alliance-caldaria-180.png'); } }
+  &.Amarria  { &::after { background-image: url('/images/alliance-amarr-180.png'); } }
+  &.Gallente { &::after { background-image: url('/images/alliance-gallente-180.png'); } }
+  &.Pochven  { &::after { background-image: url('/images/pochven.webp'); opacity: calc(var(--al-nebula, var(--al-region-bg-opacity, 0.2)) * 1.6); } }
+}
+
+// a z-index set on the box itself (above) only reorders paint INSIDE React Flow's own node wrapper —
+// it can't lift the box past a later, separate layer like the rally rings. React Flow sets that
+// wrapper's z-index as an inline style, so this needs !important to win (15 Oct 2026).
+:global(.react-flow__node):has(.AllianceNode.rally) {
+  z-index: 10 !important;
+}
+
+.TitleRow { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; white-space: nowrap; }
+.Title { font-size: calc(18.7px * var(--al-box-text, 1)); font-weight: 700; overflow: hidden; text-overflow: ellipsis; }
+.ClassTitle { font-size: calc(18.7px * var(--al-box-text, 1)); font-weight: 700; }
+.Statics { font-family: var(--rf-node-font-family); font-size: calc(14.3px * var(--al-box-text, 1)); font-weight: 700; display: flex; gap: 4px; }
+
+.SubRow { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; white-space: nowrap; }
+.Sub { font-size: calc(14px * var(--al-box-text, 1)); font-weight: 600; color: var(--al-box-sub); overflow: hidden; text-overflow: ellipsis; }
+.RightBits {
+  display: flex; align-items: center; gap: 6px;
+  // match the local pilot-count icon/number to the Kills text size
+  --rf-local-counter-icon-font-size: calc(14px * var(--al-box-text, 1));
+  --rf-local-counter-font-size: calc(14px * var(--al-box-text, 1));
+  --rf-local-counter-line-height: calc(14px * var(--al-box-text, 1));
+}
+.SmallIcon { font-size: calc(11px * var(--al-box-text, 1)); color: var(--al-box-sub); }
+.Kills { font-family: var(--rf-node-font-family); font-size: calc(14px * var(--al-box-text, 1)); color: var(--al-box-text); }
+.KillsQuiet { color: var(--al-box-sub); font-weight: 700; }
+.KillsBusy { color: var(--al-kills-busy); font-weight: 700; }
+
+// your own tag, top-left, like the private map
+.Tag {
+  position: absolute; top: 0; right: 0;
+  background: var(--al-tag-bg); color: var(--al-tag-text);
+  font-family: var(--rf-node-font-family); font-size: calc(11px * var(--al-box-text, 1)); font-weight: 700;
+  padding: 0 5px; border-bottom-left-radius: 4px;
+}
+
+// class / static colours (light or dark shades come from the theme)
+.stcC1 { color: var(--al-c1); }
+.stcC2 { color: var(--al-c2); }
+.stcC3 { color: var(--al-c3); }
+.stcC4 { color: var(--al-c4); }
+.stcC5 { color: var(--al-c5); }
+.stcC6 { color: var(--al-c6); }
+.stcC13, .stcD { color: var(--al-c13); }
+.stcH { color: var(--al-h); }
+.stcL { color: var(--al-l); }
+.stcN { color: var(--al-n); }
+.stcP { color: var(--al-p); }
+.stcT { color: var(--al-t); }
+.stcOther { color: var(--al-box-text); }
+
+// per-decimal EVE security-status text colour — scoped to span so the same class on the Box div (for border)
+// does NOT cascade color into child text (system name, kills, etc.) via CSS inheritance (15 Oct 2026)
+span.secBorder10 { color: var(--eve-security-color-10) !important; fill: var(--eve-security-color-10); }
+span.secBorder09 { color: var(--eve-security-color-09) !important; fill: var(--eve-security-color-09); }
+span.secBorder08 { color: var(--eve-security-color-08) !important; fill: var(--eve-security-color-08); }
+span.secBorder07 { color: var(--eve-security-color-07) !important; fill: var(--eve-security-color-07); }
+span.secBorder06 { color: var(--eve-security-color-06) !important; fill: var(--eve-security-color-06); }
+span.secBorder05 { color: var(--eve-security-color-05) !important; fill: var(--eve-security-color-05); }
+span.secBorder04 { color: var(--eve-security-color-04) !important; fill: var(--eve-security-color-04); }
+span.secBorder03 { color: var(--eve-security-color-03) !important; fill: var(--eve-security-color-03); }
+span.secBorder02 { color: var(--eve-security-color-02) !important; fill: var(--eve-security-color-02); }
+span.secBorder01 { color: var(--eve-security-color-01) !important; fill: var(--eve-security-color-01); }
+span.secBorder00 { color: var(--eve-security-color-00) !important; fill: var(--eve-security-color-00); }
+span.secBorderNeg { color: var(--eve-security-color-00) !important; fill: var(--eve-security-color-00); }
+
+// Appearance → "Simpler k-space colours": only Wanderer-style high / low / null colours (the theme's --al-h/l/n,
+// same as the H / L / N statics). Re-points the per-decimal colours for this box, so border + letters + number follow.
+.AllianceNode.simpleSec {
+  // high-sec = blue (chosen, 15 Oct 2026 — Wanderer's own letters use teal-green)
+  --eve-security-color-10: var(--al-hs-blue); --eve-security-color-09: var(--al-hs-blue); --eve-security-color-08: var(--al-hs-blue);
+  --eve-security-color-07: var(--al-hs-blue); --eve-security-color-06: var(--al-hs-blue); --eve-security-color-05: var(--al-hs-blue);
+  --eve-security-color-04: var(--al-l); --eve-security-color-03: var(--al-l); --eve-security-color-02: var(--al-l);
+  --eve-security-color-01: var(--al-l);
+  --eve-security-color-00: var(--al-n);
+}
+
+// Wanderer's connect handles (the small circles) are a separate layer, not inside the zoomed box,
+// so when the system is home move them by the same amount as the box (in real px: × zoom).
+// Uses the same --al-home-scale as the home box (Appearance → Home system → Size).
+.HandlersHome {
+  transform: translate(
+    calc(var(--al-box-w, 232) * 1px * var(--al-box-zoom, 0.6) * (1 - var(--al-home-scale, 1.2)) / 2),
+    calc(var(--al-box-h, 80) * 1px * var(--al-box-zoom, 0.6) * (1 - var(--al-home-scale, 1.2)) / 2)
+  );
+}
+
+// Labels above the box (custom label, "Shattered", etc.): the home box is bigger and grows upwards,
+// so it would cover them. Move them up by the same amount, and in past the rounded left end.
+// Uses the same --al-home-scale / --al-home-radius as the home box (Appearance → Home system).
+.Bookmarks.BookmarksHome {
+  left: calc(var(--al-box-w, 232) * 1px * var(--al-box-zoom, 0.6) * (1 - var(--al-home-scale, 1.2)) / 2 + var(--al-home-radius, 32) * 1px * var(--al-box-zoom, 0.6));
+  transform: translateY(calc(var(--al-box-h, 80) * 1px * var(--al-box-zoom, 0.6) * (1 - var(--al-home-scale, 1.2)) / 2));
+}
+
+// Structure icons (third row) — like the EVE Dash Map: white rounded box, black letter.
+// Size follows the box text size setting so it scales with the rest of the box.
+// Lift the three rows a little: the font (Shentox) leaves empty space above the title, so there was a gap at the
+// top of the box (15 Oct 2026). `top` only moves what you see, so row spacing and box size stay the same.
+.TitleRow, .SubRow, .StructRow { position: relative; top: -4px; }
+// the middle line sat a touch low (2 Nov 2026)
+.SubRow { top: -6px; }
+
+// people icon (local pilot count) in the bottom-right corner of the card (2 Nov 2026)
+.StructRight {
+  // a touch bigger than the Kills text and a touch lower (2 Nov 2026)
+  margin-left: auto; flex-shrink: 0; display: flex; align-items: center; position: relative; top: 3px;
+  --rf-local-counter-icon-font-size: calc(17px * var(--al-box-text, 1));
+  --rf-local-counter-font-size: calc(17px * var(--al-box-text, 1));
+  --rf-local-counter-line-height: calc(17px * var(--al-box-text, 1));
+}
+// bug 69: the null-sec holder's logo + ticker, bottom left (2 Nov 2026) — like the region map's .Sov
+.Sov {
+  display: inline-flex; align-items: center; gap: calc(4px * var(--al-box-text, 1)); flex-shrink: 0;
+  pointer-events: auto;
+}
+// the logo spans line 2 + line 3 at the left; both lines start after it (2 Nov 2026)
+.SovBig {
+  --sov-size: calc(40px * var(--al-box-text, 1));
+  position: absolute; left: 8px; bottom: 6px; z-index: 1; // lined up with the "NS" letters (2 Nov 2026)
+  width: var(--sov-size); height: var(--sov-size); box-sizing: border-box;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 4px; background: #ffffff; overflow: hidden; pointer-events: auto;
+  img { width: calc(100% - 2px); height: calc(100% - 2px); display: block; }
+}
+:global(.alliance-dark-theme) .SovBig { background: #30363d; }
+.AllianceNode.hasSov .SubRow, .AllianceNode.hasSov .StructRow { padding-left: calc(40px * var(--al-box-text, 1) + 6px); }
+.AllianceNode.here .SovBig { left: 5.5px; bottom: 3.5px; }
+.AllianceNode.home .SovBig { --sov-size: calc(40px * var(--home-scale) * var(--al-box-text, 1)); left: 18px; }
+.AllianceNode.home.hasSov .SubRow, .AllianceNode.home.hasSov .StructRow {
+  padding-left: calc(40px * var(--home-scale) * var(--al-box-text, 1) + 6px);
+}
+.SovText {
+  font-size: calc(14px * var(--al-box-text, 1)); font-weight: 700; color: #57606a; white-space: nowrap;
+}
+:global(.alliance-dark-theme) .SovText { color: #b8c0c8; }
+.StructRow {
+  display: flex; align-items: center; gap: calc(7px * var(--al-box-text, 1));
+  height: calc(22px * var(--al-box-text, 1)); min-height: calc(22px * var(--al-box-text, 1));
+}
+// job M: trade-hub jumps on wormhole-exit cards — same size + colour as the region line above
+.Hubs {
+  font-size: calc(14px * var(--al-box-text, 1)); font-weight: 600; color: var(--al-box-sub);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0;
+}
+.StructIcon {
+  display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box;
+  width: calc(22px * var(--al-box-text, 1)); height: calc(22px * var(--al-box-text, 1));
+  background: #c9ced4; border: 1.5px solid #16202c; border-radius: 4px; // light grey, less harsh than white (15 Oct 2026)
+  cursor: default;
+  &:hover { border-color: var(--al-hover); border-width: 2.5px; }
+}
+// watched (amber, like "you are here") / bubbled (red) — set from the structure right-click menu
+.StructIcon.StructWatched { border: 2.5px solid #f0a020; box-shadow: 0 0 0 1.5px rgba(240, 160, 32, 0.45); }
+.StructIcon.StructBubbled { background: #ffe3e3; }
+.StructIcon { cursor: context-menu; }
+.StructLetter {
+  font-family: var(--rf-node-font-family); font-weight: 800; color: #000000;
+  font-size: calc(18.7px * var(--al-box-text, 1));
+  // dead centre: trim the font's built-in space above/below so only the visible letter is centred
+  // (Shentox has a lot of space above its capitals, which pushed letters off-centre)
+  line-height: 1; display: block; text-align: center;
+  text-box: trim-both cap alphabetic;
+}
+.StructLetterTwo { font-size: calc(14.3px * var(--al-box-text, 1)); }
+.StructMore {
+  background: var(--al-box-bg); color: inherit;
+  font-family: monospace; font-size: calc(10px * var(--al-box-text, 1)); font-weight: 700;
+}
+
+// top right of the title row: wormhole effect square, then the statics
+// statics + effect square share the statics' font size; lined up on the text baseline so the square
+// sits exactly level with the capital letters (C2, H, NS…)
+.TopRight { display: flex; align-items: baseline; gap: 4px; }
+.Effect {
+  display: inline-block; flex: none; box-sizing: border-box;
+  width: 1.4cap; height: 1.4cap;   // 40% taller than the statics' capital letters (14 Oct 2026; scales with text size and home size)
+  border-radius: 2px;
+  margin-left: 1px;
+}
+
+// Alliance Map theme: rally point stripes move sideways (same speed as Wanderer's own)
+@keyframes al-rally-stripes {
+  from { background-position: 0 0; }
+  to { background-position: 30px 0; }
+}
+
+// bug 89 (4 Nov 2026): metaliminal storms. The swirl sits behind the card's text; the icon + "No cloak" / type word sit
+// on the card's top-right corner, OUTSIDE the card (the card cuts off anything that sticks out), so nothing moves.
+.StormSwirl {
+  position: absolute; inset: 0; z-index: 0; pointer-events: none;
+  background-size: 100% 100%; background-repeat: no-repeat; border-radius: inherit;
+}
+// bug 92: the soft swirl round the OUTSIDE of the card now lives in AllianceStorms/AllianceStormHalos (bug 103)
+// bugs 89-91: the words sit on the card's top edge, right side; the cloud is at the right end of the title row
+.StormMark {
+  --st: calc(var(--al-box-zoom, 0.6) * var(--al-box-text, 1));
+  position: absolute; z-index: 6; top: 0;
+  left: calc(var(--al-box-w, 232) * 1px * var(--al-box-zoom, 0.6));
+  transform: translate(calc(-100% - 6px * var(--al-box-zoom, 0.6)), -78%); // mostly ABOVE the card, clear of the name
+  display: flex; align-items: center; gap: calc(4px * var(--st));
+  pointer-events: auto; cursor: default;
+}
+// home is bigger and grows round the centre of a normal box: move to its top-right, in past the rounded end
+.StormMark.StormMarkHome {
+  left: calc(var(--al-box-w, 232) * 1px * var(--al-box-zoom, 0.6) * (1 + var(--al-home-scale, 1.2)) / 2 - var(--al-home-radius, 32) * 0.5px * var(--al-box-zoom, 0.6));
+  top: calc(var(--al-box-h, 80) * 1px * var(--al-box-zoom, 0.6) * (1 - var(--al-home-scale, 1.2)) / 2);
+}
+.StormPill {
+  color: #ffffff; font-family: var(--rf-node-font-family); font-weight: 700; white-space: nowrap;
+  font-size: calc(15px * var(--st)); line-height: calc(21px * var(--st)); // smaller on the wormhole map (4 Nov 2026)
+  padding: 0 calc(6px * var(--st)); border-radius: calc(5px * var(--st));
+}
+// the cloud: takes only one text line of room in the title row (so nothing moves) and hangs a little lower
+.StormIn {
+  position: relative; flex-shrink: 0; align-self: stretch; pointer-events: auto;
+  width: calc(36px * var(--al-box-text, 1));
+  svg { position: absolute; right: 0; top: calc(-4px * var(--al-box-text, 1)); /* up 7, clear of Kills (4 Nov 2026) */ width: calc(36px * var(--al-box-text, 1)); height: calc(34px * var(--al-box-text, 1)); }
+}
+.AllianceNode.home .StormIn { width: calc(36px * var(--home-scale) * var(--al-box-text, 1)); svg { width: calc(36px * var(--home-scale) * var(--al-box-text, 1)); height: calc(34px * var(--home-scale) * var(--al-box-text, 1)); } }
+
+// Thera filled in from EVE Scout (12 Nov 2026): dashed outline + a small grey "EVE Scout" mark above the top left
+.AllianceNode.scout { border-style: dashed; }
+.ScoutMark {
+  --st: calc(var(--al-box-zoom, 0.6) * var(--al-box-text, 1));
+  position: absolute; z-index: 6; top: 0; left: calc(8px * var(--al-box-zoom, 0.6));
+  transform: translateY(-78%);
+  color: #ffffff; background: #6b7280; font-family: var(--rf-node-font-family); font-weight: 700; white-space: nowrap;
+  font-size: calc(15px * var(--st)); line-height: calc(21px * var(--st));
+  padding: 0 calc(6px * var(--st)); border-radius: calc(5px * var(--st));
+  pointer-events: auto; cursor: default;
+}
+.ScoutMark.ScoutMarkHome { left: calc(30px * var(--al-box-zoom, 0.6)); }
+
+// Grunt level (bug 211): ONE icon stands for all the structures of a system; the letter icons slide out
+// sideways when the mouse is on it (or while a letter icon's right-click menu is open)
+.StructGrunt { display: inline-flex; align-items: center; flex-shrink: 0; }
+.StructIcon.StructOne {
+  border: none; background-color: transparent; background-size: 100% 100%; background-repeat: no-repeat;
+  cursor: default; flex-shrink: 0;
+  transition: width 180ms ease-out, opacity 120ms ease-out;
+  &:hover { border: none; }
+}
+// on hover the one icon goes and the letter icons slide into its place
+.StructGruntOpen .StructIcon.StructOne { width: 0; opacity: 0; }
+.StructSlide {
+  display: inline-flex; align-items: center; overflow: hidden;
+  max-width: 0; opacity: 0; padding: 4px 0; margin: -4px 0;
+  transition: max-width 180ms ease-out, opacity 120ms ease-out;
+  > * { margin-left: calc(7px * var(--al-box-text, 1)); flex-shrink: 0; }
+  > *:first-child { margin-left: 0; }
+}
+.StructGruntOpen .StructSlide { max-width: calc(215px * var(--al-box-text, 1)); opacity: 1; padding-right: 3px; }
+
+// bug 222: the signature row under the mouse in the Signatures window leads to this system:
+// the same yellow as that row's highlight, more see-through, over the whole system
+.SigRowWash {
+  position: absolute;
+  margin: 0;
+  z-index: 5;
+  inset: 0;
+  background: rgba(245, 179, 1, 0.18);
+  pointer-events: none;
+}
+
+// bug 160 ("My system alerts"): someone's alert found this system. The word sits in the bottom line, right, inside
+// the box (before the people icon), so it never covers a connection
+.Wanted {
+  color: #1a1a1a; background: #fbbf24; font-family: var(--rf-node-font-family); font-weight: 700; white-space: nowrap;
+  font-size: calc(13px * var(--al-box-text, 1)); line-height: calc(17px * var(--al-box-text, 1));
+  padding: 0 calc(5px * var(--al-box-text, 1)); border-radius: calc(4px * var(--al-box-text, 1));
+  margin-right: 0; position: relative; top: -3px;
+  pointer-events: auto; cursor: default;
+  // room only when the people icon follows it
+  &:not(:last-child) { margin-right: calc(6px * var(--al-box-text, 1)); }
+}

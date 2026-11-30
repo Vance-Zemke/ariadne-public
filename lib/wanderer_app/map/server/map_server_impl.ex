@@ -513,7 +513,7 @@ defmodule WandererApp.Map.Server.Impl do
 
   defp map_options(options) do
     [
-      layout: options |> Map.get("layout", "left_to_right"),
+      layout: options |> Map.get("layout", "straight_chains"),
       store_custom_labels:
         options |> Map.get("store_custom_labels", "false") |> String.to_existing_atom(),
       show_linked_signature_id:

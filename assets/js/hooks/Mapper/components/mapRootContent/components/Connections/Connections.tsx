@@ -18,6 +18,8 @@ import { InfoDrawer, SystemView, TimeAgo } from '@/hooks/Mapper/components/ui-ki
 import { kgToTons } from '@/hooks/Mapper/utils/kgToTons.ts';
 import { PassageCard } from './PassageCard';
 import { PassageMassDialog } from './PassageMassDialog';
+// Alliance Map theme: "at most … left" timer (17 Oct 2026)
+import { AllianceLifetimeRow } from '@/hooks/Mapper/components/map/components/AllianceLifetime/AllianceLifetimeRow';
 
 const sortByDate = (a: string, b: string) => new Date(a).getTime() - new Date(b).getTime();
 const getPassageMass = (passage: Passage) => passage.mass ?? parseInt(passage.ship.ship_type_info.mass);
@@ -228,7 +230,9 @@ export const Connections = ({ selectedConnection, onHide }: OnTheMapProps) => {
 
           <div className="flex justify-between gap-2">
             {/*Left column*/}
-            <div>
+            <div className="flex flex-col gap-2">
+              {/* Alliance Map theme: latest time the hole can still exist */}
+              {isWormhole && <AllianceLifetimeRow connection={cnInfo} />}
               {isWormhole && info?.marl_eol_time && (
                 <InfoDrawer title="Mark EOL Time">
                   <TimeAgo timestamp={info.marl_eol_time} />

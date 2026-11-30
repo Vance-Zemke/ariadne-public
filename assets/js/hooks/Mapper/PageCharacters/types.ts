@@ -38,17 +38,28 @@ export interface PageCharacter {
   show_wallet_balance: boolean;
   online: boolean;
   invalid_token: boolean;
+  // Alliance Map theme (bug 235): added with the current "Access to character assets" tick
+  al_assets?: boolean;
 }
 
 export interface PageCharactersSnapshot {
   characters: PageCharacter[];
   wallet_tracking_enabled: boolean;
+  // Alliance Map theme (bug 235): the assets EVE app is set up / this person's comms name
+  al_assets_enabled?: boolean;
+  al_comms_name?: string;
 }
 
 export interface PageCharactersCommandReply {
   ok: boolean;
   error?: string;
   snapshot?: PageCharactersSnapshot;
+}
+
+// Alliance Map theme (bug 235): the answer to a comms name save
+export interface AlCommsSaveReply {
+  ok: boolean;
+  name?: string;
 }
 
 export type PageCharactersEventRef = string | number;
@@ -75,11 +86,14 @@ export enum PageCharactersOutCommand {
   init = 'page_characters_init',
   authorize = 'page_characters_authorize',
   delete = 'page_characters_delete',
+  // Alliance Map theme (bug 235)
+  alCommsSave = 'page_characters_al_comms_save',
 }
 
 export type PageCharactersOutCommandEvent =
   | { type: PageCharactersOutCommand.init; data: Record<string, never> }
-  | { type: PageCharactersOutCommand.authorize; data: { track_wallet: boolean } }
+  | { type: PageCharactersOutCommand.authorize; data: { track_wallet: boolean; track_assets?: boolean } }
+  | { type: PageCharactersOutCommand.alCommsSave; data: { comms_name: string } }
   | { type: PageCharactersOutCommand.delete; data: { character_id: string } };
 
 export type PageCharactersOutCommandHandler = <T = unknown>(event: PageCharactersOutCommandEvent) => Promise<T>;
@@ -111,7 +125,11 @@ export interface PageCharactersContextValue {
   setViewMode(mode: PageCharactersViewMode): void;
   setShowBalances(show: boolean): void;
   setPromoHidden(hidden: boolean): void;
-  authorizeCharacter(trackWallet: boolean): Promise<void>;
+  authorizeCharacter(trackWallet: boolean, trackAssets?: boolean): Promise<void>;
+  // Alliance Map theme (bug 235)
+  alAssetsEnabled: boolean;
+  alCommsName: string;
+  alCommsSave(text: string): Promise<AlCommsSaveReply>;
   deleteCharacter(characterId: string, characterName: string): Promise<void>;
   refresh(): void;
 }

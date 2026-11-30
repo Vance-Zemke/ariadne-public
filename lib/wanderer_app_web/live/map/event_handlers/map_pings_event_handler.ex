@@ -131,6 +131,10 @@ defmodule WandererAppWeb.MapPingsEventHandler do
         user_id: current_user.id
       })
 
+      # Alliance Map theme: one meeting point per pilot — a new rally removes this pilot's region map ping
+      if type in [1, "1"],
+        do: WandererAppWeb.AllianceRegionPingsEventHandler.remove_pilot_ping(map_id, main_character_id)
+
       {:noreply, socket}
     else
       {:noreply,

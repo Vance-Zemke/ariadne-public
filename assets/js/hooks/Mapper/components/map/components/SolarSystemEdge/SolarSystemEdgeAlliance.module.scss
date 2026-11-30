@@ -1,0 +1,260 @@
+// Alliance Map theme — connection colours, from the earlier EVE Dash Map (.mp-link.wh / .mp-wh-flare).
+// The colours are variables set in styles/alliance-theme.scss (Alliance Light / Alliance Dark).
+
+@keyframes al-imminent-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+// bubbled connection (bug 171, 16 Nov 2026): between IMM's speed and 1H's
+@keyframes al-bubbled-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+// same fade, just slower, for a connection with 1 hour of life left (15 Oct 2026)
+@keyframes al-life1h-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+// the line; --al-w is its thickness, set by the component
+.Line {
+  fill: none;
+  // --al-line-keep: how much of the colour is kept (Appearance, "Wormhole connection dimness"); the rest is the map's background
+  stroke: color-mix(in srgb, var(--al-line) var(--al-line-keep, 100%), var(--rf-bg-color, #282828));
+  stroke-width: var(--al-w, 3.5px);
+  stroke-linecap: round;
+
+  &.Hovered { stroke: color-mix(in srgb, var(--al-line-hover) var(--al-line-keep, 100%), var(--rf-bg-color, #282828)); }
+  &.Picked { stroke-width: calc(var(--al-w, 3.5px) * 2); }
+
+  &.Life1h { stroke: color-mix(in srgb, var(--al-life1h) var(--al-life-keep, 100%), var(--rf-bg-color, #282828)); }   // EOL (under 1 hour)
+  &.Life4h { stroke: color-mix(in srgb, var(--al-life4h) var(--al-life-keep, 100%), var(--rf-bg-color, #282828)); }   // under 4 hours
+  &.LifeImminent { stroke: color-mix(in srgb, var(--al-life-imminent) var(--al-life-keep, 100%), var(--rf-bg-color, #282828)); }   // collapsing in ~10 minutes (flashing: .ImmPulse below)
+  &.MaybeImm { stroke: color-mix(in srgb, var(--al-life1h) var(--al-life-keep, 100%), var(--rf-bg-color, #282828)); }   // maybe IMM = the 1H pink with see-through white bars (.ImmBars.ImmBarsDim, 28 Nov 2026)
+
+  // probably IMM an hour past its max time: pink dashes with see-through gaps (the gap was 2.1, too big)
+  &.PastGone {
+    stroke-linecap: butt;
+    stroke-dasharray: calc(var(--al-w, 3.5px) * 1.3) calc(var(--al-w, 3.5px) * 1.4);
+  }
+
+  &.Gate { stroke: var(--al-gate); stroke-linecap: butt; }
+  &.Bridge { stroke: var(--al-bridge); stroke-dasharray: 10 5; }
+  &.Bubbled { stroke: var(--al-bubbled); }   // bug 171: bubbled beats every lifetime colour (last here on purpose)
+}
+
+// the meniscus foot: same colour as its line, never catches the mouse
+.Foot {
+  fill: color-mix(in srgb, var(--al-line) var(--al-line-keep, 100%), var(--rf-bg-color, #282828));
+  stroke: none;
+  pointer-events: none;
+
+  &.Life1h { fill: color-mix(in srgb, var(--al-life1h) var(--al-life-keep, 100%), var(--rf-bg-color, #282828)); }
+  &.Life4h { fill: color-mix(in srgb, var(--al-life4h) var(--al-life-keep, 100%), var(--rf-bg-color, #282828)); }
+  &.LifeImminent { fill: color-mix(in srgb, var(--al-life-imminent) var(--al-life-keep, 100%), var(--rf-bg-color, #282828)); }
+  &.MaybeImm { fill: color-mix(in srgb, var(--al-life1h) var(--al-life-keep, 100%), var(--rf-bg-color, #282828)); }
+  &.Gate { fill: var(--al-gate); }
+  &.Bridge { fill: var(--al-bridge); }
+  &.Bubbled { fill: var(--al-bubbled); }
+}
+
+// mass shown as a thin inner line: red = verge of collapse, orange = half
+.Mass {
+  fill: none;
+  stroke: transparent;
+  // 40% of the line's own thickness, so the line colour always shows on both sides (4 Nov 2026; was a fixed 2.5px)
+  stroke-width: calc(var(--al-w, 3.5px) * 0.4);
+  pointer-events: none;
+
+  &.MassVerge { stroke: var(--al-mass-verge); }
+  &.MassHalf { stroke: var(--al-mass-half); }
+  // on an IMM connection the mass line is thinner, so the red IMM colour still shows round it
+  &.MassOnImm { stroke-width: calc(var(--al-w, 3.5px) * 0.4); }
+  // on a red bubbled line the red mass-at-verge line would vanish: white there (16 Nov 2026)
+  &.MassVerge.MassOnBub { stroke: #ffffff; }
+}
+
+// 30 Nov 2026: the dark middle of a wormhole line drawn as an outline (the map's own background colour)
+.Hollow {
+  fill: none;
+  stroke: var(--rf-bg-color, #282828);
+  stroke-linecap: butt;
+  pointer-events: none;
+}
+
+// IMM: line, feet and mass line flash together (14 Oct 2026)
+.ImmPulse { animation: al-imminent-pulse 0.7s ease-in-out infinite; }  // 40% faster (15 Oct 2026)
+
+// 1 hour left: line, feet and mass line flash together too, just more slowly (15 Oct 2026)
+.Life1hPulse { animation: al-life1h-pulse 1.7s ease-in-out infinite; }  // 50% faster (15 Oct 2026)
+
+// bubbled: line, feet and mass line flash together, every 1.2 s (bug 171, 16 Nov 2026)
+.BubPulse { animation: al-bubbled-pulse 1.2s ease-in-out infinite; }
+
+// invisible wide strip for clicking (React Flow edges hit on the stroke even when it isn't painted)
+.ClickPath {
+  fill: none;
+  stroke: none;
+  stroke-width: 16px;
+}
+
+.LinkLabel {
+  font-size: 10px;
+  line-height: 11px;
+  padding: 2px 4px;
+  opacity: 1;
+  font-family: var(--rf-node-font-family);
+
+  & > span { font-weight: bold; }
+}
+
+// Lifetime / mass-status words sit near the line rather than on it, and are
+// smaller than the ship-size letter on the line. Size is also settable from
+// Map settings → Appearance → Connection lines → "Status label size".
+// less border round the text, to save space (4 Nov 2026; was padding 1px 3px)
+.SmallLabel {
+  font-size: calc(8px * var(--al-conn-label-size, 1));
+  line-height: calc(9px * var(--al-conn-label-size, 1));
+  padding: 0 calc(2px * var(--al-conn-label-size, 1));
+}
+
+// mass word has its own size slider (Appearance → Connection lines → Mass word size, 15 Oct 2026)
+.SmallLabel.MassLabel {
+  font-size: calc(8px * var(--al-mass-label-size, 1));
+  line-height: calc(9px * var(--al-mass-label-size, 1));
+}
+
+// bug 105: the T of CRIT sat too near the pill's right edge - word moved a touch left, pill width unchanged (6 Nov 2026)
+.SmallLabel.MassLabel.MassCrit {
+  padding-left: calc(1.4px * var(--al-mass-label-size, 1));
+  padding-right: calc(2.6px * var(--al-mass-label-size, 1));
+}
+
+// ship-size box on the line (S, M, XL…) — Map settings → Appearance → Connection lines → "Ship size box size"
+.LinkLabel.ShipLabel {
+  font-size: calc(10px * var(--al-ship-label-size, 0.8));
+  line-height: calc(11px * var(--al-ship-label-size, 0.8));
+  // less border round the letter (4 Nov 2026; was 2px 4px)
+  padding: 0 calc(2.5px * var(--al-ship-label-size, 0.8));
+}
+
+.icon {
+  width: 9px;
+  height: 9px;
+  font-size: 9px;
+}
+
+// "Save mass" padlock box — Map settings → Appearance → Connection lines → "Save mass icon size" (4 Nov 2026; 100% = the old look)
+.LinkLabel.LockLabel {
+  padding: calc(2px * var(--al-lock-label-size, 1)) calc(4px * var(--al-lock-label-size, 1));
+  line-height: calc(11px * var(--al-lock-label-size, 1));
+
+  .icon {
+    width: calc(9px * var(--al-lock-label-size, 1));
+    height: calc(9px * var(--al-lock-label-size, 1));
+    font-size: calc(9px * var(--al-lock-label-size, 1));
+  }
+}
+
+// 28 Nov 2026: white bars across a pink line. Solid = IMM set by a person, shown while "Flash on IMM" is not ticked;
+// half see-through (.ImmBarsDim) = maybe IMM, the map's own guess. (Until then maybe IMM was pink dashes with black gaps.)
+.ImmBars {
+  fill: none;
+  stroke: #c4c8ce; // light grey: pure white was too bright (28 Nov 2026)
+  stroke-width: var(--al-w, 3.5px);
+  stroke-linecap: butt;
+  stroke-dasharray: calc(var(--al-w, 3.5px) * 0.7) calc(var(--al-w, 3.5px) * 1.3); // white bar, then pink
+  pointer-events: none;
+}
+.ImmBarsDim { stroke: #fff; stroke-opacity: var(--al-immq-op, 0.5); } // white, see-through (Appearance: immQBars)
+
+// Thera filled in from EVE Scout (12 Nov 2026): a hole EVE Scout no longer lists = grey line and feet
+.Line.ScoutClosed { stroke: #9ca3af !important; }
+.Foot.ScoutClosed { fill: #9ca3af !important; }
+
+// bug 187 (17 Nov 2026): the small arrow heads along a wormhole line that point at its K162 end;
+// same colour as the line
+.Arrow {
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+
+// 19 Nov 2026: the planned route on the wormhole map: a wide half see-through band behind every connection it goes
+// through, in the region map's route colours (red = shortest, blue = safest), with marks that point the way
+.RouteBand {
+  fill: none;
+  stroke-linecap: butt;
+  stroke-opacity: 0.5;
+  pointer-events: none;
+}
+.RouteMark {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+.RouteBandRed {
+  stroke: #dc2626;
+}
+.RouteBandBlue {
+  stroke: #2563eb;
+}
+:global(.alliance-dark-theme) .RouteBandRed {
+  stroke: #f87171;
+}
+:global(.alliance-dark-theme) .RouteBandBlue {
+  stroke: #60a5fa;
+}
+
+// a flag on the connection ("in use"): its own light box with a flapping flag, in the middle group
+.FlagIcon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+
+  svg {
+    width: 14px;
+    height: 14px;
+    flex: none;
+  }
+  box-sizing: border-box;
+  border: 1px solid #16202c;
+  border-radius: 3px;
+  background: #c9ced4;
+  pointer-events: auto;
+  cursor: pointer;
+
+  svg path {
+    fill: none;
+    stroke: #16202c;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+}
+// the flag's words next to the mouse on the line
+.FlagHover {
+  display: flex;
+  flex-direction: column;
+  padding: 2px 5px;
+  border-radius: 4px;
+  border: 1px solid #5b6672;
+  background: #16202c;
+  color: #c9ced4;
+}
+.FlagHoverText {
+  color: #fde047;
+  font-weight: 700;
+}
+.FlagHoverWho {
+  color: #60a5fa;
+}
+.FlagHoverLeft {
+  color: #f87171;
+  font-weight: 700;
+}

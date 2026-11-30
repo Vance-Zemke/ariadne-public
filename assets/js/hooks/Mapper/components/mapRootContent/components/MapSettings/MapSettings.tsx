@@ -23,6 +23,9 @@ import { SettingsListItem } from './types.ts';
 import { ImportExport } from './components/ImportExport.tsx';
 import { ServerSettings } from './components/ServerSettings.tsx';
 import { AdminSettings } from './components/AdminSettings.tsx';
+import { AppearanceSettings } from './components/AppearanceSettings.tsx'; // Alliance Map theme
+import { useRememberedDialog } from './allianceDialogPlace.ts'; // Alliance Map theme
+import { WhatsNew } from './components/WhatsNew.tsx'; // Alliance Map theme
 import { useMapCheckPermissions } from '@/hooks/Mapper/mapRootProvider/hooks/api';
 
 export interface MapSettingsProps {
@@ -36,6 +39,13 @@ export const MapSettingsComp = ({ visible, onHide }: MapSettingsProps) => {
 
   const { renderSettingItem, setUserRemoteSettings } = useMapSettings();
   const isAdmin = useMapCheckPermissions([UserPermission.ADMIN_MAP]);
+  // Alliance Map theme: reopen where it was moved to, at the size it was left
+  const place = useRememberedDialog('alliance-map-settings-window', {
+    width: 600,
+    height: 460,
+    minWidth: 380,
+    minHeight: 260,
+  });
 
   const refVars = useRef({ outCommand, onHide, visible });
   refVars.current = { outCommand, onHide, visible };
@@ -69,8 +79,13 @@ export const MapSettingsComp = ({ visible, onHide }: MapSettingsProps) => {
     <Dialog
       header="Map user settings"
       visible
-      draggable={false}
-      className="w-[600px] h-[460px]"
+      draggable
+      resizable
+      modal={false}
+      ref={place.ref}
+      style={place.style}
+      onDragEnd={place.onDragEnd}
+      onResizeEnd={place.onResizeEnd}
       contentClassName="custom-scrollbar"
       onShow={handleShow}
       onHide={handleHide}
@@ -88,6 +103,16 @@ export const MapSettingsComp = ({ visible, onHide }: MapSettingsProps) => {
 
             <TabPanel header="Notification" headerClassName={styles.verticalTabHeader}>
               <NotificationSettings />
+            </TabPanel>
+
+            {/* Alliance Map theme */}
+            <TabPanel header="Appearance" className="h-full" headerClassName={styles.verticalTabHeader}>
+              <AppearanceSettings />
+            </TabPanel>
+
+            {/* Alliance Map theme — list of everything the Alliance Map adds */}
+            <TabPanel header="What's new" className="h-full" headerClassName={styles.verticalTabHeader}>
+              <WhatsNew />
             </TabPanel>
 
             <TabPanel header="Systems" headerClassName={styles.verticalTabHeader}>

@@ -46,12 +46,37 @@ defmodule WandererAppWeb.PageCharactersLive do
   @impl true
   def handle_event("page_characters_authorize", params, socket) do
     track_wallet = Map.get(params, "track_wallet", false)
+    # Alliance Map theme (bug 235): the "Access to character assets" tick box
+    track_assets = Map.get(params, "track_assets", false) == true
     active_pool = WandererApp.Character.TrackingConfigUtils.get_active_pool!()
 
     {:ok, esi_config} = Cachex.get(:esi_auth_cache, "config_#{active_pool}")
     WandererApp.Cache.put("invite_#{esi_config.uuid}", true, ttl: :timer.minutes(30))
 
-    {:reply, %{ok: true}, push_navigate(socket, to: auth_path(esi_config.uuid, track_wallet))}
+    {:reply, %{ok: true},
+     push_navigate(socket, to: auth_path(esi_config.uuid, track_wallet, track_assets))}
+  end
+
+  # Alliance Map theme (bug 235): the comms name (one per person, not per character)
+  @impl true
+  def handle_event(
+        "page_characters_al_comms_save",
+        %{"comms_name" => text},
+        %{assigns: %{user_id: user_id}} = socket
+      )
+      when not is_nil(user_id) and is_binary(text) do
+    case WandererApp.Server.AllianceCommsNames.set(to_string(user_id), text) do
+      {:ok, name} ->
+        {:reply, %{ok: true, name: name}, push_snapshot(socket)}
+
+      {:error, _reason} ->
+        {:reply, %{ok: false}, socket}
+    end
+  end
+
+  @impl true
+  def handle_event("page_characters_al_comms_save", _params, socket) do
+    {:reply, %{ok: false}, socket}
   end
 
   @impl true
@@ -136,12 +161,21 @@ defmodule WandererAppWeb.PageCharactersLive do
   defp build_snapshot(user_id) do
     %{
       characters: user_id |> fetch_characters!() |> Enum.map(&serialize_character/1),
-      wallet_tracking_enabled: WandererApp.Env.wallet_tracking_enabled?()
+      wallet_tracking_enabled: WandererApp.Env.wallet_tracking_enabled?(),
+      # Alliance Map theme (bug 235)
+      al_assets_enabled: WandererApp.Server.AllianceAssets.enabled?(),
+      al_comms_name: WandererApp.Server.AllianceCommsNames.get(to_string(user_id)) || ""
     }
   end
 
   defp empty_snapshot do
-    %{characters: [], wallet_tracking_enabled: WandererApp.Env.wallet_tracking_enabled?()}
+    %{
+      characters: [],
+      wallet_tracking_enabled: WandererApp.Env.wallet_tracking_enabled?(),
+      # Alliance Map theme (bug 235)
+      al_assets_enabled: false,
+      al_comms_name: ""
+    }
   end
 
   defp fetch_characters!(user_id) do
@@ -222,7 +256,9 @@ defmodule WandererAppWeb.PageCharactersLive do
       wallet_balance: wallet_balance(character, can_track_wallet?),
       show_wallet_balance: can_track_wallet?,
       online: character_online?(character),
-      invalid_token: is_nil(character.access_token)
+      invalid_token: is_nil(character.access_token),
+      # Alliance Map theme (bug 235): added with the current "Access to character assets" tick
+      al_assets: WandererApp.Server.AllianceAssets.permitted?(character)
     }
   end
 
@@ -288,5 +324,6 @@ defmodule WandererAppWeb.PageCharactersLive do
     end
   end
 
-  defp auth_path(uuid, track_wallet), do: "/auth/eve?invite=#{uuid}&w=#{track_wallet}"
+  defp auth_path(uuid, track_wallet, track_assets),
+    do: "/auth/eve?invite=#{uuid}&w=#{track_wallet}&a=#{track_assets}"
 end

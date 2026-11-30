@@ -32,6 +32,7 @@ export enum SETTINGS_KEYS {
   DELETION_TIMING = 'deletion_timing',
   GLOWINGROWS_TIMING = 'glowingrows_timing',
   COLOR_BY_TYPE = 'color_by_type',
+  ALLIANCE_SIG_COLOURS = 'al_sig_colours', // Alliance Map theme: signature group colours (Appearance tab)
 
   // From SignatureKind
   COSMIC_ANOMALY = SignatureKind.CosmicAnomaly,

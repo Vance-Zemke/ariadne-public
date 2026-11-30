@@ -11,6 +11,10 @@ import { ShipSizeActionsWrapper } from '@/hooks/Mapper/components/map/components
 import classes from './ContextMenuConnection.module.scss';
 import { getSystemStaticInfo } from '@/hooks/Mapper/mapRootProvider/hooks/useLoadSystemStatic.ts';
 import { isNullsecSpace } from '@/hooks/Mapper/components/map/helpers/isKnownSpace.ts';
+import { useMapRootState } from '@/hooks/Mapper/mapRootProvider'; // Alliance Map theme
+import { AvailableThemes } from '@/hooks/Mapper/mapRootProvider/types.ts'; // Alliance Map theme
+import { openRoll } from '@/hooks/Mapper/components/map/components/AllianceRoll/allianceRoll'; // Alliance Map theme
+import { openFlag } from '@/hooks/Mapper/components/map/components/AllianceFlags/allianceFlags'; // Alliance Map theme
 
 export interface ContextMenuConnectionProps {
   contextMenuRef: RefObject<ContextMenu>;
@@ -35,6 +39,13 @@ export const ContextMenuConnection: React.FC<ContextMenuConnectionProps> = ({
   onHide,
   edge,
 }) => {
+  // Alliance Map theme: the Roll assistant row
+  const {
+    storedSettings: { interfaceSettings },
+  } = useMapRootState();
+  const isAlliance =
+    interfaceSettings.theme === AvailableThemes.alliance || interfaceSettings.theme === AvailableThemes.allianceDark;
+
   const items: MenuItem[] = useMemo(() => {
     if (!edge) {
       return [];
@@ -48,6 +59,17 @@ export const ContextMenuConnection: React.FC<ContextMenuConnectionProps> = ({
 
     const isFrigateSize = edge.data?.ship_size_type === ShipSizeStatus.small;
 
+    // Alliance Map theme: a flag ("in use") can go on any connection
+    const flagRow: MenuItem[] = isAlliance
+      ? [
+          {
+            label: 'Flag connection',
+            icon: 'pi pi-flag',
+            command: () => openFlag({ source: edge.source, target: edge.target }),
+          },
+        ]
+      : [];
+
     if (edge.data?.type === ConnectionType.bridge) {
       return [
         {
@@ -55,6 +77,7 @@ export const ContextMenuConnection: React.FC<ContextMenuConnectionProps> = ({
           icon: 'pi hero-arrow-uturn-left',
           command: () => onChangeType(ConnectionType.wormhole),
         },
+        ...flagRow,
         {
           label: 'Disconnect',
           icon: PrimeIcons.TRASH,
@@ -65,6 +88,7 @@ export const ContextMenuConnection: React.FC<ContextMenuConnectionProps> = ({
 
     if (edge.data?.type === ConnectionType.gate) {
       return [
+        ...flagRow,
         {
           label: 'Disconnect',
           icon: PrimeIcons.TRASH,
@@ -111,6 +135,17 @@ export const ContextMenuConnection: React.FC<ContextMenuConnectionProps> = ({
         icon: PrimeIcons.LOCK,
         command: () => onToggleMassSave(!edge.data?.locked),
       },
+      // Alliance Map theme: Roll assistant (not for frigate-size holes)
+      ...(isAlliance && !isFrigateSize
+        ? [
+            {
+              label: 'Rolling Assistant',
+              icon: 'pi pi-sync',
+              command: () => openRoll({ source: edge.source, target: edge.target }),
+            },
+          ]
+        : []),
+      ...flagRow,
       ...(bothNullsec
         ? [
             {
@@ -134,6 +169,7 @@ export const ContextMenuConnection: React.FC<ContextMenuConnectionProps> = ({
     onChangeShipSizeStatus,
     onToggleMassSave,
     onChangeMassState,
+    isAlliance,
   ]);
 
   return (

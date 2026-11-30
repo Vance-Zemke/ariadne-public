@@ -1009,6 +1009,9 @@ defmodule WandererApp.Map.Server.CharactersImpl do
           end
         end
 
+        # Alliance Map theme: Thera and its EVE Scout exits straight away after a jump (never raises)
+        WandererApp.Server.AllianceTheraFill.after_jump(map_id, location.solar_system_id)
+
       _ ->
         :ok
     end

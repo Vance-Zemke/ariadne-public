@@ -1,0 +1,2812 @@
+// Alliance Map theme — dotlan-style region map (light = Alliance Light, dark = Alliance Dark)
+.Root {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #f3f4f6;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+  font-family: Shentox, Rogan, sans-serif;
+  pointer-events: auto;
+}
+:global(.alliance-dark-theme) .Root {
+  background: #0d1117;
+}
+.Svg {
+  display: block;
+}
+// bug 17 (30 Oct 2026): big "Entering PROVIDENCE" title during a gate jump into a region; a bit above
+// the middle so it doesn't sit on the box being zoomed on; clicks pass through
+.JumpTitle {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 22%;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+  font-family: Shentox, Rogan, sans-serif;
+  font-weight: 700;
+  color: #1f2328;
+  text-shadow:
+    0 0 6px #f3f4f6,
+    0 0 14px #f3f4f6,
+    0 0 24px #f3f4f6;
+  text-align: center;
+  line-height: 1;
+}
+.JumpTitleSmall {
+  font-size: 26px;
+  letter-spacing: 0.08em;
+  margin-bottom: 6px;
+}
+.JumpTitleBig {
+  font-size: 72px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+:global(.alliance-dark-theme) .JumpTitle {
+  color: #e6edf3;
+  text-shadow:
+    0 0 6px #0d1117,
+    0 0 14px #0d1117,
+    0 0 24px #0d1117;
+}
+.Title {
+  font-family: Shentox, Rogan, sans-serif;
+  font-weight: 700;
+  font-size: 18px;
+  color: #1f2328;
+}
+// the region name on control line 2: twice as big (18 Oct 2026)
+.TitleBig {
+  font-size: 36px;
+  line-height: 1;
+}
+:global(.alliance-dark-theme) .Title {
+  color: #e6edf3;
+}
+.Tick {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #1f2328;
+  cursor: pointer;
+}
+:global(.alliance-dark-theme) .Tick {
+  color: #e6edf3;
+}
+.Msg {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  color: #57606a;
+}
+:global(.alliance-dark-theme) .Msg {
+  color: #9aa4ae;
+}
+
+// gates: grey; a gate into a neighbouring region: dashed purple
+.Gate {
+  stroke: #a3abb5;
+  stroke-width: 2.5;
+}
+:global(.alliance-dark-theme) .Gate {
+  stroke: #4a525c;
+}
+.Cross {
+  stroke: #8b7fd6;
+  stroke-dasharray: 8 5;
+}
+
+// A: a dot where a gate really meets a box (drawn on top of the boxes, never catches the mouse)
+// 31 Oct 2026: only the outside half (a "foot"), and a softer grey instead of bright white in dark mode
+.Dots path {
+  fill: #57606a;
+  stroke: #ffffff;
+  stroke-width: 1;
+  pointer-events: none;
+}
+:global(.alliance-dark-theme) .Dots path {
+  fill: #8b949e;
+  stroke: #0d1117;
+}
+
+// boxes: tinted by security, thin outline in the security colour (like dotlan / the EVE Dash Map)
+.Box {
+  stroke-width: 1.5;
+}
+.hs .Box {
+  fill: #d3f0da;
+  stroke: #2f9e44;
+}
+.ls .Box {
+  fill: #fde3c3;
+  stroke: #e8890c;
+}
+.ns .Box {
+  fill: #f9d0d6;
+  stroke: #d6334a;
+}
+:global(.alliance-dark-theme) .hs .Box {
+  fill: #143a22;
+}
+:global(.alliance-dark-theme) .ls .Box {
+  fill: #3d2a10;
+}
+:global(.alliance-dark-theme) .ns .Box {
+  fill: #401a26;
+}
+.Outside .Box {
+  stroke-dasharray: 6 4;
+}
+// neighbouring regions: a soft coloured zone behind their systems
+// bug 21: opaque copy in the map background colour under each zone, so overlapping zones don't mix
+.ZoneBase {
+  fill: #f3f4f6;
+  pointer-events: none;
+}
+:global(.alliance-dark-theme) .ZoneBase {
+  fill: #0d1117;
+}
+.Zone {
+  opacity: 0.14;
+  pointer-events: none;
+}
+:global(.alliance-dark-theme) .Zone {
+  opacity: 0.2;
+}
+.Outside {
+  cursor: pointer;
+}
+.Name {
+  font-size: 15px;
+  font-weight: 700;
+  fill: #1f2328;
+}
+// the region box's system name: bigger (31 Oct 2026); the half wormhole cards keep 15px
+.Name.NameBig {
+  font-size: 18px;
+}
+:global(.alliance-dark-theme) .Name {
+  fill: #e6edf3;
+}
+.Sec {
+  font-size: 14px;
+  font-weight: 700;
+}
+.hs .Sec {
+  fill: #2f9e44;
+}
+.ls .Sec {
+  fill: #e8890c;
+}
+.ns .Sec {
+  fill: #d6334a;
+}
+// bug 132 (10 Nov 2026): Appearance → Region map → "True security colours": EVE's own colour per 0.1 step
+// (--al-sec = the theme's --eve-security-color-XX, set per box). Light theme: a little darker so pale
+// colours (0.5 yellow) still read on the light map.
+.TrueSec .Box {
+  stroke: color-mix(in srgb, var(--al-sec) 80%, #000);
+  fill: color-mix(in srgb, var(--al-sec) 22%, #fff);
+}
+.TrueSec .Sec {
+  fill: color-mix(in srgb, var(--al-sec) 65%, #000);
+}
+:global(.alliance-dark-theme) .TrueSec .Box {
+  stroke: var(--al-sec);
+  fill: color-mix(in srgb, var(--al-sec) 22%, #0d1117);
+}
+:global(.alliance-dark-theme) .TrueSec .Sec {
+  fill: var(--al-sec);
+}
+.RegionName {
+  font-size: 12px;
+  fill: #6e7781;
+}
+:global(.alliance-dark-theme) .RegionName {
+  fill: #8b949e;
+}
+
+// ── step 2: the numbers ──
+// Jumps / Kills / Rats / Friends: tick boxes, only one ticked at a time
+.StatTicks {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+// each tick box + its word in its own small box, so it's clear which tick belongs to which word
+.StatChip {
+  padding: 3px 10px 3px 7px;
+  border: 1px solid #c4cad1;
+  border-radius: 6px;
+  background: #ffffff;
+}
+:global(.alliance-dark-theme) .StatChip {
+  border-color: #3a424b;
+  background: #161b22;
+}
+.StatChip.StatChipOn {
+  border-color: #f59e0b;
+}
+// the holder's logo + ticker along the bottom of a null-sec box
+.Sov {
+  pointer-events: all;
+}
+.SovText {
+  font-size: 17px;
+  font-weight: 700;
+  fill: #57606a;
+}
+:global(.alliance-dark-theme) .SovText {
+  fill: #b8c0c8;
+}
+// contrast slider: its own row under the tick boxes
+.ContrastBox {
+  gap: 8px;
+}
+
+// "Contrast" + the quietest number, pushed right against the slider; fixed width so the slider never moves
+.ContrastLead {
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 6px;
+  min-width: 8em;
+}
+
+// bug 28 (31 Oct 2026): Contrast + Cutoff sliders 1.3x longer than the others
+.SliderLong {
+  width: 143px !important;
+}
+.Slider {
+  width: 110px;
+  accent-color: #f59e0b;
+  cursor: pointer;
+}
+.Age {
+  font-size: 13px;
+  color: #57606a;
+}
+// the note sits just right of the Jumps … Contrast box, so that box stays put in the middle whatever
+// the note says (18 Oct 2026)
+// 24 Nov 2026: the note sits just ABOVE the box, ending at the box's right end, in smaller text, and never
+// wider than the box (it was right of the box, over the map)
+.StatBox > .Age {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 3px);
+  max-width: 100%;
+  box-sizing: border-box;
+  text-align: right;
+  font-size: 11px;
+  line-height: 1.25;
+  white-space: pre-wrap; // bug 83: one line per ticked choice
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.85);
+}
+:global(.alliance-dark-theme) .StatBox > .Age {
+  background: rgba(13, 17, 23, 0.85);
+}
+:global(.alliance-dark-theme) .Age {
+  color: #9aa4ae;
+}
+
+// busy systems: an amber band outside the box (1 … 15 px)
+.Band {
+  pointer-events: none;
+}
+.Stat {
+  font-size: 13px;
+  font-weight: 700;
+  fill: #1f2328;
+}
+// bug 23 (31 Oct 2026): the ONE chosen info on a box, bigger
+.StatBig {
+  font-size: 18px;
+  font-weight: 700;
+  fill: #1f2328;
+}
+:global(.alliance-dark-theme) .StatBig {
+  fill: #e6edf3;
+}
+// the word after the big number ("340 jumps")
+.StatWord {
+  font-size: 12px;
+  font-weight: 600;
+}
+// a borderless square behind the logo
+.SovBack {
+  fill: #ffffff;
+}
+:global(.alliance-dark-theme) .SovBack {
+  fill: #30363d;
+}
+:global(.alliance-dark-theme) .Stat {
+  fill: #e6edf3;
+}
+.Stat.Zero {
+  fill: #8c959f;
+}
+:global(.alliance-dark-theme) .Stat.Zero {
+  fill: #6e7781;
+}
+.StatBig.Zero {
+  fill: #8c959f;
+}
+:global(.alliance-dark-theme) .StatBig.Zero {
+  fill: #6e7781;
+}
+.KillsLink {
+  fill: #8c959f;
+  text-decoration: underline;
+  cursor: pointer;
+  pointer-events: all;
+}
+.KillsSome {
+  fill: #d6334a;
+}
+:global(.alliance-dark-theme) .KillsSome {
+  fill: #ff6b7d;
+}
+.KillsLink:hover {
+  text-decoration-thickness: 2px;
+}
+// friends (our tracked pilots) in the system: gold number, names on hover — shown whatever option is chosen
+.Friends {
+  font-size: 15px;
+  font-weight: 700;
+  fill: #b7791f;
+  pointer-events: all;
+  cursor: default;
+}
+:global(.alliance-dark-theme) .Friends {
+  fill: #fbbf24;
+}
+.FriendsIcon {
+  font-family: 'primeicons';
+  font-size: 12px;
+  font-weight: normal;
+}
+
+// "Show my area" button + its "Area size" slider, kept together with a line before them
+
+.MeGroup {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding-left: 14px;
+  border-left: 2px solid #c4cad1;
+}
+:global(.alliance-dark-theme) .MeGroup {
+  border-left-color: #3a424b;
+}
+
+// route line (19 Oct 2026): one solid line along the route strip, red = shortest, blue = safest
+.RouteLine {
+  fill: none;
+  pointer-events: none;
+}
+// 19 Nov 2026: the route between systems, as on the wormhole map: a wide half see-through band behind the lines
+// with ">" marks that point the way (colour from .RouteRed / .RouteBlue on the group)
+.RouteBand {
+  fill: none;
+  stroke-opacity: 0.5;
+  stroke-linecap: butt;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+.RouteMark {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+.RouteRed {
+  stroke: #dc2626;
+}
+.RouteBlue {
+  stroke: #2563eb;
+}
+:global(.alliance-dark-theme) .RouteRed {
+  stroke: #f87171;
+}
+:global(.alliance-dark-theme) .RouteBlue {
+  stroke: #60a5fa;
+}
+
+// search box: go to a region or system (18 Oct 2026)
+.Search {
+  position: relative;
+  z-index: 2; // its drop-down list goes over the route box
+}
+.SearchInput {
+  width: 190px;
+  padding: 3px 8px;
+  font-size: 14px;
+  font-weight: 600;
+  border-radius: 6px;
+  border: 2px solid #6e7781; // stronger outline, like the Additional Info box (19 Oct 2026)
+  background: #ffffff;
+  color: #1f2328;
+  outline: none;
+  box-shadow: 0 2px 8px rgba(22, 32, 44, 0.18);
+}
+.SearchInput:focus {
+  border-color: #8b5cf6;
+}
+:global(.alliance-dark-theme) .SearchInput {
+  border-color: #8b949e;
+  background: #161b22;
+  color: #e6edf3;
+}
+// 9 Nov 2026: the search box under the wormhole map's Region map button is gold, so it stands out
+.SearchInput.SearchGold,
+.SearchInput.SearchGold:focus {
+  border-color: #b7791f;
+  background: #fef3c7;
+  color: #1f2328;
+}
+:global(.alliance-dark-theme) .SearchInput.SearchGold,
+:global(.alliance-dark-theme) .SearchInput.SearchGold:focus {
+  border-color: #fbbf24;
+  background: #2e2408;
+  color: #fde68a;
+}
+.SearchList {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  min-width: 300px;
+  max-height: 340px;
+  overflow-y: auto;
+  border-radius: 6px;
+  border: 1px solid #c4c9d0;
+  background: #ffffff;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+  z-index: 60;
+}
+:global(.alliance-dark-theme) .SearchList {
+  border-color: #3d444d;
+  background: #161b22;
+}
+.SearchItem {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 10px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #1f2328;
+  cursor: pointer;
+  white-space: nowrap;
+}
+:global(.alliance-dark-theme) .SearchItem {
+  color: #e6edf3;
+}
+.SearchItemOn {
+  background: #ede9fe;
+}
+:global(.alliance-dark-theme) .SearchItemOn {
+  background: #2e2550;
+}
+.SearchKind {
+  font-size: 12px;
+  font-weight: 500;
+  color: #6b7280;
+}
+:global(.alliance-dark-theme) .SearchKind {
+  color: #9ca3af;
+}
+
+// the orange crosshair on a system (search box, opening the map, neighbour click, "Highlight Jspace entry/exit
+// systems", wormhole map): box-shaped everywhere since 19 Oct 2026 (job P) — AlliancePingBox.tsx
+.Ping {
+  pointer-events: none;
+}
+.Ping line {
+  fill: none;
+  stroke: #f97316;
+  stroke-width: 4;
+  stroke-linecap: round;
+}
+// neighbouring system clicked: a box-shaped crosshair shrinks onto the box, then fades (19 Oct 2026)
+.Ping rect {
+  fill: none;
+  stroke: #f97316;
+}
+.PingBox {
+  transform-box: view-box;
+  transform-origin: 0 0;
+  animation: alPingBox 2s ease-out forwards;
+}
+.PingBox rect,
+.PingBox line {
+  stroke-width: 3;
+  vector-effect: non-scaling-stroke;
+}
+@keyframes alPingBox {
+  0% {
+    transform: scale(3);
+    opacity: 1;
+  }
+  60% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 0;
+  }
+}
+.RowKillsSome {
+  color: #dc2626;
+}
+:global(.alliance-dark-theme) .RowKillsSome {
+  color: #f87171;
+}
+
+
+// the stat tick boxes + Contrast slider together in one box (18 Oct 2026)
+.StatBox {
+  position: relative; // the "how old" note hangs off its right end (.Age)
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 18px;
+  padding: 5px 12px;
+  border: 2px solid #6e7781; // stronger outline (19 Oct 2026)
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.9);
+  box-shadow: 0 2px 8px rgba(22, 32, 44, 0.18);
+}
+:global(.alliance-dark-theme) .StatBox {
+  border-color: #8b949e;
+  background: rgba(13, 17, 23, 0.9);
+}
+.StatLabel {
+  font-size: 13px;
+  font-weight: 800;
+  color: #1f2328;
+  white-space: nowrap;
+  pointer-events: auto;
+}
+:global(.alliance-dark-theme) .StatLabel {
+  color: #e6edf3;
+}
+// "Nothing" ticked: the Contrast slider does nothing, so it's greyed out
+.ContrastOff {
+  opacity: 0.4;
+  cursor: default;
+}
+
+// the controls at the top: the empty space between them lets the mouse drag the map (18 Oct 2026)
+.Controls :is(button, input, label, a),
+.Controls .Title,
+.Controls .Search,
+.Controls .SearchList,
+.Controls .StatBox,
+.Controls .Quick {
+  pointer-events: auto;
+}
+// half wormhole cards (step 3, 18 Oct 2026)
+.WhCard {
+  cursor: pointer; // bug 38 (1 Nov 2026): left-click goes there again (was right-click only since 29 Oct)
+}
+.WhBox {
+  fill: #ffffff;
+  stroke-width: 2.5;
+}
+:global(.alliance-dark-theme) .WhBox {
+  fill: #161b22;
+}
+.WhClass {
+  font-size: 16px;
+  font-weight: 700;
+}
+.WhName {
+  font-size: 13px;
+  font-weight: 700;
+  fill: #1f2328;
+}
+:global(.alliance-dark-theme) .WhName {
+  fill: #e6edf3;
+}
+.WhLink {
+  stroke: #7d848c;
+  stroke-width: 2.5;
+  stroke-dasharray: 7 5;
+}
+.WhStub {
+  stroke: #7d848c;
+  stroke-width: 2.5;
+  stroke-dasharray: 2 4;
+  stroke-linecap: round;
+}
+:global(.alliance-dark-theme) :is(.WhLink, .WhStub) {
+  stroke: #8b949e;
+}
+.WhHome {
+  font-size: 24px; // doubled (18 Oct 2026)
+  font-weight: 700;
+  fill: #137a36;
+}
+:global(.alliance-dark-theme) .WhHome {
+  fill: #4ade80;
+}
+// the crosshair layer on the wormhole map (AllianceWhPing)
+.WhPingLayer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 10;
+}
+
+// short messages ("None of your pilots is online" …) in the middle of the screen for 1 s
+// "Show whole region" (19 Oct 2026): left of "Centre on me"; hidden (space kept) while not needed
+.ShowRegion {
+  display: inline-flex;
+}
+.ShowRegionHidden {
+  visibility: hidden;
+}
+.CentreMsg {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 40;
+  pointer-events: none;
+  padding: 10px 18px;
+  border-radius: 8px;
+  font-size: 18px;
+  font-weight: 700;
+  white-space: pre; // one line each, a message may hold several (9 Nov 2026)
+  text-align: center;
+  color: #9a5b00;
+  background: #ffffff;
+  border: 1px solid #e6c48a;
+  box-shadow: 0 2px 10px rgba(22, 32, 44, 0.18);
+}
+:global(.alliance-dark-theme) .CentreMsg {
+  color: #fbbf24;
+  background: #2b2d30;
+  border-color: #6b5320;
+}
+// a character reached its destination: bigger and green (16 Nov 2026)
+.CentreMsgGood {
+  padding: 16px 30px;
+  font-size: 30px;
+  color: #1f8a3a;
+  border: 2px solid #2f9e44;
+}
+:global(.alliance-dark-theme) .CentreMsgGood {
+  color: #4cc26a;
+  border-color: #2f9e44;
+}
+
+// "this route goes through low-sec / null-sec" — asks before the route is created in EVE (18 Oct 2026)
+.ConfirmBack {
+  position: absolute;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(15, 20, 28, 0.28);
+  cursor: default;
+}
+.Confirm {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  max-width: min(680px, 92vw);
+  padding: 20px 28px;
+  border-radius: 10px;
+  text-align: center;
+  color: #24292f;
+  background: #ffffff;
+  border: 2px solid #dc2626;
+  box-shadow: 0 6px 24px rgba(22, 32, 44, 0.3);
+}
+.ConfirmTitle {
+  font-size: 26px;
+  font-weight: 800;
+  line-height: 1.2;
+  color: #dc2626;
+}
+.ConfirmCount {
+  font-size: 18px;
+  font-weight: 700;
+}
+.ConfirmSystems {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+.ConfirmNote {
+  font-size: 14px;
+  color: #57606a;
+}
+.ConfirmButtons {
+  display: flex;
+  gap: 14px;
+  margin-top: 8px;
+}
+:global(.alliance-dark-theme) .ConfirmBack {
+  background: rgba(0, 0, 0, 0.45);
+}
+:global(.alliance-dark-theme) .Confirm {
+  color: #e6edf3;
+  background: #2b2d30;
+  border-color: #f87171;
+}
+:global(.alliance-dark-theme) .ConfirmNote {
+  color: #8b949e;
+}
+:global(.alliance-dark-theme) .ConfirmTitle {
+  color: #f87171;
+}
+
+// security colours for text (route warning + route list)
+.TextHs {
+  color: #2f9e44;
+}
+.TextLs {
+  color: #e8890c;
+}
+.TextNs {
+  color: #d6334a;
+}
+:global(.alliance-dark-theme) .TextHs {
+  color: #4cc26a;
+}
+:global(.alliance-dark-theme) .TextLs {
+  color: #f5a03a;
+}
+:global(.alliance-dark-theme) .TextNs {
+  color: #f0607a;
+}
+
+// "Skip low-sec / null-sec warning" tick box in the route box (18 Oct 2026)
+.SkipWarn {
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+// the route strip down the left side (19 Oct 2026): Wanderer's route shapes + colours, name, kills
+.Strip {
+  position: absolute;
+  left: calc(3.5rem + 8px); // just right of Wanderer's left icon bar (w-14 = 3.5rem)
+  z-index: 46;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid #c4cad1;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.94);
+  color: #1f2328;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  cursor: default;
+  box-shadow: 0 4px 16px rgba(22, 32, 44, 0.18);
+}
+:global(.alliance-dark-theme) .Strip {
+  border-color: #444c56;
+  background: rgba(34, 36, 40, 0.94);
+  color: #e6edf3;
+}
+.StripHead {
+  padding: 6px 8px 4px;
+  border-bottom: 1px solid #d8dee4;
+}
+:global(.alliance-dark-theme) .StripHead {
+  border-bottom-color: #3a4048;
+}
+.StripTitle {
+  font-weight: 800;
+  font-size: 13px;
+}
+.StripTop {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-top: 3px;
+}
+.StripJumps {
+  color: #57606a;
+  font-size: 11px;
+}
+:global(.alliance-dark-theme) .StripJumps {
+  color: #9ca3af;
+}
+.StripBody {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 0;
+}
+.StripMsg {
+  padding: 4px 8px;
+  color: #b45309;
+}
+:global(.alliance-dark-theme) .StripMsg {
+  color: #fbbf24;
+}
+// one row per system; no column gap, so the destination row's highlight has no holes
+.StripGrid {
+  display: grid;
+  grid-template-columns: 18px 18px 1fr auto auto;
+  align-items: center;
+}
+.StripGrid > span {
+  padding: 1px 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
+}
+.StripMark {
+  justify-content: center;
+  font-weight: 800;
+}
+.StripShapeCell {
+  justify-content: center;
+}
+.StripShape {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  cursor: help;
+}
+.StripName {
+  padding-left: 4px !important;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.StripSec {
+  padding: 0 8px !important;
+  justify-content: flex-end;
+  font-variant-numeric: tabular-nums;
+}
+.StripKills {
+  padding-right: 8px !important;
+  justify-content: flex-end;
+  min-width: 26px;
+  color: #57606a;
+  font-variant-numeric: tabular-nums;
+}
+:global(.alliance-dark-theme) .StripKills {
+  color: #9ca3af;
+}
+.StripKills.RowKillsSome {
+  color: #dc2626;
+}
+:global(.alliance-dark-theme) .StripKills.RowKillsSome {
+  color: #f87171;
+}
+// the destination row: soft purple (the region map's focus colour)
+.StripDest {
+  background: rgba(139, 92, 246, 0.16);
+  font-weight: 800;
+}
+:global(.alliance-dark-theme) .StripDest {
+  background: rgba(139, 92, 246, 0.28);
+}
+.StripFoot {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 6px 8px;
+  border-top: 1px solid #d8dee4;
+}
+:global(.alliance-dark-theme) .StripFoot {
+  border-top-color: #3a4048;
+}
+.StripNote {
+  font-size: 11px;
+  color: #57606a;
+  white-space: pre-line;
+}
+// "About routes in EVE" (9 Nov 2026): a grey link at the bottom of the route strip, the box opens to its right
+.AboutLink {
+  align-self: flex-start;
+  margin-top: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #57606a;
+  cursor: pointer;
+  border-bottom: 1px dotted currentColor;
+}
+:global(.alliance-dark-theme) .AboutLink {
+  color: #9ca3af;
+}
+.AboutBox {
+  // 9 Nov 2026: in the middle of the screen (beside the strip it covered the quick links)
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 460px;
+  max-width: calc(100vw - 32px);
+  padding: 10px 14px;
+  border: 1px solid #c4cad1;
+  border-radius: 6px;
+  background: #ffffff;
+  color: #1f2328;
+  font-size: 12px;
+  line-height: 17px;
+  font-weight: 500;
+  box-shadow: 0 4px 16px rgba(22, 32, 44, 0.18);
+  z-index: 60;
+  p {
+    margin: 0 0 7px;
+  }
+  p:last-child {
+    margin-bottom: 0;
+  }
+  b {
+    font-weight: 800;
+  }
+}
+:global(.alliance-dark-theme) .AboutBox {
+  border-color: #444c56;
+  background: #22242a;
+  color: #cbd5e1;
+}
+.AboutTitle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 800;
+  margin-bottom: 6px;
+}
+.AboutClose {
+  cursor: pointer;
+  font-size: 12px;
+  padding: 4px;
+  opacity: 0.7;
+}
+.AboutClose:hover {
+  opacity: 1;
+}
+:global(.alliance-dark-theme) .StripNote {
+  color: #9ca3af;
+}
+// route strip, 19 Oct 2026 later: kills header, zKillboard links, total, orange note, quick links
+.StripKillsHead {
+  padding-right: 8px !important;
+  justify-content: flex-end;
+  font-size: 10px;
+  color: #57606a;
+}
+:global(.alliance-dark-theme) .StripKillsHead {
+  color: #9ca3af;
+}
+.StripKillsLink {
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+.StripKillsLink:hover {
+  text-decoration: underline;
+}
+.StripTotal {
+  margin-top: 3px;
+  padding-top: 3px !important;
+  border-top: 1px solid #d8dee4;
+  padding-left: 8px !important;
+  font-weight: 800;
+}
+:global(.alliance-dark-theme) .StripTotal {
+  border-top-color: #3a4048;
+}
+.StripNoteWarn {
+  color: #c2410c;
+}
+:global(.alliance-dark-theme) .StripNoteWarn {
+  color: #fb923c;
+}
+
+// "Set route in EVE" + "Clear" side by side (19 Oct 2026)
+.StripButtons {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+// "User routes quick links": own small box, a vertical list like Wanderer's User Routes (19 Oct 2026)
+.Quick {
+  padding: 6px 10px;
+  border: 1px solid #c4cad1;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.94);
+  color: #1f2328;
+  font-size: 12px;
+  line-height: 17px;
+  font-weight: 600;
+  cursor: default;
+  box-shadow: 0 4px 16px rgba(22, 32, 44, 0.18);
+}
+:global(.alliance-dark-theme) .Quick {
+  border-color: #444c56;
+  background: rgba(34, 36, 40, 0.94);
+  color: #e6edf3;
+}
+.QuickHead {
+  font-weight: 800;
+  margin-bottom: 3px;
+}
+// "Left-click: current pilot / Right-click: choose pilot" under the heading (19 Oct 2026)
+.QuickHint {
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 500;
+  color: #57606a;
+  margin-bottom: 4px;
+}
+:global(.alliance-dark-theme) .QuickHint {
+  color: #8b949e;
+}
+.QuickList {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.QuickItem {
+  cursor: pointer;
+  border-bottom: 1px dotted transparent;
+}
+.QuickItem:hover {
+  border-bottom-color: currentColor;
+}
+.QuickGold {
+  color: #b7791f;
+}
+:global(.alliance-dark-theme) .QuickGold {
+  color: #fbbf24;
+}
+.QuickOn {
+  font-weight: 800;
+  text-decoration: underline;
+}
+// bug 122 (9 Nov 2026): the heading is the handle for dragging the box
+.QuickHeadDrag {
+  cursor: move;
+}
+// bug 123 (9 Nov 2026): one row = the system + a small grey "(show Jita)" link
+.QuickRow {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.QuickShow {
+  font-size: 11px;
+  font-weight: 600;
+  color: #57606a;
+  cursor: pointer;
+  border-bottom: 1px dotted transparent;
+}
+.QuickShow:hover {
+  border-bottom-color: currentColor;
+}
+:global(.alliance-dark-theme) .QuickShow {
+  color: #8b949e;
+}
+// 9 Nov 2026: the left column: the route strip, then the Routes settings box under it
+.LeftCol {
+  position: absolute;
+  left: calc(3.5rem + 8px); // just right of Wanderer's left icon bar
+  z-index: 46;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  pointer-events: none;
+}
+// 9 Nov 2026: the "Routes settings" box (same look as the quick links box)
+.RsHeadRow {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+.RsHeadGrow {
+  flex: 1;
+}
+.RsClose {
+  font-size: 13px;
+  font-weight: 700;
+  color: #57606a;
+  cursor: pointer;
+  padding: 0 2px;
+}
+.RsClose:hover {
+  color: #cf222e;
+}
+:global(.alliance-dark-theme) .RsClose {
+  color: #8b949e;
+}
+:global(.alliance-dark-theme) .RsClose:hover {
+  color: #f87171;
+}
+.RsList {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.RsTick {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.RsTick input {
+  cursor: pointer;
+}
+.RsGap {
+  margin-top: 6px;
+}
+.RsGoldLink {
+  color: #b7791f;
+}
+:global(.alliance-dark-theme) .RsGoldLink {
+  color: #fbbf24;
+}
+.RsLink {
+  display: inline-block;
+  margin-top: 4px;
+  border-bottom-color: currentColor;
+}
+// bug 128 (9 Nov 2026): "Plan route here" blue, "Set route now" green, also their character rows (the menu sits
+// outside the theme box, so light / dark come from the theme setting)
+.MenuPlanLight :global(.p-menuitem-text),
+.MenuPlanLight :global(.p-menuitem-icon),
+.MenuPlanLight :global(.p-submenu-icon) {
+  color: #1d4ed8 !important;
+  font-weight: 700;
+}
+.MenuPlanDark :global(.p-menuitem-text),
+.MenuPlanDark :global(.p-menuitem-icon),
+.MenuPlanDark :global(.p-submenu-icon) {
+  color: #60a5fa !important;
+  font-weight: 700;
+}
+.MenuSendLight :global(.p-menuitem-text),
+.MenuSendLight :global(.p-menuitem-icon),
+.MenuSendLight :global(.p-submenu-icon) {
+  color: #15803d !important;
+  font-weight: 700;
+}
+.MenuSendDark :global(.p-menuitem-text),
+.MenuSendDark :global(.p-menuitem-icon),
+.MenuSendDark :global(.p-submenu-icon) {
+  color: #4ade80 !important;
+  font-weight: 700;
+}
+// bug 126 (9 Nov 2026): "(following)" in gold in the "Plan route here" list (menu sits outside the theme box)
+.MenuFollowingLight {
+  color: #b7791f;
+  font-weight: 800;
+}
+.MenuFollowingDark {
+  color: #fbbf24;
+  font-weight: 800;
+}
+// where the character is, after its name in the route submenus (29 Nov 2026)
+.MenuWhereLight {
+  color: #6b7280;
+  font-weight: 400;
+  margin-left: 0.5rem;
+  white-space: nowrap;
+}
+.MenuWhereDark {
+  color: #9ca3af;
+  font-weight: 400;
+  margin-left: 0.5rem;
+  white-space: nowrap;
+}
+// the character rows stay on one line: the submenu is as wide as its longest row
+.MenuPlanLight :global(.p-submenu-list),
+.MenuPlanDark :global(.p-submenu-list),
+.MenuSendLight :global(.p-submenu-list),
+.MenuSendDark :global(.p-submenu-list) {
+  width: max-content;
+}
+.MenuPlanLight :global(.p-submenu-list .p-menuitem-text),
+.MenuPlanDark :global(.p-submenu-list .p-menuitem-text),
+.MenuSendLight :global(.p-submenu-list .p-menuitem-text),
+.MenuSendDark :global(.p-submenu-list .p-menuitem-text) {
+  white-space: nowrap;
+}
+
+// "Set in EVE: shortest route" under the strip title (19 Oct 2026)
+.StripSent {
+  align-self: center;
+  font-size: 12px;
+  line-height: 14px;
+  font-weight: 800;
+}
+.StripSentRed {
+  color: #dc2626;
+}
+.StripSentBlue {
+  color: #2563eb;
+}
+:global(.alliance-dark-theme) .StripSentRed {
+  color: #f87171;
+}
+:global(.alliance-dark-theme) .StripSentBlue {
+  color: #60a5fa;
+}
+
+// ── pings on the region map (28 Oct 2026) — allianceRegionPings.ts ──
+// the same look as the wormhole map's rally (AllianceRally.module.scss + SolarSystemNodeAlliance.module.scss .rally)
+// pinged system: green (not orange — that's the Additional Info outline colour), drawn outside the box edge (29 Oct 2026)
+.PingOutline {
+  fill: none;
+  stroke: #22c55e;
+  stroke-width: 4;
+  pointer-events: none;
+}
+.PingStripes {
+  pointer-events: none;
+}
+.PingMark {
+  pointer-events: none;
+}
+.PingRingAnim {
+  fill: none;
+  stroke: #22c55e; // green, so it isn't mixed up with the orange/amber outlines (29 Oct 2026)
+  transform-box: fill-box;
+  transform-origin: center;
+  opacity: 0;
+  animation: alRegionPingRing 2.4s linear infinite;
+}
+// start big, shrink onto the spot, fading out as they get close (same as the rally rings)
+@keyframes alRegionPingRing {
+  0% {
+    transform: scale(1);
+    opacity: 0;
+  }
+  10% {
+    opacity: 0.95;
+  }
+  100% {
+    transform: scale(0.08);
+    opacity: 0;
+  }
+}
+.PingCentre {
+  fill: none;
+  stroke: #22c55e;
+}
+// "in Otou" under the message
+.PingIn {
+  font-size: 15px;
+  font-weight: 700;
+  font-style: italic;
+  fill: #166534;
+}
+:global(.alliance-dark-theme) .PingIn {
+  fill: #86efac;
+}
+// a system name that sets your destination in EVE when clicked
+.PingLink {
+  pointer-events: all;
+  cursor: pointer;
+  fill: #2563eb;
+  text-decoration: underline;
+}
+.PingLink:hover {
+  fill: #1d4ed8;
+}
+:global(.alliance-dark-theme) .PingLink {
+  fill: #60a5fa;
+}
+:global(.alliance-dark-theme) .PingLink:hover {
+  fill: #93c5fd;
+}
+.PingLeadUnder {
+  stroke: #000000;
+}
+.PingLead {
+  stroke: #ffffff;
+}
+// the label = a "dashed note" (29 Oct 2026: the white box with an orange edge looked like a system card,
+// and orange/gold is the "Additional Info" outline colour) — cream fill, dashed GREEN edge like the rings,
+// slanted text
+.PingLabelBox {
+  fill: rgba(255, 252, 240, 0.92);
+  stroke: #16a34a;
+  stroke-width: 2;
+  stroke-dasharray: 7 5;
+}
+:global(.alliance-dark-theme) .PingLabelBox {
+  fill: rgba(22, 32, 26, 0.92);
+  stroke: #4ade80;
+}
+.PingMsg {
+  font-size: 16px;
+  font-weight: 800;
+  font-style: italic;
+  fill: #166534;
+}
+:global(.alliance-dark-theme) .PingMsg {
+  fill: #86efac;
+}
+// bug 12 (30 Oct 2026): a wormhole's J number on a rally label — light grey in dark (feedback: stands out from the green, white too bright)
+.PingWhNum {
+  fill: #57606a;
+}
+:global(.alliance-dark-theme) .PingWhNum {
+  fill: #b8c0c8;
+}
+.PingSub {
+  font-size: 13px;
+  font-weight: 600;
+  fill: #57606a;
+}
+:global(.alliance-dark-theme) .PingSub {
+  fill: #8b949e;
+}
+.PingWho {
+  color: #2563eb;
+  fill: #2563eb;
+  font-weight: 700;
+}
+:global(.alliance-dark-theme) .PingWho {
+  color: #60a5fa;
+  fill: #60a5fa;
+}
+// Wanderer's rally shown on the region map (bug list, 29 Oct 2026): green like every rally (picked B) —
+// .RallyOutline / .RallyMark kept as hooks, no colour of their own any more
+.PingOutline.RallyOutline {
+  stroke: #22c55e;
+}
+// the Pings list, top right
+.PingList {
+  width: 260px;
+  max-height: calc(100vh - 5rem);
+  overflow-y: auto;
+  padding: 6px 10px;
+  border: 2px solid #ff8c00;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.94);
+  color: #1f2328;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  cursor: default;
+  box-shadow: 0 4px 16px rgba(22, 32, 44, 0.18);
+}
+:global(.alliance-dark-theme) .PingList {
+  background: rgba(34, 36, 40, 0.94);
+  color: #e6edf3;
+}
+.PingRow {
+  padding: 4px 0;
+  border-top: 1px solid rgba(110, 119, 129, 0.3);
+  cursor: pointer;
+}
+.PingRow:hover {
+  background: rgba(255, 140, 0, 0.1);
+}
+.PingRowTop {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.PingRowSys {
+  font-weight: 800;
+  font-size: 13px;
+}
+.PingRowRegion {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: #57606a;
+}
+:global(.alliance-dark-theme) .PingRowRegion {
+  color: #8b949e;
+}
+.PingRemove {
+  padding: 0 3px;
+  color: #6e7781;
+  cursor: pointer;
+}
+.PingRemove:hover {
+  color: #dc2626;
+}
+.PingRowMsg {
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+.PingRowWho {
+  font-size: 11px;
+  color: #57606a;
+}
+:global(.alliance-dark-theme) .PingRowWho {
+  color: #8b949e;
+}
+// the Ping window: where to meet + how long
+.PingAsk {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  width: min(420px, 92vw);
+  max-height: 90vh;
+  padding: 16px 22px;
+  border-radius: 10px;
+  color: #24292f;
+  background: #ffffff;
+  border: 2px solid #ff8c00;
+  box-shadow: 0 6px 24px rgba(22, 32, 44, 0.3);
+  outline: none;
+}
+:global(.alliance-dark-theme) .PingAsk {
+  color: #e6edf3;
+  background: #2b2d30;
+}
+// bug 11 (30 Oct 2026): the wormhole map's "Rally at" list inside our RALLY window — its own small label is hidden
+// (our "RALLY AT" heading is used), and its text colours are made readable on the white window
+.PingPick {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: 240px;
+  & > div > label {
+    display: none;
+  }
+  :global(.text-gray-200) {
+    color: #24292f;
+  }
+  :global(.text-stone-400) {
+    color: #6e7781;
+  }
+  & > div > div {
+    border-color: rgba(0, 0, 0, 0.15);
+  }
+}
+:global(.alliance-dark-theme) .PingPick {
+  :global(.text-gray-200) {
+    color: #e6edf3;
+  }
+  :global(.text-stone-400) {
+    color: #a8b0b8;
+  }
+  & > div > div {
+    border-color: rgba(255, 255, 255, 0.15);
+  }
+}
+.PingAskTitle {
+  font-size: 20px;
+  font-weight: 800;
+  text-align: center;
+}
+.PingAskHead {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #6e7781;
+}
+.PingChoices {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  overflow-y: auto;
+}
+.PingChoice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  font-size: 14px;
+  font-weight: 600;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.PingChoice:hover {
+  background: rgba(110, 119, 129, 0.12);
+}
+.PingChoiceOn {
+  border-color: #ff8c00;
+  background: rgba(255, 140, 0, 0.12);
+}
+.PingDot {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  border: 1.5px solid #8e959c;
+}
+.PingDotOn {
+  border-color: #ff8c00;
+  background: radial-gradient(circle, #ff8c00 0 3px, transparent 3.5px);
+}
+.PingInput {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 8px;
+  font-size: 14px;
+  border: 1px solid #8b949e;
+  border-radius: 4px;
+  color: inherit;
+  background: transparent;
+}
+.PingTimes {
+  display: flex;
+  gap: 6px;
+}
+.PingTime {
+  flex: 1;
+  text-align: center;
+  padding: 5px 0;
+  font-size: 14px;
+  font-weight: 700;
+  border: 1.5px solid #8b949e;
+  border-radius: 5px;
+  cursor: pointer;
+}
+.PingTime:hover {
+  border-color: #ff8c00;
+}
+.PingTimeOn {
+  border-color: #ff8c00;
+  background: #ff8c00;
+  color: #ffffff;
+}
+
+// ── blips (job R, 29 Oct 2026): one big purple splash, then a soft glow; everything fades out together ──
+.BlipMode,
+.BlipMode * {
+  cursor: crosshair !important;
+}
+.Blip {
+  pointer-events: none;
+  opacity: 1;
+  transition: opacity 0.6s ease-out;
+}
+.BlipFade {
+  opacity: 0;
+}
+.BlipGlow {
+  fill: #a855f7;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: alBlipSplash 1.6s forwards;
+}
+// expand (1.1 s), then contract faster (0.5 s) to a border round the box as wide as the number circle (22 px):
+// box 166 x 50 → 210 x 94 = scale(1.265, 1.88) (29 Oct 2026)
+@keyframes alBlipSplash {
+  0% {
+    transform: scale(1);
+    opacity: 0.8;
+    animation-timing-function: ease-out;
+  }
+  69% {
+    transform: scale(1.7, 2.6);
+    opacity: 0.45;
+    animation-timing-function: ease-in;
+  }
+  100% {
+    transform: scale(1.265, 1.88);
+    opacity: 0.6;
+  }
+}
+.BlipNum {
+  fill: #a855f7;
+  stroke: #ffffff;
+  stroke-width: 1.5;
+}
+.BlipNumText {
+  fill: #ffffff;
+  font-size: 13px;
+  font-weight: 700;
+}
+// total seconds of a blip made longer by clicking again ("30s"), above the number (29 Oct 2026)
+.BlipSecs {
+  fill: #a855f7;
+  font-size: 11px;
+  font-weight: 700;
+  paint-order: stroke;
+  stroke: #ffffff;
+  stroke-width: 3px;
+}
+:global(.alliance-dark-theme) .BlipSecs {
+  fill: #c084fc;
+  stroke: #000000;
+}
+
+.BlipName {
+  fill: #185fa5;
+  font-size: 11px;
+  font-weight: 700;
+}
+:global(.alliance-dark-theme) .BlipName {
+  fill: #60a5fa;
+}
+.BlipNote {
+  padding: 3px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #ffffff;
+  background: #a855f7;
+}
+
+// bug 19 (1 Nov 2026): the "Go to Thera" / "Go to Turnur" view
+// a wormhole system round the middle: plain box, dashed edge + class in its class colour (--hubc); Thera itself solid
+.HubWh .Box {
+  fill: #ffffff;
+  stroke: var(--hubc);
+  stroke-width: 2.5;
+}
+// bug 38: dashed = click to go there (a k-space box round Thera / Turnur)
+.HubRing .Box {
+  stroke-dasharray: 6 4;
+}
+:global(.alliance-dark-theme) .HubWh .Box {
+  fill: #161b22;
+}
+.HubWh .Sec {
+  fill: var(--hubc);
+}
+.HubWh.HubCentre .Box {
+  stroke-width: 4;
+}
+// a k-space box: click = gate jump to its own region map
+.HubGo {
+  cursor: pointer;
+}
+
+// bug 38 follow-up: the dashed box just clicked (a gate jump is zooming onto it) — solid
+.Outside.Solid .Box {
+  stroke-dasharray: none;
+}
+
+// bugs 74–76 (2 Nov 2026): the Thera / Turnur view's lines, like the wormhole map's connections — the same
+// grey line, purple under 4 hours left, pink under 1 hour; a label in the middle (signature in Thera/Turnur, size
+// letter, hours left); a wide invisible strip under each line for the hover tip
+.HubLine {
+  fill: none;
+  stroke: #7d848c;
+  stroke-width: 3;
+  stroke-linecap: round;
+  pointer-events: none;
+}
+:global(.alliance-dark-theme) .HubLine {
+  stroke: #9aa0a6;
+}
+.HubHit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 14;
+  pointer-events: stroke;
+}
+.HubLine.HubLife4 {
+  stroke: #8e3fcc;
+}
+.HubLine.HubLife1 {
+  stroke: #d1128f;
+}
+:global(.alliance-dark-theme) .HubLine.HubLife4 {
+  stroke: #a654e3;
+}
+:global(.alliance-dark-theme) .HubLine.HubLife1 {
+  stroke: #f11ab2;
+}
+.HubLabel {
+  pointer-events: all;
+}
+.HubLabelBack {
+  fill: #ffffff;
+  stroke: #a3abb5;
+  stroke-width: 1;
+}
+:global(.alliance-dark-theme) .HubLabelBack {
+  fill: #161b22;
+  stroke: #4a525c;
+}
+.HubLabelText {
+  font-size: 11px;
+  font-weight: 700;
+  fill: #1f2328;
+}
+:global(.alliance-dark-theme) .HubLabelText {
+  fill: #e6edf3;
+}
+.HubLabelText.HubLife4 {
+  fill: #8e3fcc;
+}
+.HubLabelText.HubLife1 {
+  fill: #d1128f;
+}
+:global(.alliance-dark-theme) .HubLabelText.HubLife4 {
+  fill: #c08af0;
+}
+:global(.alliance-dark-theme) .HubLabelText.HubLife1 {
+  fill: #f11ab2;
+}
+.HubLabelSize {
+  font-size: 10px;
+  font-weight: 700;
+}
+
+// bug 83 (3 Nov 2026): two choices = the left choice's numbers above each slider, the right one's under it
+.DualCol {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 1px;
+  width: 143px; // the slider's width: the numbers never make the box wider (3 Nov 2026)
+}
+.DualCol > span {
+  display: block;
+  height: 13px;
+}
+.DualRow {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  line-height: 13px;
+  color: #57606a;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+:global(.alliance-dark-theme) .DualRow {
+  color: #9aa4ae;
+}
+.Swatch {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  border: 1px solid rgba(0, 0, 0, 0.35);
+  flex-shrink: 0;
+}
+// bug 83 (3 Nov 2026): a ticked tick box gets its colour drop-down hanging just under it,
+// so the tick box row never moves
+.StatChip {
+  position: relative;
+}
+.ColourUnder {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2;
+  // bug 99: Assets has a second drop-down (whose assets) under its colour one
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+// bug 99 (5 Nov 2026): billions cyan (Minecraft diamonds), millions green (emeralds)
+.IskB {
+  fill: #0e7490;
+}
+:global(.alliance-dark-theme) .IskB {
+  fill: #22d3ee;
+}
+// bug 172: the Skyhook time in the box, green = open now, blue = opens soon
+.SkyOpen {
+  fill: #15803d;
+}
+:global(.alliance-dark-theme) .SkyOpen {
+  fill: #4ade80;
+}
+.SkySoon {
+  fill: #1d4ed8;
+}
+:global(.alliance-dark-theme) .SkySoon {
+  fill: #60a5fa;
+}
+.IskM {
+  fill: #15803d;
+}
+:global(.alliance-dark-theme) .IskM {
+  fill: #4ade80;
+}
+.ColourChip {
+  white-space: nowrap;
+}
+.ColourChip :global(.p-dropdown-label) {
+  font-size: 12px;
+  padding: 2px 6px !important;
+  display: flex;
+  align-items: center;
+}
+.ColourChip :global(.p-dropdown-trigger) {
+  width: 1.4rem;
+}
+
+// bug 83: "Reset colours" button in the Additional Info box
+.ResetColours {
+  font-size: 12px;
+  padding: 2px 8px;
+  border: 1px solid #c4cad1;
+  border-radius: 6px;
+  background: #ffffff;
+  color: #1f2328;
+  white-space: nowrap;
+}
+.ResetColours:hover {
+  border-color: #6e7781;
+}
+:global(.alliance-dark-theme) .ResetColours {
+  border-color: #3a424b;
+  background: #161b22;
+  color: #e6edf3;
+}
+
+// bug 64 (2 Nov 2026): the focus marker - four thin, short purple arms (replaces the 4 px purple outline)
+.FocusMark {
+  pointer-events: none;
+}
+// bug 107: unticking Follow character fades the crosshair out over 1 s (the timer in the .tsx is 1000 ms too)
+.FocusFade {
+  animation: alFocusFade 1s ease-out forwards;
+}
+@keyframes alFocusFade {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+.FocusMark rect {
+  fill: none;
+}
+.FocusMark rect,
+.FocusMark line {
+  stroke: #8b5cf6;
+  stroke-width: 2;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+:global(.alliance-dark-theme) .FocusMark rect,
+:global(.alliance-dark-theme) .FocusMark line {
+  stroke: #a78bfa;
+}
+
+// bugs 89-91 (4 Nov 2026): storm cloud inside the box + one word per storm on the top edge
+.StormMark { pointer-events: all; cursor: default; }
+.StormPill { fill: #ffffff; font-size: 12.5px; font-weight: 700; letter-spacing: 0.2px; pointer-events: none; }
+
+// bug 97: the system name row at the top of a right-click menu (name + Wanderer's copy icon)
+.MenuName {
+  :global {
+    .p-menuitem-content {
+      background-color: initial !important;
+      padding: 0.5rem 0.75rem;
+    }
+    .p-menuitem-content:hover {
+      background-color: initial !important;
+    }
+  }
+}
+.MenuNameText {
+  opacity: 0.6;
+  white-space: nowrap;
+}
+
+// bug 99: the "Refresh assets" button on its own line in the small note
+.AssetsRefresh {
+  margin-top: 3px;
+  pointer-events: all;
+}
+.AssetsRefresh:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+// bug 99: right-click sub-lists as wide as their longest row (station names), one line each
+:global(.p-contextmenu).Menu :global(.p-submenu-list) {
+  width: max-content;
+  max-width: 36rem;
+}
+:global(.p-contextmenu).Menu :global(.p-submenu-list .p-menuitem-text) {
+  white-space: nowrap;
+}
+// bug 99 (5 Nov 2026): "reading assets" red and pulsing, hard to miss
+.AssetsBusy {
+  color: #dc2626;
+  font-weight: 700;
+  animation: alAssetsPulse 1s ease-in-out infinite alternate;
+}
+:global(.alliance-dark-theme) .AssetsBusy {
+  color: #f87171;
+}
+@keyframes alAssetsPulse {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.35;
+  }
+}
+.AssetsTotal {
+  pointer-events: all;
+  cursor: default;
+}
+.AssetsTotalTick {
+  margin-left: 10px;
+  font-size: 12px;
+  pointer-events: all;
+}
+// ISK numbers in the controls (HTML text, not SVG): cyan billions, green millions
+.IskText {
+  color: #0e7490;
+  font-weight: 700;
+}
+.IskTextM {
+  color: #15803d;
+  font-weight: 700;
+}
+:global(.alliance-dark-theme) .IskText {
+  color: #22d3ee;
+}
+:global(.alliance-dark-theme) .IskTextM {
+  color: #4ade80;
+}
+
+// route in parts (10 Nov 2026): warning, one clickable row per gate part, and the "next part" box
+.PartsBox {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 100%;
+  margin-bottom: 4px;
+}
+.PartsWarn {
+  font-size: 11px;
+  line-height: 15px;
+  font-weight: 700;
+  color: #c2410c;
+  margin-bottom: 2px;
+}
+:global(.alliance-dark-theme) .PartsWarn {
+  color: #fb923c;
+}
+.PartRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 6px;
+  border: 1px solid #15803d;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #15803d;
+  cursor: pointer;
+  :global(.pi) {
+    font-size: 11px;
+  }
+}
+.PartRow:hover {
+  background: rgba(21, 128, 61, 0.1);
+}
+:global(.alliance-dark-theme) .PartRow {
+  border-color: #4ade80;
+  color: #4ade80;
+}
+:global(.alliance-dark-theme) .PartRow:hover {
+  background: rgba(74, 222, 128, 0.12);
+}
+// 11 Nov 2026: a part already sent stays listed, dimmed; under the list, when the next part is offered
+.PartRowSent .PartMain,
+.PartRowSent > .pi {
+  opacity: 0.55;
+}
+// 11 Nov 2026: each part row: "Part 1: A to B", then "(2 jumps)" on its own line, then "Sent to …" in gold
+.PartText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.PartJumps {
+  font-weight: 600;
+}
+.PartSentTo {
+  color: #b7791f;
+}
+:global(.alliance-dark-theme) .PartSentTo {
+  color: #fbbf24;
+}
+.PartNext {
+  font-size: 11px;
+  line-height: 15px;
+  font-weight: 600;
+  color: #15803d;
+}
+:global(.alliance-dark-theme) .PartNext {
+  color: #4ade80;
+}
+.PartPop {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  width: 100%;
+  margin-bottom: 4px;
+  padding: 6px 8px;
+  border: 2px solid #15803d;
+  border-radius: 6px;
+  background: #dcfce7;
+  color: #14532d;
+  font-size: 12px;
+  font-weight: 600;
+  b {
+    font-weight: 800;
+  }
+}
+:global(.alliance-dark-theme) .PartPop {
+  border-color: #4ade80;
+  background: #14532d;
+  color: #dcfce7;
+}
+// change 10 (look B, 11 Nov 2026): the send button fills the box, "(n jumps)" centred under it
+.PartPopBtn {
+  width: 100%;
+  justify-content: center;
+}
+.PartPopBtnText {
+  font-weight: 700;
+  white-space: normal;
+  text-align: center;
+}
+.PartPopJumps {
+  text-align: center;
+  font-weight: 700;
+  color: #15803d;
+}
+:global(.alliance-dark-theme) .PartPopJumps {
+  color: #4ade80;
+}
+// change 8 (11 Nov 2026): orange "In progress: continue to X" and FINISHED; "Sent to …" dims once finished
+.PartProg {
+  display: block;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 800;
+  color: #c2410c;
+}
+:global(.alliance-dark-theme) .PartProg {
+  color: #fb923c;
+}
+
+.PartSentToDone {
+  opacity: 0.55;
+}
+// change 7 (11 Nov 2026): "<name> is in A, not B." box
+.AwayHead {
+  font-size: 16px;
+  font-weight: 800;
+  margin-bottom: 8px;
+}
+.AwayText {
+  font-size: 14px;
+  margin-bottom: 6px;
+}
+// change 9 (11 Nov 2026): "you are here" after the system name in the route list
+.StripNameText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.HereMark {
+  flex-shrink: 0;
+  margin-left: 5px;
+  font-size: 10px;
+  font-weight: 800;
+  color: #b7791f;
+  white-space: nowrap;
+  :global(.pi) {
+    font-size: 10px;
+  }
+}
+:global(.alliance-dark-theme) .HereMark {
+  color: #fbbf24;
+}
+.PartPopHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+// 12 Nov 2026: the "In progress" line between two parts (at a hole / in wormhole space)
+.PartProgSub {
+  display: block;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 700;
+  color: #6b7280;
+}
+:global(.alliance-dark-theme) .PartProgSub {
+  color: #cbd5e1;
+}
+
+// change 18 (12 Nov 2026): each route part in its danger colour: green = only high-sec (the plain .PartRow / .PartPop),
+// orange = low-sec, red = null-sec or wormhole space; the wormhole part can't be clicked
+
+.PartRowWh {
+  cursor: default;
+}
+
+// change 17: a tick after "Sent to …"; "Part N FINISHED" dimmed grey (orange now means low-sec)
+.PartTick {
+  margin-left: 4px;
+  color: #15803d;
+}
+:global(.alliance-dark-theme) .PartTick {
+  color: #4ade80;
+}
+
+// change 14: the warning box: a line per part, its systems under it, then the "sent AUTOMATICALLY" sentences
+.ConfirmPartSys {
+  font-size: 14px;
+  font-weight: 600;
+}
+.ConfirmAuto {
+  margin-top: 4px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #3d444d;
+}
+:global(.alliance-dark-theme) .ConfirmAuto {
+  color: #cbd5e1;
+}
+// bug 147 (12 Nov 2026): the route stays after arriving, with this line at the top of the route strip
+.StripArrived {
+  padding: 6px 4px;
+  font-size: 13px;
+  font-weight: 800;
+  color: #15803d;
+}
+:global(.alliance-dark-theme) .StripArrived {
+  color: #4ade80;
+}
+// 16 Nov 2026: the route list on the wormhole map: a layer over the whole window (clicks pass through, except on
+// the list and the warning box), above Wanderer's windows and below the menus
+.WhHost {
+  position: fixed;
+  inset: 0;
+  z-index: 999;
+  pointer-events: none;
+  user-select: none;
+  font-family: Shentox, Rogan, sans-serif;
+  .ConfirmBack {
+    pointer-events: auto;
+  }
+}
+// 16 Nov 2026: the eye at the right end of a part of the route list: shows the start of that part on the region map
+.PartEye {
+  margin-left: auto;
+  flex-shrink: 0;
+  padding: 3px;
+  border-radius: 3px;
+  cursor: pointer;
+  opacity: 0.85;
+}
+.PartRow .PartEye,
+.PartPop .PartEye {
+  font-size: 28px;
+}
+// the ready box has a thicker edge and more padding than a part row: its eye lines up with theirs
+.PartPop .PartEye {
+  margin-right: -3px;
+}
+.PartEye:hover {
+  opacity: 1;
+  background: rgba(127, 127, 127, 0.28);
+}
+.PartPopTop {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.PartPopInfo {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.PartPopX {
+  position: absolute;
+  top: -5px;
+  right: -6px;
+}
+
+// bubbles and 'eyes' on the two ends of the short wormhole line to a half system (AllianceRegionEnds.tsx)
+@keyframes al-region-bub-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.3; }
+}
+.EndSpot {
+  pointer-events: all;
+  cursor: context-menu;
+}
+.EndHit {
+  fill: transparent;
+  stroke: transparent;
+}
+.EndSpot:hover .EndHit {
+  fill: rgba(31, 111, 224, 0.12);
+  stroke: #1f6fe0;
+  stroke-width: 1.5px;
+  stroke-dasharray: 4 3;
+}
+.EndBubble {
+  fill: rgba(255, 45, 45, 0.18);
+  stroke: var(--al-bubbled, #ff2d2d);
+  stroke-width: 3px;
+}
+.EndBubbleDot {
+  fill: var(--al-bubbled, #ff2d2d);
+  stroke: #ffffff;
+  stroke-width: 1px;
+}
+.EndBubPulse {
+  animation: al-region-bub-pulse 1.2s ease-in-out infinite;
+}
+.EndMark {
+  pointer-events: none;
+}
+// the names' background: the region map has no --al-box-bg of its own
+.EndEyeBack {
+  fill: #ffffff;
+}
+:global(.alliance-dark-theme) .EndEyeBack {
+  fill: #0d1117;
+}
+
+// 18 Nov 2026: a bubble on the route: the red warning in the middle of the screen and the red box in the route list
+.CentreMsgBad {
+  top: 30%; // above the normal message, so both can be read
+  padding: 14px 26px;
+  font-size: 22px;
+  color: #ffffff;
+  background: #b91c1c;
+  border: 2px solid #7f1d1d;
+}
+:global(.alliance-dark-theme) .CentreMsgBad {
+  color: #ffffff;
+  background: #b91c1c;
+  border-color: #f87171;
+}
+.RouteBub {
+  margin: 6px 8px 0;
+  border: 2px solid #dc2626;
+  border-radius: 4px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+.RouteBubHead {
+  padding: 2px 6px;
+  color: #ffffff;
+  background: #dc2626;
+  font-weight: 800;
+}
+.RouteBubRow {
+  padding: 3px 6px;
+}
+.RouteBubRow + .RouteBubRow {
+  border-top: 1px solid #dc2626;
+}
+.RouteBubSub {
+  font-size: 11px;
+  line-height: 15px;
+}
+.RouteBubAge {
+  color: #dc2626;
+}
+:global(.alliance-dark-theme) .RouteBubAge {
+  color: #f87171;
+}
+.RouteBubBy {
+  color: #2563eb;
+}
+:global(.alliance-dark-theme) .RouteBubBy {
+  color: #60a5fa;
+}
+// the next step of the route, at the top of the list (orange for a gate, red for a wormhole jump)
+.StripNext {
+  margin-top: 5px;
+  padding: 5px 8px;
+  border: 2px solid #2563eb;
+  border-radius: 5px;
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 800;
+  color: #c2410c;
+}
+:global(.alliance-dark-theme) .StripNext {
+  border-color: #3b9dff;
+}
+.StripNextLabel {
+  display: block;
+  font-size: 11px;
+  line-height: 13px;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: #2563eb;
+}
+:global(.alliance-dark-theme) .StripNextLabel {
+  color: #3b9dff;
+}
+.StripNextSig {
+  color: #b7791f;
+}
+:global(.alliance-dark-theme) .StripNextSig {
+  color: #fbbf24;
+}
+:global(.alliance-dark-theme) .StripNext {
+  color: #fb923c;
+}
+.StripNextWh {
+  color: #dc2626;
+}
+:global(.alliance-dark-theme) .StripNextWh {
+  color: #f87171;
+}
+// a system name that is a link (to the region map or the wormhole map)
+.SysLink {
+  cursor: pointer;
+}
+.SysLink:hover {
+  text-decoration: underline;
+}
+
+// the wormhole map's messages: a column near the top, under Wanderer's top bar
+.WhMsgCol {
+  position: absolute;
+  left: 50%;
+  top: 64px;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+  .CentreMsg {
+    position: static;
+    transform: none;
+  }
+}
+
+// 18 Nov 2026: the system you picked keeps a thin orange outline (the crosshair's box
+// without its arms); it comes in while the crosshair shrinks onto it
+.PickMark rect {
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+  animation: alPickIn 1.2s ease-out;
+}
+@keyframes alPickIn {
+  0%,
+  50% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+// 18 Nov 2026: the parts in the route warning: left-aligned, "Part N" in its own column
+.ConfirmParts {
+  align-self: stretch;
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  column-gap: 14px;
+  row-gap: 8px;
+  margin: 4px 0;
+  text-align: left;
+}
+.ConfirmPartLabel {
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.ConfirmPartBody {
+  min-width: 0;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+.Confirm .ConfirmAuto,
+.Confirm .ConfirmNote {
+  align-self: stretch;
+  text-align: left;
+}
+
+// 18 Nov 2026: every part box is green; its words are the normal text colour (each security number keeps its own
+// colour); the same in the blue "Next" box
+.PartRow .PartText {
+  color: #1f2328;
+}
+:global(.alliance-dark-theme) .PartRow .PartText {
+  color: #e6edf3;
+}
+.StripNext,
+.StripNextWh {
+  color: #1f2328;
+}
+:global(.alliance-dark-theme) .StripNext,
+:global(.alliance-dark-theme) .StripNextWh {
+  color: #e6edf3;
+}
+// a finished part: dimmed more, with FINISHED across it like a rubber stamp, beside the eye
+.PartRow {
+  position: relative;
+}
+.PartRowDone .PartText,
+.PartRowDone > :global(.pi-send),
+.PartRowDone > :global(.pi-exclamation-triangle) {
+  opacity: 0.35;
+}
+.PartRowDone .PartMain {
+  opacity: 1;
+}
+.PartStamp {
+  position: absolute;
+  right: 44px;
+  top: 50%;
+  transform: translateY(-50%) rotate(-14deg);
+  padding: 0 5px;
+  border: 2px solid currentColor;
+  border-radius: 3px;
+  font-size: 13px;
+  line-height: 17px;
+  font-weight: 900;
+  letter-spacing: 1px;
+  color: #57606a;
+  pointer-events: none;
+}
+:global(.alliance-dark-theme) .PartStamp {
+  color: #f0f3f6;
+}
+
+// 18 Nov 2026: beside the small grey "Clear route" / "Cancel route" button
+.StripClearNote {
+  align-self: center;
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 600;
+  color: #57606a;
+}
+:global(.alliance-dark-theme) .StripClearNote {
+  color: #9ca3af;
+}
+
+// 18 Nov 2026: lists and sentences are left-aligned; only buttons are centred. The warning boxes, the messages
+// with several lines, and the "In progress" line between two parts
+.Confirm {
+  align-items: stretch;
+  text-align: left;
+}
+.ConfirmButtons {
+  justify-content: center;
+}
+.CentreMsg {
+  text-align: left;
+}
+// 18 Nov 2026: "Prefer Shorter" / "Prefer Safer" (EVE's own words): two buttons, one of them is on; the one that is
+// on has the colour of its route line (red = shortest, blue = safest)
+.PrefBtns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-top: 5px;
+}
+.PrefBtn {
+  padding: 3px 4px;
+  border: 1px solid #afb8c1;
+  border-radius: 4px;
+  background: transparent;
+  color: #57606a;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.PrefBtn:hover {
+  background: rgba(127, 127, 127, 0.15);
+}
+:global(.alliance-dark-theme) .PrefBtn {
+  border-color: #57606a;
+  color: #9ca3af;
+}
+.PrefBtnShort,
+.PrefBtnShort:hover {
+  border: 2px solid #dc2626;
+  padding: 2px 3px;
+  background: rgba(220, 38, 38, 0.12);
+  color: #b91c1c;
+}
+:global(.alliance-dark-theme) .PrefBtnShort {
+  border-color: #f87171;
+  background: rgba(248, 113, 113, 0.18);
+  color: #fca5a5;
+}
+.PrefBtnSafe,
+.PrefBtnSafe:hover {
+  border: 2px solid #2563eb;
+  padding: 2px 3px;
+  background: rgba(37, 99, 235, 0.12);
+  color: #1d4ed8;
+}
+:global(.alliance-dark-theme) .PrefBtnSafe {
+  border-color: #60a5fa;
+  background: rgba(96, 165, 250, 0.18);
+  color: #93c5fd;
+}
+.PrefNote {
+  margin-top: 4px;
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 600;
+  color: #57606a;
+}
+:global(.alliance-dark-theme) .PrefNote {
+  color: #9ca3af;
+}
+
+// 18 Nov 2026: the warning triangle of a dangerous part: red = null-sec, orange = low-sec, purple = wormhole space
+.PartRow .PartWarnNs,
+.PartPop .PartWarnNs {
+  color: #dc2626;
+}
+.PartRow .PartWarnLs,
+.PartPop .PartWarnLs {
+  color: #c2410c;
+}
+.PartRow .PartWarnWh {
+  color: #7c3aed;
+}
+:global(.alliance-dark-theme) .PartRow .PartWarnNs,
+:global(.alliance-dark-theme) .PartPop .PartWarnNs {
+  color: #f87171;
+}
+:global(.alliance-dark-theme) .PartRow .PartWarnLs,
+:global(.alliance-dark-theme) .PartPop .PartWarnLs {
+  color: #fb923c;
+}
+:global(.alliance-dark-theme) .PartRow .PartWarnWh {
+  color: #c084fc;
+}
+.PartRow > :global(.pi-exclamation-triangle) {
+  font-size: 14px;
+}
+
+// the same column of messages on the region map (above its other layers)
+.RegionMsgCol {
+  z-index: 61;
+}
+
+// 18 Nov 2026: a route was just set: the blue NEXT box's edge flashes 3 times and a glint sweeps across it 3 times
+.StripNext {
+  position: relative;
+  overflow: hidden;
+}
+.StripNextSheen {
+  position: absolute;
+  top: -10px;
+  bottom: -10px;
+  left: -90px;
+  width: 70px;
+  background: rgba(37, 99, 235, 0.22);
+  transform: skewX(-20deg);
+  opacity: 0;
+  pointer-events: none;
+}
+:global(.alliance-dark-theme) .StripNextSheen {
+  background: rgba(255, 255, 255, 0.35);
+}
+.StripNextGo {
+  animation: alNextFlash 0.8s ease-in-out 6;
+}
+:global(.alliance-dark-theme) .StripNextGo {
+  animation-name: alNextFlashDark;
+}
+.StripNextGo .StripNextSheen {
+  animation: alNextSheen 0.8s ease-in 6;
+}
+@keyframes alNextFlash {
+  50% {
+    border-color: #0b1f4d;
+    box-shadow: 0 0 0 4px #0b1f4d;
+  }
+}
+@keyframes alNextFlashDark {
+  50% {
+    border-color: #ffffff;
+    box-shadow: 0 0 0 4px #ffffff;
+  }
+}
+@keyframes alNextSheen {
+  0% {
+    left: -90px;
+    opacity: 1;
+  }
+  100% {
+    left: 110%;
+    opacity: 1;
+  }
+}
+
+// 18 Nov 2026: "Send now" / "Send again" in words after "(n jumps)" on a gate part (was a paper plane icon)
+.PartJumpsRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.PartSendBtn {
+  padding: 0 6px;
+  border: 1px solid #15803d;
+  border-radius: 3px;
+  font-size: 11px;
+  line-height: 15px;
+  font-weight: 700;
+  color: #15803d;
+  white-space: nowrap;
+}
+:global(.alliance-dark-theme) .PartSendBtn {
+  border-color: #4ade80;
+  color: #4ade80;
+}
+.PartRow:hover .PartSendBtn {
+  background: rgba(74, 222, 128, 0.2);
+}
+
+// a finished part: its box edge is dimmed too (the FINISHED stamp stays bright)
+.PartRow.PartRowDone {
+  border-color: rgba(21, 128, 61, 0.35);
+}
+:global(.alliance-dark-theme) .PartRow.PartRowDone {
+  border-color: rgba(74, 222, 128, 0.3);
+}
+
+// the rule line under the two buttons: the chosen words in their button's colour
+.PrefWordShort {
+  color: #b91c1c;
+}
+:global(.alliance-dark-theme) .PrefWordShort {
+  color: #fca5a5;
+}
+.PrefWordSafe {
+  color: #1d4ed8;
+}
+:global(.alliance-dark-theme) .PrefWordSafe {
+  color: #93c5fd;
+}
+
+// the NEXT box after a jump: the same flash and glint as after a route is set, half as many times
+.StripNextStep {
+  animation: alNextFlash 0.8s ease-in-out 3;
+}
+:global(.alliance-dark-theme) .StripNextStep {
+  animation-name: alNextFlashDark;
+}
+.StripNextStep .StripNextSheen {
+  animation: alNextSheen 0.8s ease-in 3;
+}
+
+// a finished part: its eye is dimmed too, and the FINISHED stamp sits over the eye at the far right, a little less
+// bright (a click still reaches the eye through the stamp)
+.PartRow.PartRowDone .PartEye {
+  opacity: 0.3;
+}
+.PartRow.PartRowDone .PartEye:hover {
+  opacity: 1;
+}
+.PartRow .PartStamp {
+  right: 3px;
+  color: #8c959f;
+  pointer-events: none;
+}
+:global(.alliance-dark-theme) .PartRow .PartStamp {
+  color: #b1bac4;
+}
+
+// "Send again" on its own last line of a part
+.PartSendLast {
+  align-self: flex-start;
+  margin-top: 3px;
+}
+
+// a wormhole part can be clicked: the blue NEXT box flashes
+.PartRow.PartRowWh {
+  cursor: pointer;
+}
+
+// 21 Nov 2026: a see-through shade behind the centred controls at the top, so the buttons stand out from the map
+// (a shadow spread instead of padding, so no control moves)
+.CtrlShade {
+  background: rgba(8, 12, 18, 0.62);
+  box-shadow: 0 0 0 8px rgba(8, 12, 18, 0.62);
+  border-radius: 4px;
+}
+:global(.alliance-theme) .CtrlShade {
+  background: rgba(255, 255, 255, 0.62);
+  box-shadow: 0 0 0 8px rgba(255, 255, 255, 0.62);
+}
+:global(.alliance-dark-theme) .CtrlShade {
+  background: rgba(8, 12, 18, 0.62);
+  box-shadow: 0 0 0 8px rgba(8, 12, 18, 0.62);
+}
+// the three map zoom buttons ("Show whole region", "Centre on me", "Zoom on me"): one colour of their own
+.Controls :global(.p-button).ZoomBtn {
+  background: #5fd0c5;
+  border-color: #5fd0c5;
+  color: #10232b;
+}
+.Controls :global(.p-button).ZoomBtn:not(:disabled):hover {
+  background: #86e0d7;
+  border-color: #86e0d7;
+  color: #10232b;
+}
+// 24 Nov 2026: a zoom button with its own slider under it
+.ZoomCol {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+// 24 Nov 2026 (IconBig24): bigger icons in the buttons of the centred controls; the negative margins keep every
+// button as tall as it was
+.Controls :global(.p-button) :global(.p-button-icon) {
+  font-size: 18px;
+  line-height: 1;
+  margin-top: -3px;
+  margin-bottom: -3px;
+}
+.Controls :global(.p-button) svg:global(.p-button-icon) {
+  width: 22px;
+  height: 22px;
+  margin-top: -5px;
+  margin-bottom: -5px;
+}
+// 24 Nov 2026: of "Show whole region" and "Centre on me", the one that is not the remembered choice is an outline
+.Controls :global(.p-button).ZoomBtn.ZoomBtnOff {
+  background: transparent;
+  color: #5fd0c5;
+}
+.Controls :global(.p-button).ZoomBtn.ZoomBtnOff:not(:disabled):hover {
+  background: rgba(95, 208, 197, 0.18);
+  color: #86e0d7;
+}
+:global(.alliance-theme) .Controls :global(.p-button).ZoomBtn.ZoomBtnOff {
+  color: #0f766e;
+  border-color: #0f766e;
+}

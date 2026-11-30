@@ -11,6 +11,7 @@ import { EMPTY_VALUE } from '../constants';
 import type { PageCharacter } from '../types';
 import { formatWalletBalance, getDockedAt, isUnknownStructure } from '../utils';
 import styles from './CharactersTable.module.scss';
+import { AllianceAssetsTd, AllianceAssetsTh } from './AlliancePageCharacters';
 
 interface CharacterStatusConfig {
   iconClassName: string;
@@ -85,6 +86,7 @@ export const CharactersTable = ({
               <th className="px-3 py-2 font-medium">Location</th>
               <th className="px-3 py-2 font-medium">Docked at</th>
               <th className="px-3 py-2 font-medium">Ship</th>
+              <AllianceAssetsTh />
               {showBalances && <th className="px-3 py-2 text-right font-medium">Balance</th>}
               <th className="w-20 px-3 py-2">
                 <span className="sr-only">Actions</span>
@@ -179,6 +181,7 @@ export const CharactersTable = ({
                     </span>
                   </td>
                   <td className="px-3 py-1 text-xs text-stone-500">{character.ship_name ?? EMPTY_VALUE}</td>
+                  <AllianceAssetsTd character={character} />
                   {showBalances && (
                     <td className="px-3 py-1 text-right text-xs text-stone-500">
                       {showBalance ? formatWalletBalance(character.wallet_balance) : EMPTY_VALUE}

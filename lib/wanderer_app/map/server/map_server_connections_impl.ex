@@ -75,6 +75,8 @@ defmodule WandererApp.Map.Server.ConnectionsImpl do
   @connection_time_status_eol_24 5
   # EOL 48h
   @connection_time_status_eol_48 6
+  # Alliance Map theme: IMM = likely to collapse in the next ~10 minutes (browser TimeStatus.imminent)
+  @connection_time_status_imminent 7
 
   # EOL 1h
   @connection_eol_minutes 60
@@ -88,6 +90,10 @@ defmodule WandererApp.Map.Server.ConnectionsImpl do
   @connection_eol_24_minutes 24 * 60
   # EOL 48h
   @connection_eol_48_minutes 48 * 60
+  # Alliance Map theme: IMM
+  @connection_imminent_minutes 10
+  # Alliance Map theme (4 Nov 2026): an IMM connection is deleted this long after someone set IMM
+  @al_imm_expire_minutes 60
 
   @connection_type_wormhole 0
   @connection_type_stargate 1
@@ -270,7 +276,14 @@ defmodule WandererApp.Map.Server.ConnectionsImpl do
                 }
               )
 
-              set_start_time(map_id, connection_id, DateTime.utc_now())
+              # Alliance Map theme: an automatic step-down passes the start time that keeps
+              # the same latest-close time (al_start_time); a change by hand starts again from now
+              set_start_time(
+                map_id,
+                connection_id,
+                Map.get(connection_update, :al_start_time) || DateTime.utc_now()
+              )
+
               maybe_update_linked_signature_time_status(map_id, updated_connection)
             end
         end)
@@ -351,6 +364,8 @@ defmodule WandererApp.Map.Server.ConnectionsImpl do
 
       {:ok, _map} ->
         do_cleanup_connections(map_id)
+        # Alliance Map theme: Thera and its EVE Scout exits as real systems (never raises)
+        WandererApp.Server.AllianceTheraFill.run(map_id)
     end
   end
 
@@ -398,11 +413,15 @@ defmodule WandererApp.Map.Server.ConnectionsImpl do
            ) &&
            DateTime.diff(
              DateTime.utc_now(),
-             get_connection_mark_eol_time(map_id, connection_id),
+             # Alliance Map theme: counted from the time the lifetime was last set (for a connection that
+             # stepped down by itself: its latest close minus 60 minutes), not from the moment the
+             # running server noticed - a server that was stopped for hours noticed hours late
+             get_start_time(map_id, connection_id),
              :hour
            ) >=
              connection_auto_expire_hours - connection_auto_eol_hours +
-               connection_eol_expire_timeout_hours)
+               connection_eol_expire_timeout_hours) ||
+        al_imm_expired?(map_id, connection_id, type, time_status)
     end)
     |> Enum.each(fn %{
                       solar_system_source: solar_system_source_id,
@@ -471,17 +490,29 @@ defmodule WandererApp.Map.Server.ConnectionsImpl do
         }
       )
 
-      set_start_time(map_id, connection_id, DateTime.utc_now())
+      # Alliance Map theme: keep the same latest-close time when the band steps down by itself
+      # (Wanderer started again from "now", which added up to 5 minutes at every step)
+      new_start_time = keep_deadline_start_time(connection_start_time, time_status, new_time_status)
+      set_start_time(map_id, connection_id, new_start_time)
 
       update_connection_time_status(map_id, %{
         solar_system_source_id: solar_system_source_id,
         solar_system_target_id: solar_system_target_id,
-        time_status: new_time_status
+        time_status: new_time_status,
+        al_start_time: new_start_time
       })
     end
   end
 
   defp maybe_update_connection_time_status(_map_id, _connection), do: :ok
+
+  # Alliance Map theme: IMM never steps down by itself, so without this it was never deleted
+  defp al_imm_expired?(map_id, connection_id, @connection_type_wormhole, @connection_time_status_imminent) do
+    DateTime.diff(DateTime.utc_now(), get_start_time(map_id, connection_id), :minute) >=
+      @al_imm_expire_minutes
+  end
+
+  defp al_imm_expired?(_map_id, _connection_id, _type, _time_status), do: false
 
   defp maybe_update_linked_signature_time_status(
          map_id,
@@ -710,10 +741,14 @@ defmodule WandererApp.Map.Server.ConnectionsImpl do
           })
 
         if connection_type == @connection_type_wormhole do
-          set_start_time(map_id, connection.id, DateTime.utc_now())
+          # Alliance Map theme: Undo of a deleted connection sends back its old start time,
+          # so its "max time left" carries on where it was instead of starting again
+          set_start_time(map_id, connection.id, al_restored_start_time(extra_info))
         end
 
         WandererApp.Map.add_connection(map_id, connection)
+        # Alliance Map theme: "My system alerts" look at the chain again (never raises, never waits)
+        WandererApp.Server.AllianceAlerts.touch(map_id, character_id)
 
         Impl.broadcast!(map_id, :maybe_select_system, %{
           character_id: character_id,
@@ -722,11 +757,15 @@ defmodule WandererApp.Map.Server.ConnectionsImpl do
 
         Impl.broadcast!(map_id, :add_connection, connection)
 
-        Impl.broadcast!(map_id, :maybe_link_signature, %{
-          character_id: character_id,
-          solar_system_source: old_location.solar_system_id,
-          solar_system_target: location.solar_system_id
-        })
+        # Alliance Map theme: connections put back by Undo or built by the Map builder send "al_quiet",
+        # so the "Select signature to link" window doesn't pop up in the pilot's other browsers
+        unless al_quiet?(extra_info) do
+          Impl.broadcast!(map_id, :maybe_link_signature, %{
+            character_id: character_id,
+            solar_system_source: old_location.solar_system_id,
+            solar_system_target: location.solar_system_id
+          })
+        end
 
         # ADDITIVE: Also broadcast to external event system (webhooks/WebSocket)
         WandererApp.ExternalEvents.broadcast(map_id, :connection_added, %{
@@ -777,7 +816,25 @@ defmodule WandererApp.Map.Server.ConnectionsImpl do
 
   defp get_extra_info(nil, _key, default_value), do: default_value
 
+  # Alliance Map theme: start time sent back by Undo (ISO 8601 text); anything missing, unreadable
+  # or in the future means "now", as in Wanderer
+  defp al_restored_start_time(extra_info) do
+    now = DateTime.utc_now()
+
+    with value when is_binary(value) <- get_extra_info(extra_info, "start_time", nil),
+         {:ok, start_time, _offset} <- DateTime.from_iso8601(value),
+         true <- DateTime.compare(start_time, now) != :gt do
+      start_time
+    else
+      _ -> now
+    end
+  end
+
   defp get_extra_info(extra_info, key, default_value), do: Map.get(extra_info, key, default_value)
+
+  # Alliance Map theme: see the "al_quiet" comment above
+  defp al_quiet?(extra_info) when is_map(extra_info), do: Map.get(extra_info, "al_quiet") == true
+  defp al_quiet?(_), do: false
 
   def get_start_time(map_id, connection_id) do
     case WandererApp.Cache.get("map_#{map_id}:conn_#{connection_id}:start_time") do
@@ -1062,6 +1119,8 @@ defmodule WandererApp.Map.Server.ConnectionsImpl do
 
         Impl.broadcast!(map_id, :remove_connections, [connection])
         map_id |> WandererApp.Map.remove_connection(connection)
+        # Alliance Map theme: "My system alerts" look at the chain again
+        WandererApp.Server.AllianceAlerts.touch(map_id)
 
         # ADDITIVE: Also broadcast to external event system (webhooks/WebSocket)
         WandererApp.ExternalEvents.broadcast(map_id, :connection_removed, %{
@@ -1119,6 +1178,7 @@ defmodule WandererApp.Map.Server.ConnectionsImpl do
       end
 
       Impl.broadcast!(map_id, :update_connection, updated_connection)
+      WandererApp.Server.AllianceAlerts.touch(map_id)
 
       # ADDITIVE: Also broadcast to external event system (webhooks/WebSocket)
       WandererApp.ExternalEvents.broadcast(map_id, :connection_updated, %{
@@ -1205,6 +1265,11 @@ defmodule WandererApp.Map.Server.ConnectionsImpl do
   defp get_new_time_status(_start_time, @connection_time_status_default),
     do: @connection_time_status_eol_24
 
+  # Alliance Map theme: IMM is set by hand and never changes by itself
+  # (before this, the 5-minute check treated it as 24h and turned it back into "24H")
+  defp get_new_time_status(_start_time, @connection_time_status_imminent),
+    do: @connection_time_status_imminent
+
   defp get_new_time_status(start_time, old_time_status) do
     left_minutes =
       get_time_status_minutes(old_time_status) -
@@ -1240,5 +1305,18 @@ defmodule WandererApp.Map.Server.ConnectionsImpl do
   defp get_time_status_minutes(@connection_time_status_eol_16), do: @connection_eol_16_minutes
   defp get_time_status_minutes(@connection_time_status_eol_24), do: @connection_eol_24_minutes
   defp get_time_status_minutes(@connection_time_status_eol_48), do: @connection_eol_48_minutes
+  # Alliance Map theme
+  defp get_time_status_minutes(@connection_time_status_imminent), do: @connection_imminent_minutes
   defp get_time_status_minutes(_), do: @connection_eol_24_minutes
+
+  # Alliance Map theme: start time for the new band that keeps the latest-close time
+  # (old start + old band) unchanged
+  defp keep_deadline_start_time(start_time, old_time_status, new_time_status) do
+    shift_seconds =
+      round(
+        (get_time_status_minutes(old_time_status) - get_time_status_minutes(new_time_status)) * 60
+      )
+
+    DateTime.add(start_time, shift_seconds, :second)
+  end
 end

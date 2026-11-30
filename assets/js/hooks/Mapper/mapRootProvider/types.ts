@@ -1,9 +1,12 @@
 import { WindowStoreInfo } from '@/hooks/Mapper/mapRootProvider/hooks/useStoreWidgets.ts';
 import { SignatureSettingsType } from '@/hooks/Mapper/constants/signatures.ts';
+import type { AllianceAppearance } from '@/hooks/Mapper/components/map/allianceAppearance.ts'; // Alliance Map theme
 
 export enum AvailableThemes {
   default = 'default',
   pathfinder = 'pathfinder',
+  alliance = 'alliance', // Alliance Map theme (light)
+  allianceDark = 'alliance-dark', // Alliance Map theme (dark)
   accessibleDark = 'accessible-dark',
   accessibleLarge = 'accessible-large',
   accessibleLargeColorblind = 'accessible-large-colorblind',
@@ -56,6 +59,7 @@ export type InterfaceStoredSettings = {
   pingsPlacement: PingsPlacement;
   hideBookmarkWarning: boolean;
   dotlanBehavior: DotlanBehavior;
+  allianceAppearance?: Partial<AllianceAppearance>; // Alliance Map theme (Map settings → Appearance)
   killActivityNotifications: boolean;
   killActivitySounds: boolean;
   killActivityExcludedSystems: number[];
@@ -66,7 +70,8 @@ export type InterfaceStoredSettings = {
 export type RoutesType = {
   path_type: 'shortest' | 'secure' | 'insecure';
   include_mass_crit: boolean;
-  include_eol: boolean;
+  avoid_1h: boolean; // Alliance Map (28 Nov 2026): these two replace include_eol
+  avoid_imm: boolean;
   include_frig: boolean;
   include_cruise: boolean;
   include_thera: boolean;

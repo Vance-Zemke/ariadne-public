@@ -59,6 +59,9 @@ export const usePageCharactersData = (
     characters: snapshot.characters,
     filteredCharacters,
     walletTrackingEnabled: snapshot.wallet_tracking_enabled,
+    // Alliance Map theme (bug 235)
+    alAssetsEnabled: snapshot.al_assets_enabled === true,
+    alCommsName: snapshot.al_comms_name ?? '',
     query,
     setQuery,
     refresh,
