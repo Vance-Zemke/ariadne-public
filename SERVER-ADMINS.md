@@ -23,6 +23,8 @@ Keys and passwords go only in your own settings file (`wanderer-conf.env`). None
 
 Set up a second copy of the [Community Edition](https://github.com/wanderer-industries/community-edition) folder exactly as for Wanderer, then change one line.
 
+If the Wanderer it replaces keeps running on the same server, use the file in "A second copy on the same server" instead.
+
 1. In `docker-compose.yml`, in the service `wanderer`, change the bundle's name:
 
     ```yaml
@@ -36,6 +38,109 @@ Set up a second copy of the [Community Edition](https://github.com/wanderer-indu
 5. On a fresh database, do Wanderer's normal first steps: log in with a first character, then open `/admin` and click "Update EVE DB Data".
 
 The other services of the Community Edition (`wanderer_db`, `eve-route-builder`, `wanderer-kills`) stay on Wanderer's own bundles. Ariadne's recipe file (`Dockerfile`) and its start script are Wanderer's, unchanged.
+
+## A second copy on the same server
+
+Use this when Ariadne runs beside a Wanderer that stays live on the same server. The Community Edition's `docker-compose.yml` cannot simply be started twice there, and changing a `PORT` line is not enough.
+
+| What clashes | Why | What the file below does |
+| --- | --- | --- |
+| The names `eve-route-builder` and `wanderer-kills` | The Community Edition fixes them with `container_name:`, and Docker allows each container name once per server | No `container_name:` lines |
+| Containers, the private network and the database volume | Two copies with the same project name are one project to Docker | Its own project name: `name: ariadne`. The database volume becomes `ariadne_db-data`, a new empty database |
+| The service names on the shared `web` network | A shared network resolves a service name to every container that has it, so one copy could reach the other copy's `wanderer-kills` | The four services are renamed, and `DATABASE_URL`, `CUSTOM_ROUTE_BASE_URL` and `WANDERER_KILLS_BASE_URL` point at the new names |
+| The server's port 8000 | One program per server port | `8001:8000`: the left number is the server's port, the right number stays |
+
+The inside ports (2001, 4004, 5432, 8000) do not change. They are not published on the server; each copy's services talk to each other on that copy's own private network, so both copies can use the same numbers.
+
+In `docker ps`, a port with an arrow (`0.0.0.0:4004->4004/tcp`) is published on the server; a port without one (`5432/tcp`) is not. Older copies of the Community Edition's file publish the kills service with `ports: "4004:4004"`; Wanderer removed that line on 9 Nov 2025, and this copy does not need it. If your own set-up file publishes another service, give this copy a different left number there too.
+
+Save this as `docker-compose.ariadne.yml`:
+
+```yaml
+name: ariadne
+
+services:
+  ariadne-routes:
+    image: wandererltd/eve-route-builder:main
+    restart: always
+    networks:
+      ariadne-internal:
+    environment:
+      - PORT=2001
+
+  ariadne-kills:
+    image: wandererltd/wanderer-kills:latest
+    environment:
+      - PORT=4004
+      - MIX_ENV=prod
+      - ESI_BASE_URL=https://esi.evetech.net/latest
+      - ESI_DATASOURCE=tranquility
+      - CACHE_KILLMAIL_TTL=300
+      - CACHE_SYSTEM_TTL=3600
+      - CACHE_ESI_TTL=86400
+    networks:
+      ariadne-internal:
+      web:
+    restart: unless-stopped
+
+  ariadne-db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    networks:
+      ariadne-internal:
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    environment:
+      - POSTGRES_PASSWORD=postgres
+
+  ariadne:
+    image: ghcr.io/vance-zemke/ariadne-public:latest
+    restart: always
+    command: sh -c "sleep 10 && /app/entrypoint.sh db createdb && /app/entrypoint.sh db migrate && /app/entrypoint.sh run"
+    depends_on:
+      - ariadne-routes
+      - ariadne-db
+    networks:
+      ariadne-internal:
+      web:
+    healthcheck:
+      disable: true
+    ports:
+      - 8001:8000
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+    environment:
+      - DATABASE_URL=postgresql://postgres:postgres@ariadne-db:5432/postgres
+      - CUSTOM_ROUTE_BASE_URL=http://ariadne-routes:2001
+      - WANDERER_KILLS_SERVICE_ENABLED=true
+      - WANDERER_KILLS_BASE_URL=ws://ariadne-kills:4004
+      - PHX_SERVER=true
+      - ECTO_IPV6=false
+      - ERL_AFLAGS=-proto_dist inet6_tcp
+      - ERL_MAX_PORTS=1024
+    env_file:
+      - ariadne-conf.env
+
+volumes:
+  db-data:
+    driver: local
+
+networks:
+  ariadne-internal:
+    internal: true
+  web:
+    external: true
+    name: web
+```
+
+1. Make its own settings file, `ariadne-conf.env`: the same lines as `wanderer-conf.env`, plus Ariadne's lines (next section). Wherever these notes say `wanderer-conf.env` or the service `wanderer`, read `ariadne-conf.env` and `ariadne` for this copy.
+2. `WEB_APP_URL` in that file is this copy's own address. The callback of its EVE apps is `<WEB_APP_URL>/auth/eve/callback`, so this copy needs its own EVE apps or its own callback entries.
+3. Start it: `docker compose -f docker-compose.ariadne.yml up -d`.
+4. If a reverse proxy sits in front, point this copy's address at the service `ariadne`, port 8000.
+
+This file has been checked with `docker compose config`. It has not been started on a server yet.
 
 ## Settings lines Ariadne needs
 
