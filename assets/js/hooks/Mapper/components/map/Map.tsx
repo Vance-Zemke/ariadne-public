@@ -306,11 +306,9 @@ const MapComp = ({
           onMoveEnd={handleMoveEnd}
           minZoom={0.2}
           maxZoom={edgeComponent ? 2.5 : 1.5} // Alliance Map theme: zoom in further, box size is fixed (was 1.5)
-          // Alliance Map theme: the ONLY way to zoom is the Map zoom slider (Appearance tab) — for people without a mouse wheel
-          // wheel, and different pilots' own wheel-zoom habits were drifting away from what the slider showed.
-          // Wanderer's other themes are untouched (mouse wheel / pinch / double-click still zoom there).
-          zoomOnScroll={!edgeComponent}
-          zoomOnPinch={!edgeComponent}
+          // Alliance Map theme: the mouse wheel and pinch zoom the map on every theme, as in Wanderer (they were
+          // switched off on our themes from 15 Oct to 2 Dec 2026). The Map zoom slider and "Reset zoom" stay.
+          // A double-click does NOT zoom on our themes (it still does on Wanderer's own).
           zoomOnDoubleClick={!edgeComponent}
           elevateNodesOnSelect
           deleteKeyCode={['']}
