@@ -31,14 +31,14 @@ const THEME_BEHAVIORS: {
   },
   // Alliance Map theme
   alliance: {
-    isPanAndDrag: true, // right-drag moves the map, left-drag selects (like Pathfinder and the private map)
+    isPanAndDrag: false, // left-drag moves the map, Shift + left-drag selects, as on Wanderer's default theme (2 Dec 2026)
     nodeComponent: SolarSystemNodeAlliance,
     connectionMode: ConnectionMode.Loose,
     edgeComponent: SolarSystemEdgeAlliance, // one joining point per connection + meniscus foot
   },
   // Alliance Map theme (dark) — same boxes and lines, only the colours differ (see styles/alliance-theme.scss)
   'alliance-dark': {
-    isPanAndDrag: true,
+    isPanAndDrag: false,
     nodeComponent: SolarSystemNodeAlliance,
     connectionMode: ConnectionMode.Loose,
     edgeComponent: SolarSystemEdgeAlliance,
