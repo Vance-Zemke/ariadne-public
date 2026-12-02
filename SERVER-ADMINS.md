@@ -240,7 +240,7 @@ docker compose rm wanderer
 docker compose -f docker-compose.yml up -d
 ```
 
-Back up the database before each update, as for Wanderer. The start runs any new database changes by itself.
+Back up the database before each update. For a second copy beside a live Wanderer, use the scripts `scripts/ariadne_backup.sh` and `scripts/ariadne_restore.sh` (explained in `scripts/README-ariadne-backup.md`), not Wanderer's own backup scripts: those have the live copy's container name written into them. The start runs any new database changes by itself.
 
 Every bundle also has a fixed name that never moves, of the form `ghcr.io/vance-zemke/ariadne-public:sha-5e4b47b` (this one is the first bundle, 30 Nov 2026). The list of all of them is on the [bundle's page on GitHub](https://github.com/Vance-Zemke/ariadne-public/pkgs/container/ariadne-public).
 
