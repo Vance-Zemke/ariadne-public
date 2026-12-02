@@ -8,6 +8,19 @@ export type AllianceChangeDay = { date: string; changes: AllianceChange[] };
 
 export const ALLIANCE_CHANGELOG: AllianceChangeDay[] = [
   {
+    date: '2 Dec 2026',
+    changes: [
+      {
+        title: 'Mouse: the wormhole map moves like normal Wanderer again',
+        text: 'On the Ariadne themes, drag with the left mouse button on an empty bit of the wormhole map to move it. A right-click opens the menu as before. To select several systems with a box, hold Shift and drag with the left button from an empty bit of the map. Blips are still Shift + click on a system.',
+      },
+      {
+        title: 'Mouse wheel zooms the wormhole map again',
+        text: 'The mouse wheel and a trackpad pinch zoom the wormhole map again on the Ariadne themes. The "Map zoom" slider in Map settings → Appearance and the "Reset zoom" button above the map work as before.',
+      },
+    ],
+  },
+  {
     date: '30 Nov 2026',
     changes: [
       {
