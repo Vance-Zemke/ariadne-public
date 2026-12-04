@@ -75,6 +75,7 @@ export type RoutesType = {
   include_frig: boolean;
   include_cruise: boolean;
   include_thera: boolean;
+  include_turnur: boolean; // Alliance Map (3 Dec 2026)
   avoid_wormholes: boolean;
   avoid_pochven: boolean;
   avoid_edencom: boolean;

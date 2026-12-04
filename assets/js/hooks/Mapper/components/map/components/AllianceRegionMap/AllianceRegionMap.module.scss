@@ -628,6 +628,36 @@
   stroke-width: 2.5;
   stroke-dasharray: 7 5;
 }
+// the line to a half card in the wormhole map's lifetime colours (3 Dec 2026). After the theme rule below in
+// strength: two classes each
+.WhLink.WhLife4h {
+  stroke: #8e3fcc;
+}
+:global(.alliance-dark-theme) .WhLink.WhLife4h {
+  stroke: #a654e3;
+}
+.WhLink.WhLife1h,
+:global(.alliance-dark-theme) .WhLink.WhLife1h,
+.WhLink.WhLifeImm,
+:global(.alliance-dark-theme) .WhLink.WhLifeImm,
+.WhLink.WhLifeOver,
+:global(.alliance-dark-theme) .WhLink.WhLifeOver {
+  stroke: hsl(312 85% 36%);
+}
+// probably IMM (and IMM): a solid pink line with dim white dashes on it
+.WhLink.WhLifeImm {
+  stroke-dasharray: none;
+}
+.WhLifeImmBars {
+  stroke: #fff;
+  stroke-opacity: 0.35;
+  stroke-width: 2.5;
+  stroke-dasharray: 5 7;
+}
+// an hour or more past its latest close: short pink dashes with wide gaps
+.WhLink.WhLifeOver {
+  stroke-dasharray: 3 9;
+}
 .WhStub {
   stroke: #7d848c;
   stroke-width: 2.5;

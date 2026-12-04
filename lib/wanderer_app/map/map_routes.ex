@@ -17,6 +17,7 @@ defmodule WandererApp.Map.Routes do
     avoid_edencom: false,
     avoid_triglavian: false,
     include_thera: true,
+    include_turnur: false,
     avoid: []
   }
 
@@ -130,7 +131,19 @@ defmodule WandererApp.Map.Routes do
           # Alliance Map: for a Thera hole that is on the map, the map's connection decides, not EVE Scout's time
           thera_chains = WandererApp.Map.AllianceRouteFilter.drop_on_map(thera_chains, map_id)
 
-          chains = remove_intersection([map_chains | thera_chains] |> List.flatten())
+          # Alliance Map: the public Turnur holes (EVE Scout), with the same rules as the Thera holes
+          {:ok, turnur_chains} =
+            case routes_settings.include_turnur do
+              true ->
+                WandererApp.Server.TurnurDataFetcher.get_chain_pairs(routes_settings)
+
+              _ ->
+                {:ok, []}
+            end
+
+          turnur_chains = WandererApp.Map.AllianceRouteFilter.drop_on_map(turnur_chains, map_id)
+
+          chains = remove_intersection([map_chains, thera_chains, turnur_chains] |> List.flatten())
 
           chains =
             case routes_settings.include_cruise do

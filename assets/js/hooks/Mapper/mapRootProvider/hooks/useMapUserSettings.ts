@@ -9,6 +9,7 @@ import { useActualizeRemoteMapSettings } from '@/hooks/Mapper/mapRootProvider/ho
 import { createDefaultStoredSettings } from '@/hooks/Mapper/mapRootProvider/helpers/createDefaultStoredSettings.ts';
 import { applyMigrations, extractData } from '@/hooks/Mapper/mapRootProvider/migrations';
 import { LS_KEY, LS_KEY_LEGASY } from '@/hooks/Mapper/mapRootProvider/version.ts';
+import { useAllianceNebulaOnce } from '@/hooks/Mapper/mapRootProvider/hooks/useAllianceNebulaOnce.ts';
 import { normalizeRoutesSettings } from '@/hooks/Mapper/components/map/components/AllianceRegionMap/allianceRouteTicks.ts';
 
 const EMPTY_OBJ = {};
@@ -152,6 +153,8 @@ export const useMapUserSettings = ({ map_slug }: MapRootData, outCommand: OutCom
       setIsReady(true);
     }
   }, [isReady, mapUserSettings, map_slug, setMapUserSettings]);
+
+  useAllianceNebulaOnce(isReady, map_slug, mapUserSettings, setMapUserSettings); // Alliance Map
 
   const checkOldSettings = useCallback(() => {
     const interfaceSettings = localStorage.getItem('window:interface:settings');

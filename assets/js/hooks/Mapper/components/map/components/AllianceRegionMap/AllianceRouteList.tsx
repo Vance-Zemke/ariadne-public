@@ -1276,7 +1276,7 @@ export const useAllianceRouteList = ({
           ],
     );
   };
-  const renderStrip = ({ stripRef, stats, rsOpen, showRs }: StripProps) => (
+  const renderStrip = ({ stripRef, stats, showRs }: StripProps) => (
     <div
       ref={stripRef}
       className={classes.Strip}
@@ -1775,15 +1775,13 @@ export const useAllianceRouteList = ({
                 )}
               </div>
             )}
-            {!rsOpen && (
-              <span
-                className={clsx(classes.AboutLink, classes.RsGoldLink)}
-                onClick={() => showRs(true)}
-                data-al-tip={'Opens the Routes settings'}
-              >
-                Routes settings
-              </span>
-            )}
+            <span
+              className={clsx(classes.AboutLink, classes.RsGoldLink)}
+              onClick={() => showRs(true)}
+              data-al-tip={'Opens the Routes settings'}
+            >
+              Routes settings
+            </span>
             {/* 9 Nov 2026: what an app can and can't do with routes in EVE; click to open / close */}
             <span className={classes.AboutLink} onClick={() => setAboutRoutes(o => !o)}>
               {aboutRoutes ? 'Close: about routes in EVE' : 'About routes in EVE'}

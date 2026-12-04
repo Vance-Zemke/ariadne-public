@@ -237,6 +237,27 @@
     stroke-linejoin: round;
   }
 }
+// how many flags are on the connection, on the icon's bottom right corner where the drawing is empty (only from 2 flags)
+.FlagCount {
+  position: absolute;
+  bottom: -5px;
+  right: -5px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 10px;
+  height: 10px;
+  padding: 0 1px;
+  border: 1px solid #c9ced4;
+  border-radius: 5px;
+  background: #16202c;
+  color: #e6e9ec;
+  font-size: 8px;
+  font-weight: 700;
+  line-height: 1;
+  pointer-events: none;
+}
 // the flag's words next to the mouse on the line
 .FlagHover {
   display: flex;

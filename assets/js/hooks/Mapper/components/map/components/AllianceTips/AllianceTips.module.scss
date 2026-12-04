@@ -122,6 +122,14 @@
 .Dark .Yellow {
   color: #fde047;
 }
+// a wormhole with 1 hour or less left: the 1H pink of the connection lines (brighter on dark, to read as text)
+.Pink {
+  color: hsl(312 85% 36%);
+  font-weight: 700;
+}
+.Dark .Pink {
+  color: hsl(312 85% 62%);
+}
 // bug 99 (5 Nov 2026): the assets hover is wider (long station names)
 .Tip.Wide {
   max-width: 640px;

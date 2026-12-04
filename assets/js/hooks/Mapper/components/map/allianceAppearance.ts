@@ -574,7 +574,7 @@ export const ALLIANCE_APPEARANCE_FIELDS: AllianceAppearanceField[] = [
     key: 'flashImm',
     group: 'Wormhole Connection lines',
     label: 'Flash on IMM (collapsing soon)',
-    help: 'An IMM connection flashes pink. Not ticked: it has pale bars across it and stays still.',
+    help: 'IMM and IMM? connections flash. Not ticked: they stay still.',
     min: 0,
     max: 1,
     step: 1,

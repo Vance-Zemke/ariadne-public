@@ -20,7 +20,7 @@ export const DEFAULT_KILL_NOTIFICATION_TOAST_LIFETIME_SECONDS = 0;
 
 export const STORED_INTERFACE_DEFAULT_VALUES: InterfaceStoredSettings = {
   isShowMenu: false,
-  isShowKSpace: false,
+  isShowKSpace: true, // Alliance Map: nebula backgrounds start on (2 Dec 2026)
   isThickConnections: false,
   isShowUnsplashedSignatures: false,
   isShowBackgroundPattern: true,
@@ -43,6 +43,7 @@ export const DEFAULT_ROUTES_SETTINGS: RoutesType = {
   include_frig: true,
   include_cruise: true,
   include_thera: true,
+  include_turnur: true, // Alliance Map (3 Dec 2026)
   avoid_1h: false, // Alliance Map (28 Nov 2026): these two replace include_eol
   avoid_imm: true,
   avoid_wormholes: false,

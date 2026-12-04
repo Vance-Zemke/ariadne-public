@@ -2,9 +2,9 @@
 // The holes come from EVE Scout (Signal Cartel's public Thera + Turnur scanning service), which Wanderer
 // already reads every minute for its "Include Thera" routes; the server only hands us Wanderer's copy
 // (event get_alliance_public_holes, a read). A k-space system in the region on screen that has such a hole
-// gets a half card "Thera" / "Turnur" beside its box: always when the route goes through it, and for every
-// hole when the "Show Thera + Turnur holes" tick box is on. View only.
-import { useEffect, useState, useSyncExternalStore } from 'react';
+// gets a half card "Thera" / "Turnur" beside its box, for every hole, always (3 Dec 2026: the
+// "Show Thera + Turnur holes" tick box is gone). View only.
+import { useEffect, useState } from 'react';
 import { OutCommand, OutCommandHandler } from '@/hooks/Mapper/types/mapHandlers';
 
 export const THERA_ID = '31000005';
@@ -97,7 +97,7 @@ export const holeTipLines = (h: PublicHole, far: string, hub: string, now: numbe
   out.push(`Biggest ship: ${shipTip(h)}`);
   if (h.expires && hl != null) {
     const w = `About ${hl < 1 ? `${Math.round(hl * 60)} minutes` : `${Math.floor(hl)} hr${Math.floor(hl) === 1 ? '' : 's'} ${Math.round((hl % 1) * 60)} mins`} left (ends ${hhmm(h.expires)} EVE time)`;
-    out.push(hl < 4 ? `<r>${w}</r>` : w);
+    out.push(hl <= 1 ? `<pk>${w}</pk>` : hl < 4 ? `<r>${w}</r>` : w);
   } else if (h.short) out.push('<r>Less than 2 hours left</r>');
   if (h.found) out.push(`<g>Found ${agoWord(now - h.found)} ago</g>`);
   return out;
@@ -113,33 +113,6 @@ export const sizeTip = (s?: number | null) =>
       : s === 2
         ? 'H or XL (freighters or bigger)'
         : 'Size not known';
-
-const PUBLIC_KEY = 'alRegionMapPublic';
-// 24 Nov 2026: ticked from the start (it was unticked); set in Map settings, Appearance. null = the start value
-export const readPublicOn = () => {
-  try {
-    return localStorage.getItem(PUBLIC_KEY) !== '0';
-  } catch {
-    return true;
-  }
-};
-const publicSubs = new Set<() => void>();
-export const writePublicOn = (on: boolean | null) => {
-  try {
-    if (on === null) localStorage.removeItem(PUBLIC_KEY);
-    else localStorage.setItem(PUBLIC_KEY, on ? '1' : '0');
-  } catch {
-    // browser storage not available: the tick box just isn't remembered
-  }
-  publicSubs.forEach(f => f());
-};
-const subscribePublic = (f: () => void) => {
-  publicSubs.add(f);
-  return () => {
-    publicSubs.delete(f);
-  };
-};
-export const usePublicOn = () => useSyncExternalStore(subscribePublic, readPublicOn);
 
 const POLL_MS = 60_000;
 const NONE: PublicHole[] = [];

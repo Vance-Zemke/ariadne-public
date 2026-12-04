@@ -550,6 +550,7 @@ defmodule WandererAppWeb.MapRoutesEventHandler do
          avoid_edencom: avoid_edencom,
          avoid_triglavian: avoid_triglavian,
          include_thera: include_thera,
+         include_turnur: al_include_turnur(routes_settings),
          avoid: avoid
        }
 
@@ -563,6 +564,10 @@ defmodule WandererAppWeb.MapRoutesEventHandler do
 
   defp al_avoid_imm(%{"avoid_imm" => value}) when is_boolean(value), do: value
   defp al_avoid_imm(_), do: true
+
+  # Alliance Map: "Include Turnur connections". A browser that does not send it gets Wanderer's own routes
+  defp al_include_turnur(%{"include_turnur" => value}) when is_boolean(value), do: value
+  defp al_include_turnur(_), do: false
 
   defp set_autopilot_waypoint(
          current_user,

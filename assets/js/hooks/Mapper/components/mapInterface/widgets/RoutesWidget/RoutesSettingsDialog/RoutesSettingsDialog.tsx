@@ -17,6 +17,7 @@ const checkboxes: { label: string; propName: keyof RoutesFlagsType }[] = [
   { label: 'Include Frigate', propName: 'include_frig' },
   { label: 'Include Cruise', propName: 'include_cruise' },
   { label: 'Include Thera connections', propName: 'include_thera' },
+  { label: 'Include Turnur connections', propName: 'include_turnur' },
   { label: 'Avoid <1Hr', propName: 'avoid_1h' },
   { label: 'Avoid IMM and IMM?', propName: 'avoid_imm' },
   { label: 'Avoid Wormholes', propName: 'avoid_wormholes' },

@@ -14,7 +14,12 @@ export const ROUTE_TICKS: { label: string; prop: keyof Omit<RoutesType, 'path_ty
   {
     label: 'Include Thera connections',
     prop: 'include_thera',
-    tip: 'Routes may use the public Thera wormholes from EVE Scout\n<g>Thera only, not Turnur</g>',
+    tip: 'Routes may use the public Thera wormholes from EVE Scout',
+  },
+  {
+    label: 'Include Turnur connections',
+    prop: 'include_turnur',
+    tip: 'Routes may use the public Turnur wormholes from EVE Scout',
   },
   { label: 'Avoid <1Hr', prop: 'avoid_1h', tip: 'Routes skip connections with under 1 hour left' },
   {
@@ -39,5 +44,7 @@ export const normalizeRoutesSettings = (raw: RoutesType): RoutesType => {
     ...rest,
     avoid_1h: typeof raw.avoid_1h === 'boolean' ? raw.avoid_1h : eol === false,
     avoid_imm: typeof raw.avoid_imm === 'boolean' ? raw.avoid_imm : true,
+    // 3 Dec 2026: settings saved before "Include Turnur connections" existed start with it ticked
+    include_turnur: typeof raw.include_turnur === 'boolean' ? raw.include_turnur : true,
   };
 };

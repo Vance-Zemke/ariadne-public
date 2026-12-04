@@ -357,9 +357,10 @@ export const SolarSystemEdgeAlliance = ({
   ].join('\n');
   const isImminent = isWormhole && data.time_status === TimeStatus.imminent && appearance.flashImm !== 0;
   // 1 hour left: same idea as IMM, but a slower flash, and its own tick box (15 Oct 2026)
-  // IMM with its flashing switched off: solid white bars instead, so it does not look like 1H (28 Nov 2026)
-  const immBars = isWormhole && data.time_status === TimeStatus.imminent && appearance.flashImm === 0;
-  // IMM? (maybe IMM) does not flash (16 Nov 2026)
+  // IMM: solid pale bars, so it does not look like 1H (28 Nov 2026); since 3 Dec 2026 also while it flashes
+  const immBars = isWormhole && data.time_status === TimeStatus.imminent;
+  // 3 Dec 2026: IMM? (probably IMM) flashes with "Flash on IMM" too, and keeps its bars or dashes
+  const isMaybeFlash = maybeImm && appearance.flashImm !== 0;
   const isLife1h = isWormhole && data.time_status === TimeStatus._1h && !maybeImm && appearance.flash1h !== 0;
   const isBubFlash = bubbled && appearance.flashBubble !== 0;
   // 30 Nov 2026: a wormhole line as two thin edges with a dark middle. Lines that say something urgent
@@ -390,7 +391,7 @@ export const SolarSystemEdgeAlliance = ({
       <g
         className={clsx({
           [classes.BubPulse]: isBubFlash,
-          [classes.ImmPulse]: isImminent && !bubbled,
+          [classes.ImmPulse]: (isImminent || isMaybeFlash) && !bubbled,
           [classes.Life1hPulse]: isLife1h && !bubbled,
         })}
       >
@@ -403,8 +404,8 @@ export const SolarSystemEdgeAlliance = ({
           d={geo.d}
           style={lineStyle}
         />
-        {/* white bars across the pink line (28 Nov 2026): half see-through = maybe IMM, solid = IMM while its
-            flashing is switched off; a bubbled line stays plain red */}
+        {/* white bars across the pink line (28 Nov 2026): half see-through = maybe IMM, solid = IMM; a bubbled line
+            stays plain red */}
         {maybeImm && !pastGone && !bubbled && (
           <path className={clsx(classes.ImmBars, classes.ImmBarsDim)} d={geo.d} style={lineStyle} />
         )}
@@ -613,6 +614,7 @@ export const SolarSystemEdgeAlliance = ({
                 <path d="M5.5 3.5 V19" />
                 <path d="M5.5 5 C8.5 3 11 7 16.5 4.5 L14 8 L17 11.5 C12 13.5 9 9.5 5.5 12 Z" />
               </svg>
+              {flags.length > 1 && <span className={classes.FlagCount}>{flags.length}</span>}
             </span>
           )}
           {isWormhole && data.locked && (

@@ -28,10 +28,6 @@ import {
   saveAnimSpeed,
   saveSmooth,
 } from '@/hooks/Mapper/components/map/components/AllianceRegionMap/allianceGateJump.ts';
-import {
-  usePublicOn,
-  writePublicOn,
-} from '@/hooks/Mapper/components/map/components/AllianceRegionMap/allianceRegionPublic.ts';
 import { getStormsOn, setStormsOn } from '@/hooks/Mapper/components/map/components/AllianceStorms/allianceStorms.ts';
 
 export const AppearanceSettings = () => {
@@ -62,7 +58,6 @@ export const AppearanceSettings = () => {
     saveAnimSpeed(v);
     setSpeedState(readAnimSpeed());
   };
-  const publicOn = usePublicOn();
   const [stormsOn, setStormsState] = useState(getStormsOn);
   const setStorms = (on: boolean) => {
     setStormsOn(on);
@@ -91,7 +86,6 @@ export const AppearanceSettings = () => {
     resetMapZoom(); // found 15 Oct 2026: this button never used to touch Map zoom at all
     setSmooth(null);
     setSpeed(null);
-    writePublicOn(null);
     setStorms(true);
   }, [setInterfaceSettings]);
 
@@ -392,19 +386,6 @@ export const AppearanceSettings = () => {
           </button>
         </div>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-          <label
-            className="flex items-center gap-2 text-sm text-stone-300 whitespace-nowrap cursor-pointer"
-            title="Shows every public Thera and Turnur hole of the region, beside its system. From EVE Scout, checked every minute."
-          >
-            <input
-              type="checkbox"
-              checked={publicOn}
-              disabled={!isAlliance}
-              onChange={e => writePublicOn(e.target.checked)}
-              className="w-4 h-4 accent-sky-500 cursor-pointer disabled:cursor-not-allowed"
-            />
-            Show Thera + Turnur holes on region map
-          </label>
           <label
             className="flex items-center gap-2 text-sm text-stone-300 whitespace-nowrap cursor-pointer"
             title="Shows Metaliminal storms on both maps. Electrical storms stop all cloaking. From EVE Scout, checked every 10 minutes."

@@ -46,7 +46,7 @@ import { smoothNow, easeAD, jumpFrame, jumpSet, jumpTotal, readAnimSpeed } from 
 import { AllianceSwirlIcon } from './AllianceSwirlIcon';
 import { CARD_H, CARD_W, CardConn, CardSide, MAX_STUBS, placeWhCards } from './allianceWhCards';
 import { AllianceRegionEnds } from './AllianceRegionEnds';
-import { latestCloseMs } from '../AllianceLifetime/allianceLifetime';
+import { MAYBE_IMM_MS, PAST_GONE_MS, latestCloseMs } from '../AllianceLifetime/allianceLifetime';
 import { useGateMarksHost } from './allianceGateMarks';
 import { BendBox, BendLine, BendPath, BendPt, bendLines, pathD, pathMiddle, visible } from './allianceGateBends';
 import {
@@ -56,7 +56,6 @@ import {
   holeTipLines,
   hoursLeft,
   hubName,
-  usePublicOn,
   shipLetter,
   shipRank,
   shipWord,
@@ -236,7 +235,7 @@ const leftWord = (hl: number | null, most = false) =>
   hl == null
     ? ''
     : hl < 1
-      ? ' (less than 1hr remaining)'
+      ? ' <pk>(less than 1hr remaining)</pk>'
       : ` (${most ? 'at most ' : ''}${Math.floor(hl)}hr${Math.floor(hl) > 1 ? 's' : ''} remaining)`;
 const timeBadge = (hl: number | null) =>
   hl == null
@@ -265,6 +264,11 @@ type WhCardDraw = {
   stubs: number;
   toHome: boolean;
   public: boolean; // a public Thera / Turnur hole from EVE Scout (bug 18): view only, dashed edge
+  fromHub?: boolean; // a public hole seen from Turnur's own box: the card stands for the far system
+  via?: { x: number; y: number }[]; // a far-column card: its line from the box goes through these points
+  // the line to the card in the wormhole map's lifetime colours: under 4 hours, under 1 hour, probably IMM (or IMM),
+  // an hour or more past its latest close. None = a normal line
+  life?: 'h4' | 'h1' | 'immq' | 'over';
   label?: string; // the small text above the card (public holes: "EVE Scout"); else "To Home" when toHome
   side: CardSide;
   x: number;
@@ -593,8 +597,11 @@ const RegionMap = ({ startId }: { startId: string }) => {
   // the system the map is centred on: where it was opened, or a neighbouring system clicked since
   // bug 19 (1 Nov 2026): the "Go to Thera" / "Go to Turnur" view — Thera or Turnur in the middle, every
   // public hole's far end round it. Acts like a region (Previous region goes back). null = a normal region.
-  const startHub = hubOfStartId(startId);
-  const [focusId, setFocusId] = useState(startHub ?? startId);
+  // Turnur has no view of its own any more (its holes stand beside its box on its region map): a remembered one
+  // opens Turnur's region map
+  const startHub0 = hubOfStartId(startId);
+  const startHub = startHub0 === TURNUR_ID ? null : startHub0;
+  const [focusId, setFocusId] = useState(startHub0 ?? startId);
   const [hub, setHub] = useState<string | null>(startHub);
   const focusOn = (id: string) => {
     setHub(null);
@@ -660,6 +667,8 @@ const RegionMap = ({ startId }: { startId: string }) => {
     writeLS(RS_POS_KEY, '');
   };
   const showRs = (on: boolean) => {
+    // 3 Dec 2026: the link in the route list also puts a dragged box back under the list
+    if (on) resetRsPos();
     setRsOpen(on);
     writeLS(RS_OPEN_KEY, on ? '1' : '0');
   };
@@ -1028,25 +1037,27 @@ const RegionMap = ({ startId }: { startId: string }) => {
   const {
     data: { systems: mapSystems, connections: mapConns },
   } = useMapRootState();
-  // bug 18 (1 Nov 2026): public Thera + Turnur holes (EVE Scout) as half cards — every one when the
-  // "Show Thera + Turnur holes" tick box is on, else only the ones the route strip's route goes through
-  const publicOn = usePublicOn(); // set in Map settings, Appearance (24 Nov 2026)
-  // the route's steps as "a>b" (set by an effect further down, where the route is known)
-  const [routeSteps, setRouteSteps] = useState('');
+  // bug 18 (1 Nov 2026): public Thera + Turnur holes (EVE Scout) as half cards — every one, always
+  // (3 Dec 2026: the "Show Thera + Turnur holes" tick box is gone)
   const publicConns = useMemo(() => {
-    const steps = new Set(routeSteps ? routeSteps.split(',') : []);
     const out: CardConn[] = [];
     const seen = new Set<string>(); // bug 79: two holes between the same pair = still ONE half card
     for (const h of publicHoles)
-      if (
-        (publicOn || steps.has(`${h.other}>${h.hub}`) || steps.has(`${h.hub}>${h.other}`)) &&
-        !seen.has(`${h.other}>${h.hub}`)
-      ) {
+      if (!seen.has(`${h.other}>${h.hub}`)) {
         seen.add(`${h.other}>${h.hub}`);
         out.push({ source: h.other, target: h.hub, type: 0, public: true });
+        // the other direction: beside Turnur's own box (a k-space box on its region map), one half card for
+        // each far system. Thera has no box on a region map, so nothing is placed for it
+        out.push({ source: h.hub, target: h.other, type: 0, public: true });
       }
     return out;
-  }, [publicHoles, publicOn, routeSteps]);
+  }, [publicHoles]);
+  // names and classes of the wormhole systems behind Turnur's public holes, for those half cards
+  const turnurWhKey = [...new Set(publicHoles.filter(h => h.hub === TURNUR_ID && !inKspace(h.other)).map(h => h.other))]
+    .sort()
+    .join(',');
+  const turnurWhIds = useMemo(() => (turnurWhKey ? turnurWhKey.split(',') : NO_IDS), [turnurWhKey]);
+  const { lastUpdateKey: turnurStaticKey } = useLoadSystemStatic({ systems: turnurWhIds });
   // bug 82: the shown public holes by their k-space end, for the box hover tips (biggest ship first)
   const publicByK = useMemo(() => {
     const shown = new Set(publicConns.map(c => `${c.source}>${c.target}`));
@@ -1140,7 +1151,7 @@ const RegionMap = ({ startId }: { startId: string }) => {
           x => (x.source === c.kId && x.target === c.otherId) || (x.source === c.otherId && x.target === c.kId),
         );
         if (!conn) return '';
-        if (conn.time_status === TimeStatus.imminent) return ' (IMM)';
+        if (conn.time_status === TimeStatus.imminent) return ' <pk>(IMM)</pk>';
         const close = latestCloseMs(conn);
         return close == null ? '' : leftWord(Math.max(0, (close - Date.now()) / 3_600_000), true);
       })();
@@ -1155,6 +1166,69 @@ const RegionMap = ({ startId }: { startId: string }) => {
         const far = sigIn(c.otherId, c.kId);
         return far ? `\nSig <y>${far}</y> to ${sigTo(k.name)}${left}` : '';
       };
+      if (c.public && c.kId === TURNUR_ID) {
+        // beside Turnur's own box: the far system of a public hole (EVE Scout), not on our map
+        const hs = publicHoles
+          .filter(x => x.hub === c.kId && x.other === c.otherId)
+          .sort((a, b) => shipRank(b) - shipRank(a));
+        const now = Date.now();
+        const ks = inKspace(c.otherId) ? data?.systems[c.otherId] : undefined;
+        const far = ks?.[0] ?? st?.solar_system_name ?? c.otherId;
+        const holeLines = hs.flatMap((x, i) => [
+          ...(hs.length > 1 ? [`Hole ${i + 1}`] : []),
+          ...(x.other_sig ? [`Sig <y>${x.other_sig}</y> to ${sigTo(k.name)}`] : []),
+          ...holeTipLines(x, far, k.name, now).filter(l => !l.startsWith('Signature in ')),
+        ]);
+        const body =
+          `\nPublic wormhole to ${k.name}` +
+          (holeLines.length ? `\n${holeLines.join('\n')}` : '') +
+          `\n<g>From EVE Scout, checked every minute</g>` +
+          `\n<g>Not on our wormhole map</g>`;
+        if (ks) {
+          const sec = ks[1];
+          const rName = data?.regions[String(ks[2])] ?? '';
+          const canGo = !!data?.layouts[String(ks[2])];
+          out.push({
+            ...c,
+            x,
+            y,
+            k,
+            fromHub: true,
+            kspace: true,
+            kind: secKind(sec),
+            top: short(far, 9),
+            bottom: secShown(sec).toFixed(1),
+            label: 'EVE Scout',
+            tip:
+              `${far} ${secShown(sec).toFixed(1)}` +
+              (rName ? `\n${rName}` : '') +
+              body +
+              (canGo ? `\n<g>Opens the ${rName} map</g>` : '') +
+              `\n<g>Right-click to show route here</g>`,
+          });
+        } else {
+          const cls = st?.class_title ?? '?';
+          out.push({
+            ...c,
+            x,
+            y,
+            k,
+            fromHub: true,
+            kspace: false,
+            colour: whColour(cls),
+            top: cls,
+            bottom: short(far, 9),
+            label: 'EVE Scout',
+            tip:
+              `${far}\nClass ${cls}` +
+              (st?.effect_name ? `, ${st.effect_name}` : '') +
+              body +
+              `\n<g>No region map for this system</g>` +
+              `\n<g>Right-click to show route here</g>`,
+          });
+        }
+        continue;
+      }
       if (c.public) {
         // bug 18: a public Thera / Turnur hole (EVE Scout) — not on our map, view only
         const hs = publicHoles
@@ -1177,8 +1251,12 @@ const RegionMap = ({ startId }: { startId: string }) => {
               ? [`${hub}\nPublic wormhole to ${k.name}`, ...sigLine(h), ...holeLines(h)].join('\n')
               : `${hub}\nPublic wormhole to ${k.name}`) +
           `\n<g>From EVE Scout, checked every minute</g>` +
-          `\n<g>Not on our wormhole map</g>` +
-          `\n<g>Opens the ${hub} view</g>`;
+          (sysById.has(c.otherId) ? '' : `\n<g>Not on our wormhole map</g>`) +
+          (c.otherId === TURNUR_ID
+            ? `\n<g>Goes to Turnur on its region map</g>`
+            : sysById.has(c.otherId)
+              ? `\n<g>Opens the wormhole map</g>`
+              : `\n<g>Opens the ${hub} view</g>`);
         if (inKspace(c.otherId)) {
           const ks = data?.systems[c.otherId];
           const sec = ks ? ks[1] : 0;
@@ -1234,7 +1312,9 @@ const RegionMap = ({ startId }: { startId: string }) => {
             sigLines() +
             (c.toHome ? homeChainLine(name, chain) : '') +
             more +
-            help,
+            (ks && rName && data?.layouts[String(ks[2])]
+              ? `\n<g>Opens the ${rName} map</g>\n<g>Right-click for the wormhole map, or to set a rally here</g>`
+              : help),
         });
       } else {
         const cls = st?.class_title ?? '?';
@@ -1260,8 +1340,48 @@ const RegionMap = ({ startId }: { startId: string }) => {
         });
       }
     }
+    // the lifetime colour of each card's line: EVE Scout's end time for a public hole, else our own connection's
+    // lifetime, read the way the wormhole map reads it
+    const nowL = Date.now();
+    const lifeOfMs = (ms: number): WhCardDraw['life'] =>
+      ms <= -PAST_GONE_MS
+        ? 'over'
+        : ms <= MAYBE_IMM_MS
+          ? 'immq'
+          : ms <= 3_600_000
+            ? 'h1'
+            : ms <= 4 * 3_600_000
+              ? 'h4'
+              : undefined;
+    for (const o of out) {
+      const kId = o.k.id;
+      const hs = publicHoles.filter(
+        x => (x.hub === o.otherId && x.other === kId) || (x.hub === kId && x.other === o.otherId),
+      );
+      if (o.public) {
+        // several holes between the same two systems: the one with the most time left
+        const ms = hs.map(h => (h.expires ? h.expires - nowL : h.short ? 1.5 * 3_600_000 : null));
+        const known = ms.filter((v): v is number => v != null);
+        o.life = known.length && known.length === ms.length ? lifeOfMs(Math.max(...known)) : undefined;
+        continue;
+      }
+      const conn = (mapConns ?? []).find(
+        x => (x.source === kId && x.target === o.otherId) || (x.source === o.otherId && x.target === kId),
+      );
+      if (!conn) continue;
+      if (conn.time_status === TimeStatus.imminent) o.life = 'immq';
+      else if (conn.time_status === TimeStatus._1h) {
+        const close = latestCloseMs(conn);
+        o.life = close == null ? 'h1' : (lifeOfMs(Math.min(close - nowL, 3_600_000)) ?? 'h1');
+      } else if (conn.time_status === TimeStatus._4h || conn.time_status === TimeStatus._4h30m) o.life = 'h4';
+    }
+    // a far-column card's line points move with its box when that box was pushed by another box's cards
+    for (const o of out) {
+      const sh = whPlaced.shift.get(o.k.id);
+      if (o.via && sh) o.via = o.via.map(p => ({ x: p.x + sh.dx, y: p.y + sh.dy }));
+    }
     return out;
-  }, [whPlaced, nodes, mapSystems, mapConns, data, publicHoles, whSigCodes]);
+  }, [whPlaced, nodes, mapSystems, mapConns, data, publicHoles, whSigCodes, turnurStaticKey]);
   // "Highlight systems with known wormholes" (18 Oct 2026): the crosshair on every k-space box in
   // this region that has a half card
   const highlightEntries = () => {
@@ -1281,6 +1401,10 @@ const RegionMap = ({ startId }: { startId: string }) => {
   // bug 41: look = the real wormhole-map card's look, faded in over the half card as it grows
   const [grow, setGrow] = useState<{ key: string; f: number; look?: RealCardLook | null } | null>(null);
   // auto (bug 49): started by Follow me, not by a click, so an old drag doesn't count
+  // a public Thera hole's card while Thera itself is on our wormhole map: a click goes to Thera there, like a
+  // card from our own map (the Thera view stays a right-click row). Turnur's goes to Turnur's region map
+  const hubOnWhMap = (c: WhCardDraw) =>
+    c.public && !c.fromHub && c.otherId !== TURNUR_ID && (mapSystems ?? []).some(s => String(s.id) === c.otherId);
   const goToWhMap = (c: WhCardDraw, auto = false) => {
     if (!auto && moved.current) return; // the end of a drag, not a click
     if (jumpEnd.current) return; // a gate jump is already running
@@ -1402,7 +1526,11 @@ const RegionMap = ({ startId }: { startId: string }) => {
           SCALE,
         )
       : undefined;
-    return bendLines(lines, boxes, pins);
+    // a far-column half card's line goes through its own two points, like a line with sticky points
+    const viaCards = whCards.filter(c => c.via);
+    const allPins = viaCards.length ? new Map(pins ?? []) : pins;
+    for (const c of viaCards) allPins!.set(`whl${c.key}`, c.via!);
+    return bendLines(lines, boxes, allPins);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bendKey]);
   // a gate's path either way round (pts from a's middle to b's middle)
@@ -1529,13 +1657,6 @@ const RegionMap = ({ startId }: { startId: string }) => {
       closeRegionMap();
     },
   });
-  // bug 18: tell the public-hole cards (further up) which steps the route takes
-  useEffect(() => {
-    const p = stripPath ?? [];
-    const steps: string[] = [];
-    for (let i = 0; i + 1 < p.length; i++) steps.push(`${p[i]}>${p[i + 1]}`);
-    setRouteSteps(steps.join(','));
-  }, [stripPath]); // eslint-disable-line react-hooks/exhaustive-deps
   // "User routes quick links" (19 Oct 2026): Jita + Amarr always, then the systems in the pilot's own
   // Wanderer User Routes window; a click plans a route there, like "Plan route here"
   const quickLinks = useMemo(() => {
@@ -1968,6 +2089,10 @@ const RegionMap = ({ startId }: { startId: string }) => {
   // or straight there (the search box)
   const goToHub = (toHub: string, from?: { x: number; y: number }, growKey?: string) => {
     if (jumpEnd.current) return; // a gate jump is already running
+    if (toHub === TURNUR_ID) {
+      showSystem(TURNUR_ID); // Turnur's own box on its region map, with every hole beside it
+      return;
+    }
     endMyArea();
     setPing(null);
     rememberRegion(HUB_PREFIX + toHub);
@@ -1978,7 +2103,6 @@ const RegionMap = ({ startId }: { startId: string }) => {
       setFocusId(toHub);
     }
   };
-
   // "Show whole region" button (19 Oct 2026): shown whenever the whole region is not on screen — after
   // moving or zooming the map, Centre on me, Show my area, the search box, Follow me …
   const wholeView = view && box ? fitView(false, true) : null;
@@ -2182,6 +2306,17 @@ const RegionMap = ({ startId }: { startId: string }) => {
       gateJump(out);
       return;
     }
+    // through a wormhole into another region: the same jump, into the half card that stands for that system
+    const card = !hub && String(info[2]) !== regionId ? whCards.find(c => c.otherId === keepSys) : undefined;
+    if (card && !jumpEnd.current) {
+      keepArrive.current = {
+        id: keepSys,
+        k: areaToK(area),
+      };
+      pendingChar.current = keep.char;
+      gateJump({ id: keepSys, x: card.x, y: card.y }, null, card.key);
+      return;
+    }
     focusOn(keepSys);
     stayOn(keepSys, Date.now(), keep.char);
     setMeReq({
@@ -2368,6 +2503,15 @@ const RegionMap = ({ startId }: { startId: string }) => {
       if (!fullSet) keepArrive.current = { id: sys, k: viewRef.current?.k ?? areaToK(area) };
       followJump.current = true; // bug 124: no orange crosshair stays for a Follow character move
       gateJump(n);
+      return;
+    }
+    // through a wormhole into another region: the same jump, into the half card that stands for that system
+    const card = !hub && String(info[2]) !== regionId ? whCards.find(c => c.otherId === sys) : undefined;
+    if (card && !jumpEnd.current) {
+      endMyArea();
+      if (!fullSet) keepArrive.current = { id: sys, k: viewRef.current?.k ?? areaToK(area) };
+      followJump.current = true;
+      gateJump({ id: sys, x: card.x, y: card.y }, null, card.key);
       return;
     }
     focusOn(sys);
@@ -2597,24 +2741,7 @@ const RegionMap = ({ startId }: { startId: string }) => {
       menuRef.current?.show(e);
       return;
     }
-    // bug 19: Turnur's own box (it has no card of its own) opens the Turnur view
-    const hubTop: MenuItem[] =
-      !hub && n.id === TURNUR_ID && !fromList
-        ? [
-            {
-              label: 'Go to Turnur',
-              icon: PrimeIcons.ARROW_CIRCLE_RIGHT,
-              command: () =>
-                goToHub(
-                  TURNUR_ID,
-                  nodes.find(x => x.id === TURNUR_ID),
-                ),
-            },
-            { separator: true },
-          ]
-        : [];
     setMenuItems([
-      ...hubTop,
       ...(top.length ? [...top, { separator: true }] : []),
       nameItem(n.name),
       { separator: true },
@@ -3049,7 +3176,7 @@ const RegionMap = ({ startId }: { startId: string }) => {
       .sort((a, b) => rank(a.name) - rank(b.name))
       .map(r => ({ kind: 'region' as const, id: r.id, name: r.name, sub: 'region' }));
     // bug 19: the Thera and Turnur views
-    const hubs = [THERA_ID, TURNUR_ID]
+    const hubs = [THERA_ID]
       .map(id => ({ kind: 'hub' as const, id, name: hubName(id), sub: 'public wormholes (EVE Scout)' }))
       .filter(h => !ql || h.name.toLowerCase().includes(ql));
     if (!ql) return [...hubs, ...regions];
@@ -3551,7 +3678,7 @@ const RegionMap = ({ startId }: { startId: string }) => {
         `\n${killsTip}\n` +
         hubHoleTip(n) +
         (wh
-          ? '\n<g>No region map for this system</g>'
+          ? '\n<g>No region map for this system</g>\n<g>Right-click to show route here</g>'
           : canJump
             ? `\n<g>Opens the ${h.regionName} map</g>\n<g>Right-click to show route here, or to set a rally here</g>`
             : '\n<g>No region map for this system</g>');
@@ -3623,10 +3750,11 @@ const RegionMap = ({ startId }: { startId: string }) => {
                     label: h.centre ? `${holesWord}, from EVE Scout` : 'Wormhole system, no region map',
                     disabled: true,
                   },
-                  ...(h.centre ? [] : assetsMenu(n.id, n.name)), // bug 99
                 ],
                 true,
-                h.centre ? assetsMenu(n.id, n.name) : null, // Thera's own box: the route rows, then its stations
+                // the route rows, then the assets (bug 99): Thera's own box and, since 3 Dec 2026, every
+                // wormhole system box round it
+                assetsMenu(n.id, n.name),
               )
             : openMenu(e, n)
         }
@@ -4482,11 +4610,20 @@ const RegionMap = ({ startId }: { startId: string }) => {
               })}
             {whCards.map(c => {
               const r = bends.get(`whl${c.key}`);
-              if (r?.bent)
-                return (
-                  <path key={`whl${c.key}`} className={classes.WhLink} style={{ fill: 'none' }} d={pathD(r.pts)} />
-                );
-              return <line key={`whl${c.key}`} className={classes.WhLink} x1={c.k.x} y1={c.k.y} x2={c.x} y2={c.y} />;
+              const d = r?.bent ? pathD(r.pts) : `M${c.k.x} ${c.k.y}L${c.x} ${c.y}`;
+              const cls = clsx(
+                classes.WhLink,
+                c.life === 'h4' && classes.WhLife4h,
+                c.life === 'h1' && classes.WhLife1h,
+                c.life === 'immq' && classes.WhLifeImm,
+                c.life === 'over' && classes.WhLifeOver,
+              );
+              return (
+                <g key={`whl${c.key}`}>
+                  <path className={cls} style={{ fill: 'none' }} d={d} />
+                  {c.life === 'immq' && <path className={classes.WhLifeImmBars} style={{ fill: 'none' }} d={d} />}
+                </g>
+              );
             })}
             {/* blips (job R): the purple splash, behind the boxes */}
             {nodes.map(n => {
@@ -4545,6 +4682,10 @@ const RegionMap = ({ startId }: { startId: string }) => {
                 ...sHits.map(stormLine), // bug 89
                 ...(hooks ? [skyhookTip(hooks, skyhooks.now)] : []), // bug 172: planet, kind, window times
                 // bug 82: each public Thera / Turnur hole shown from this system: its signature here + time left
+                // Turnur's own box: the signature IN Turnur of each public hole, and where it leads
+                ...(n.id === TURNUR_ID ? publicHoles.filter(h => h.hub === n.id) : []).map(
+                  h => `Sig <y>${h.hub_sig || '?'}</y> to ${sigTo(sysName(h.other))}${leftWord(hoursLeft(h, nowMs))}`,
+                ),
                 ...(publicByK.get(n.id) ?? []).map(h => {
                   const left = leftWord(hoursLeft(h, nowMs));
                   const home = whCards.some(c => !c.public && c.k.id === n.id && c.otherId === h.hub && c.toHome);
@@ -4864,8 +5005,10 @@ const RegionMap = ({ startId }: { startId: string }) => {
               const [vx, vy] = SIDE_VEC[c.side];
               // bug 26: the growing card is drawn last (on top) and wider
               // round 2: a public (Thera/Turnur) card grows into the bigger middle box of the hub view
-              const cardW = grow?.key === c.key ? CARD_W + ((c.public ? CW : W) - CARD_W) * grow.f : CARD_W;
-              const cardH = grow?.key === c.key && c.public ? CARD_H + (CH - CARD_H) * grow.f : CARD_H;
+              // a card for Thera grows into the Thera view's bigger middle box; any other into a normal box
+              const toHubBox = c.otherId === THERA_ID;
+              const cardW = grow?.key === c.key ? CARD_W + ((toHubBox ? CW : W) - CARD_W) * grow.f : CARD_W;
+              const cardH = grow?.key === c.key && toHubBox ? CARD_H + (CH - CARD_H) * grow.f : CARD_H;
               // short dotted stubs out of the far side: the chain goes on (one per other connection)
               const ex = c.x + (vx * cardW) / 2;
               const ey = c.y + (vy * cardH) / 2;
@@ -4882,34 +5025,73 @@ const RegionMap = ({ startId }: { startId: string }) => {
                   // neighbour region's box; the right-click menu keeps the same item
                   onClick={e => {
                     if (moved.current || e.shiftKey) return; // the end of a drag / a blip try
-                    if (c.public) goToHub(c.otherId, c, c.key);
+                    // a card for a k-space system that has a region map (public or from our wormhole map): that
+                    // map, with the same jump as clicking a neighbour region's box. The wormhole map is a
+                    // right-click row for the ones from our own map
+                    const r = c.kspace ? data?.systems[c.otherId]?.[2] : undefined;
+                    if (r != null && data?.layouts[String(r)]) {
+                      if (jumpEnd.current) return;
+                      endMyArea();
+                      setPing(null);
+                      rememberRegion(String(r));
+                      gateJump({ id: c.otherId, x: c.x, y: c.y }, null, c.key);
+                    } else if (c.fromHub)
+                      return; // a wormhole system behind a public hole: nothing to open
+                    else if (c.public && !hubOnWhMap(c)) goToHub(c.otherId, c, c.key);
                     else goToWhMap(c);
                   }}
                   // (was: no click — going back to the wormhole map is a right-click item, 29 Oct 2026): going back to the wormhole map is a right-click item (29 Oct 2026);
                   // only the card's own system in the menu — the k-space part is on the k-space box itself (bug list)
+                  // 3 Dec 2026: the two route rows too, with the half system's own system as the destination
                   onContextMenu={e =>
                     openMenu(
                       e,
-                      c.k,
+                      {
+                        id: c.otherId,
+                        name: c.fromHub
+                          ? c.kspace
+                            ? sysName(c.otherId)
+                            : c.bottom
+                          : c.public
+                            ? hubName(c.otherId)
+                            : sysName(c.otherId),
+                      },
                       false,
-                      c.public
+                      c.fromHub
                         ? [
-                            {
-                              label: `Go to ${hubName(c.otherId)}`,
-                              icon: PrimeIcons.ARROW_CIRCLE_RIGHT,
-                              command: () => goToHub(c.otherId, c, c.key),
-                            },
-                            { separator: true },
-                            nameItem(`${hubName(c.otherId)} (public hole)`, hubName(c.otherId)),
+                            nameItem(c.kspace ? sysName(c.otherId) : c.bottom),
                             { label: 'From EVE Scout, not on our wormhole map', disabled: true },
                           ]
-                        : [
-                            { label: 'Go to wormhole map', icon: PrimeIcons.SITEMAP, command: () => goToWhMap(c) },
-                            { separator: true },
-                            nameItem(sysName(c.otherId)),
-                            ...pingMenu({ id: c.otherId, name: sysName(c.otherId) }),
-                          ],
+                        : c.public
+                          ? [
+                              ...(hubOnWhMap(c)
+                                ? [
+                                    {
+                                      label: 'Go to wormhole map',
+                                      icon: PrimeIcons.SITEMAP,
+                                      command: () => goToWhMap(c),
+                                    },
+                                  ]
+                                : []),
+                              {
+                                label: `Go to ${hubName(c.otherId)}`,
+                                icon: PrimeIcons.ARROW_CIRCLE_RIGHT,
+                                command: () => goToHub(c.otherId, c, c.key),
+                              },
+                              { separator: true },
+                              nameItem(`${hubName(c.otherId)} (public hole)`, hubName(c.otherId)),
+                              {
+                                label: hubOnWhMap(c) ? 'From EVE Scout' : 'From EVE Scout, not on our wormhole map',
+                                disabled: true,
+                              },
+                            ]
+                          : [
+                              { label: 'Go to wormhole map', icon: PrimeIcons.SITEMAP, command: () => goToWhMap(c) },
+                              { separator: true },
+                              nameItem(sysName(c.otherId)),
+                            ],
                       true,
+                      c.public ? [] : pingMenu({ id: c.otherId, name: sysName(c.otherId) }),
                     )
                   }
                 >
@@ -5005,7 +5187,7 @@ const RegionMap = ({ startId }: { startId: string }) => {
                     {c.top}
                   </text>
                   <text
-                    className={c.kspace && !c.public ? classes.Sec : classes.WhName}
+                    className={c.kspace && (!c.public || c.fromHub) ? classes.Sec : classes.WhName}
                     x={x0 + 7}
                     y={y0 + 41 + TDY}
                     style={grow?.key === c.key && grow.look ? { opacity: 1 - grow.f } : undefined}

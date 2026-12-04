@@ -9,6 +9,9 @@ defmodule WandererApp.Map.Server.SystemsImpl do
   @ddrt Application.compile_env(:wanderer_app, :ddrt)
   @system_auto_expire_minutes 15
   @system_inactive_timeout :timer.minutes(15)
+  # Alliance Map: a system that comes back onto the map this long after it was removed
+  # starts with a clear status again (48 hours).
+  @al_status_keep_seconds 48 * 60 * 60
 
   def init_last_activity_cache(map_id, systems_last_activity) do
     systems_last_activity
@@ -383,6 +386,22 @@ defmodule WandererApp.Map.Server.SystemsImpl do
     end)
   end
 
+  # Alliance Map: the row of a removed system keeps its status. updated_at of a hidden row is
+  # the time it was removed (removing sets visible to false). Older than the keep time = clear.
+  defp al_expire_status(%{visible: false, status: status, updated_at: %DateTime{} = removed_at} = system)
+       when is_integer(status) and status != 0 do
+    if DateTime.diff(DateTime.utc_now(), removed_at, :second) > @al_status_keep_seconds do
+      case WandererApp.MapSystemRepo.update_status(system, %{status: 0}) do
+        {:ok, cleared} -> cleared
+        _ -> system
+      end
+    else
+      system
+    end
+  end
+
+  defp al_expire_status(system), do: system
+
   defp track_systems_removed(map_id, user_id, character_id, removed_solar_system_ids)
        when not is_nil(user_id) and not is_nil(character_id) do
     WandererApp.User.ActivityTracker.track_map_event(:systems_removed, %{
@@ -613,6 +632,7 @@ defmodule WandererApp.Map.Server.SystemsImpl do
           {:ok, existing_system} when not is_nil(existing_system) ->
             updated_system =
               existing_system
+              |> al_expire_status()
               |> WandererApp.MapSystemRepo.update_position!(%{
                 position_x: position.x,
                 position_y: position.y
@@ -840,6 +860,7 @@ defmodule WandererApp.Map.Server.SystemsImpl do
               )
 
               existing_system
+              |> al_expire_status()
               |> WandererApp.MapSystemRepo.update_visible(%{visible: true})
             else
               @ddrt.insert(
@@ -852,6 +873,7 @@ defmodule WandererApp.Map.Server.SystemsImpl do
               )
 
               existing_system
+              |> al_expire_status()
               |> WandererApp.MapSystemRepo.update_position!(%{position_x: x, position_y: y})
               |> WandererApp.MapSystemRepo.cleanup_labels!(map_opts)
               |> WandererApp.MapSystemRepo.cleanup_tags!()

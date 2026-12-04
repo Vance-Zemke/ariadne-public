@@ -8,8 +8,74 @@ export type AllianceChangeDay = { date: string; changes: AllianceChange[] };
 
 export const ALLIANCE_CHANGELOG: AllianceChangeDay[] = [
   {
+    date: '4 Dec 2026',
+    changes: [
+      {
+        title: 'Tidier region maps: 10 more regions redrawn or improved by hand',
+        text: 'Wicked Creek, Insmother, Great Wildlands, Tash-Murkon, Immensea, Heimatar, Metropolis and Cobalt Edge have new hand-made layouts, with smaller changes in Lonetrek and around Zarzakh. On the Metropolis region map there is now clear space beside Turnur for its wormholes.',
+      },
+      {
+        title: 'A Thera half system always opens the wormhole map',
+        text: 'On the region map, clicking a Thera half system with EVE Scout above it now goes to Thera on the wormhole map, like the other Thera half systems, as long as Thera is on the wormhole map. The Thera view is still in its right-click menu, as Go to Thera.',
+      },
+    ],
+  },
+  {
+    date: '3 Dec 2026',
+    changes: [
+      {
+        title: 'The dashed line to a half system shows the time left',
+        text: 'On the region map the dashed line from a system to its half system now has the colours of the wormhole map: purple with 4 hours or less left, pink with 1 hour or less, a solid pink line with dim white dashes for IMM and IMM?, and short pink dashes with wide gaps when it is an hour or more past its time. In the rollovers the words about the time left are pink when 1 hour or less is left.',
+      },
+      {
+        title: 'Glide and zoom into a half system',
+        text: 'On the region map, click a half system that stands for a k-space system and the map glides and zooms into it, then opens that system region map. The same happens when the character you follow jumps through that wormhole. For a k-space half system from our own wormhole map, the wormhole map is in its right-click menu.',
+      },
+      {
+        title: 'Set a route to a wormhole system from the region map',
+        text: 'On the region map, right-click a half system (a wormhole system from our wormhole map, or a Thera or Turnur one) to get Show route here and Set route now. The wormhole systems in the Thera view have the same two rows.',
+      },
+      {
+        title: 'Thera and Turnur wormholes are always on the region maps',
+        text: 'Every public Thera and Turnur wormhole of a region is always shown beside its system. The tick box Show Thera + Turnur holes on region map is gone from Map settings, Appearance.',
+      },
+      {
+        title: 'Turnur wormholes are beside Turnur on the Metropolis region map',
+        text: 'On the Metropolis region map every public Turnur wormhole now has its own half system beside Turnur, in up to three columns. Click a k-space one to open its region map, right-click any of them for Show route here and Set route now. The rollover of Turnur itself lists the signature in Turnur for each wormhole. A route that goes on through a Turnur wormhole is drawn from Turnur out to that half system.',
+      },
+      {
+        title: 'The Turnur view is gone',
+        text: 'Turnur no longer has a view of its own, because everything it showed is now beside Turnur on the Metropolis region map. In the box Go to region or system, Turnur is now one choice. A Turnur half system beside another system takes you to Turnur on Metropolis. The Thera view is unchanged.',
+      },
+      {
+        title: 'Routes can use the Turnur wormholes',
+        text: 'Routes can now go through the public Turnur wormholes from EVE Scout, the same way they use the Thera ones. The Routes settings box has a new tick box, Include Turnur connections, under Include Thera connections. It starts ticked.',
+      },
+      {
+        title: 'The Routes settings link is always in the route list',
+        text: 'The gold Routes settings link at the bottom of the route list is always there. Clicking it opens the Routes settings box under the route list, also when the box had been dragged somewhere else.',
+      },
+      {
+        title: 'IMM? connections flash too',
+        text: 'With Flash on IMM (collapsing soon) ticked in Map settings, Appearance, Wormhole Connection lines, the IMM? connections flash as well as the IMM ones. A flashing IMM connection keeps its pale bars, and an IMM? connection keeps its see-through bars or its dashes, so you can still tell them apart.',
+      },
+    ],
+  },
+  {
     date: '2 Dec 2026',
     changes: [
+      {
+        title: 'An old status clears itself',
+        text: 'A system that comes back onto the wormhole map more than 48 hours after it was deleted starts with a clear status. Before, it came back with its old status (Dangerous, Warning and so on) however long ago that was set. A system that comes back within 48 hours keeps its status.',
+      },
+      {
+        title: 'Nebula backgrounds are on from the start',
+        text: 'K-space systems on the wormhole map show the nebula of their part of space from the start. To switch them off: Map user settings (the cog icon on the right edge of the map), tab Systems, untick Highlight Low/High-security systems. The cloud icon on the right edge does the same.',
+      },
+      {
+        title: 'Flag connection: the flag icon shows how many flags',
+        text: 'When a connection has 2 or more flags, the flag icon on its line shows a small number: how many flags are on that connection. Roll over the icon to read them all.',
+      },
       {
         title: 'Mouse: the wormhole map moves like normal Wanderer again',
         text: 'On the Ariadne themes, drag with the left mouse button on an empty bit of the wormhole map to move it. A right-click opens the menu as before. To select several systems with a box, hold Shift and drag with the left button from an empty bit of the map. Blips are still Shift + click on a system.',

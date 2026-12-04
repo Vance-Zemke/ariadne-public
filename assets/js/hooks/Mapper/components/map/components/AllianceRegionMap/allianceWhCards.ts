@@ -20,6 +20,18 @@ const CLEAR = 10; // a column slid off the middle keeps this far from the box's 
 const SLIDE_COST = 40; // slight preference for a column in the middle of its side
 const LINE_COST = 8000; // covering a gate line is worse than pushing a box aside (a whole box overlap is ~6,300)
 export const MAX_STUBS = 5;
+// a box with this many cards or more gets two columns side by side (near and far), on its left or right
+const TWO_COL_FROM = 7;
+const GAP2 = 150; // between the box and the near column: room for the lines to fan out without crossing
+const COL_GAP = 100; // between the near and the far column
+const STACK2 = 44; // between stacked cards of a two-column block: room for a far card's line to pass
+const PASS = 12; // that line runs this far below the near card above it
+// a third column, further out still, once the near and the far column both hold MAX_ROWS cards
+const MAX_ROWS = 8;
+const PASS3 = 30; // a third-column card's line runs this far below the near card above it, under the far card's line
+const DROP3 = 26; // and between the near and the far column it drops this much more, to pass under the far card
+const LEAD = 36; // the line turns level over this last stretch before the near column
+const VIA = 20; // and is level from this far before the near column to this far past it
 const STUB_LEN = 20; // how long the short dotted lines out of a card's far side are drawn (AllianceRegionMap.tsx)
 // clear space kept past the ends of those dotted lines, so they never look like a line to another box
 const STUB_CLEAR = 36;
@@ -42,6 +54,7 @@ export type WhCard = {
   side: CardSide;
   x: number; // card centre
   y: number;
+  via?: { x: number; y: number }[]; // a card of a two-column block: its line from the box goes through these
 };
 
 type Rect = { x0: number; y0: number; x1: number; y1: number };
@@ -100,6 +113,64 @@ const stackOn = (side: CardSide, x: number, y: number, n: number, W: number, H: 
   }
   return { rect, centres };
 };
+
+// two columns on the right or left of a box: the first half of the cards in the near column, the rest in the far
+// column half a step lower, so the line to each far card runs level through the gap under a near card
+const stackTwo = (side: CardSide, x: number, y: number, n: number, W: number, slide: Slide = 0) => {
+  const three = n > 2 * MAX_ROWS;
+  const m = three ? Math.max(MAX_ROWS, Math.ceil(n / 3)) : Math.ceil(n / 2);
+  const f = three ? m : n - m;
+  const t = n - m - f; // cards in the third column, in the middle rows
+  const t0 = Math.floor((m - t) / 2);
+  const pitch = LABEL + CARD_H + STACK2;
+  const nearY = (i: number) => i * pitch + LABEL + CARD_H / 2;
+  const farY = (j: number) => j * pitch + LABEL + CARD_H + PASS;
+  const passY = (j: number) => j * pitch + LABEL + CARD_H + PASS3;
+  const total = Math.max(nearY(m - 1), f ? farY(f - 1) : 0, t ? passY(t0 + t - 1) + DROP3 : 0) + CARD_H / 2;
+  const y0 = slide < 0 ? y - CLEAR - total : slide > 0 ? y + CLEAR : y - total / 2 - LABEL / 2;
+  const right = side === 'right';
+  const nx0 = right ? x + W / 2 + GAP2 : x - W / 2 - GAP2 - CARD_W;
+  const fx0 = right ? nx0 + CARD_W + COL_GAP : nx0 - COL_GAP - CARD_W;
+  const tx0 = right ? fx0 + CARD_W + COL_GAP : fx0 - COL_GAP - CARD_W;
+  const ox0 = t ? tx0 : fx0; // the outermost column
+  const rect: Rect = { x0: Math.min(nx0, ox0), y0, x1: Math.max(nx0, ox0) + CARD_W, y1: y0 + total };
+  const centres: { x: number; y: number }[] = [];
+  const vias: ({ x: number; y: number }[] | undefined)[] = [];
+  // every line runs straight from the box to a point just before the near column, then level: to its near card,
+  // or on through the gap to its far card. All those points are on one upright line, so the fan never crosses
+  // itself. `lead` = a point on the straight part, where the line starts to turn level
+  const fan = (yy: number) => {
+    const before = { x: right ? nx0 - VIA : nx0 + CARD_W + VIA, y: yy };
+    const d = Math.hypot(before.x - x, before.y - y) || 1;
+    const lead = { x: before.x - ((before.x - x) / d) * LEAD, y: before.y - ((before.y - y) / d) * LEAD };
+    return [lead, before];
+  };
+  for (let i = 0; i < m; i++) {
+    centres.push({ x: nx0 + CARD_W / 2, y: y0 + nearY(i) });
+    vias.push(fan(y0 + nearY(i)));
+  }
+  const pastNear = (yy: number) => ({ x: right ? nx0 + CARD_W + VIA : nx0 - VIA, y: yy });
+  for (let j = 0; j < f; j++) {
+    const yy = y0 + farY(j);
+    centres.push({ x: fx0 + CARD_W / 2, y: yy });
+    vias.push([...fan(yy), pastNear(yy)]);
+  }
+  // a third-column card's line: through the same gap of the near column, under the far card's line, then a little
+  // lower to pass under that far card, then level to its own card
+  for (let j = t0; j < t0 + t; j++) {
+    const py = y0 + passY(j);
+    const yy = py + DROP3;
+    centres.push({ x: tx0 + CARD_W / 2, y: yy });
+    vias.push([
+      ...fan(py),
+      pastNear(py),
+      { x: right ? fx0 - VIA : fx0 + CARD_W + VIA, y: yy },
+      { x: right ? fx0 + CARD_W + VIA : fx0 - VIA, y: yy },
+    ]);
+  }
+  return { rect, centres, vias };
+};
+const TWO_SIDES: CardSide[] = ['right', 'left'];
 
 // the column's rectangle made longer on its far side: the dotted lines and the clear space past them
 const withStubRoom = (r: Rect, side: CardSide): Rect => {
@@ -197,18 +268,31 @@ export const placeWhCards = (
     const stubbed = (side: CardSide) =>
       side === 'right' || side === 'left' ? others.some(o => stubsOf(o) > 0) : stubsOf(others[others.length - 1]) > 0;
     // the free spot: least overlap with other boxes and with cards already placed, no gate line under it
-    let best: { side: CardSide; score: number; rect: Rect; centres: { x: number; y: number }[] } | null = null;
-    for (const side of SIDES)
+    let best: {
+      side: CardSide;
+      score: number;
+      rect: Rect;
+      centres: { x: number; y: number }[];
+      vias?: ({ x: number; y: number }[] | undefined)[];
+    } | null = null;
+    const two = others.length >= TWO_COL_FROM;
+    for (const side of two ? TWO_SIDES : SIDES)
       for (const slide of SLIDES) {
-        const { rect: column, centres } = stackOn(side, k.x, k.y, others.length, W, H, slide);
+        const {
+          rect: column,
+          centres,
+          vias,
+        } = two
+          ? stackTwo(side, k.x, k.y, others.length, W, slide)
+          : { ...stackOn(side, k.x, k.y, others.length, W, H, slide), vias: undefined };
         const rect = stubbed(side) ? withStubRoom(column, side) : column;
         let score = slide ? SLIDE_COST : 0;
         for (const n of base) if (n.id !== kId) score += overlap(rect, boxRect(n));
         for (const r of placed) score += overlap(rect, r) * 2;
         for (const l of lines) if (lineHits(l, rect)) score += LINE_COST;
-        if (!best || score < best.score - 0.5) best = { side, score, rect, centres };
+        if (!best || score < best.score - 0.5) best = { side, score, rect, centres, vias };
       }
-    const { side, rect, centres } = best!;
+    const { side, rect, centres, vias } = best!;
     placed.push(rect);
     others.forEach((o, i) => {
       const homes = isPublic(o) ? [] : homesBehind(o, kId);
@@ -224,6 +308,7 @@ export const placeWhCards = (
         side,
         x: centres[i].x,
         y: centres[i].y,
+        via: vias?.[i],
       });
     });
     // nearby boxes still in the way are pushed outward, just far enough (only those)
