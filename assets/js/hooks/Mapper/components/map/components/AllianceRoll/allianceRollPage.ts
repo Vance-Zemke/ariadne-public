@@ -298,7 +298,8 @@ const FRAME =
 // types = the wormhole types that can be picked ({ name, mass (in M), src, dest, isStatic }, in the order to list them);
 // code = the type the map knows (then it cannot be changed) or ''; look = the connection's mass status now ('F' / 'R' / 'C');
 // colour(word) = the map's colour for a class of system; check(name) = a warning line for a picked type, or '';
-// onState(k) = called with 'R' or 'C' when that state is clicked after a trip
+// onState(k) = called with 'R' or 'C' when that state is clicked after a trip;
+// free = opened without a connection, so the known mass is not filled in
 export function mountRoll(root, opts) {
   root.innerHTML = FRAME;
   const $ = id => root.querySelector('.' + P + 'id-' + id);
@@ -351,7 +352,7 @@ export function mountRoll(root, opts) {
     MARGIN = S.safe === 'on' ? 50 : 0;
     S.look = S.lookPick; S.unknown = S.unknownPick;
     const typeMsg = $('typeMsg'); typeMsg.replaceChildren();
-    if (!S.code) typeMsg.append(el('div', 'msg warn', "The map does not know this wormhole's type. Pick its code."));
+    if (!S.code) typeMsg.append(el('div', 'msg warn', "The map does not know this wormhole's type. Pick its code." + (opts.free ? " Don't forget to add any known mass through the hole :)" : '')));
     else { const warn = opts.check ? opts.check(S.code) : ''; if (warn) typeMsg.append(el('div', 'msg bad', warn)); }
     if (S.code) { const top0 = Math.round(usable.find(x => x.name === S.code).mass * 1.1) - 10; $('through').max = top0; if (S.through > top0) S.through = top0; }
     $('through').value = S.through; $('throughNum').textContent = m(S.through);

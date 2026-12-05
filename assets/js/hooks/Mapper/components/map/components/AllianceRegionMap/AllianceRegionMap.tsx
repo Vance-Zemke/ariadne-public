@@ -142,7 +142,7 @@ import {
 } from '../AllianceStorms/allianceStorms'; // bug 89
 import { AllianceStormIcon } from '../AllianceStorms/AllianceStormIcon'; // bug 89
 import { openAssetsSearch } from '../AllianceAssets/AllianceAssetsSearch'; // bug 150
-import { openAssetsDetail } from '../AllianceAssets/allianceAssetsDetailStore'; // bug 159
+import { assetsInfoItems } from '../AllianceAssets/useAllianceAssetsMenu';
 
 const SCALE = 1.25; // same spread as the EVE Dash Map's region view
 const W = 166; // box size, same as the EVE Dash Map's region view
@@ -575,6 +575,10 @@ const usePartArrival = () => {
   }, [dest, characters, ws, outCommand]);
 };
 
+// 5 Dec 2026: "Show assets info" clicked in a region map system's menu (kept for this tab, also when the region
+// changes) — reads your assets without the "Assets" tick box
+let regionAssetsAsked = false;
+
 export const AllianceRegionMap = () => {
   const sysId = useRegionMapSystem();
   useRouteArrival();
@@ -831,7 +835,10 @@ const RegionMap = ({ startId }: { startId: string }) => {
   };
   // ── bug 99 part 2 (5 Nov 2026): your characters' assets — read only while Assets is ticked ──
   const assetsOn = picks.includes('assets');
-  const assets = useAllianceAssets(outCommand, assetsOn);
+  const [assetsAsked, setAssetsAsked] = useState(() => regionAssetsAsked);
+  // read while ticked, or after "Show assets info" in a system's menu (the tick box still decides the colours)
+  const assetsRead = assetsOn || assetsAsked;
+  const assets = useAllianceAssets(outCommand, assetsRead);
   // its OWN character drop-down, not the Follow character one ("i might not want the person being followed")
   const [assetsWho, setAssetsWhoState] = useState(() => readLS(ASSETS_WHO_KEY) ?? '');
   const setAssetsWho = (v: string) => {
@@ -840,6 +847,7 @@ const RegionMap = ({ startId }: { startId: string }) => {
   };
   const assetsChars = useMemo(() => chosenChars(assets.reply, assetsWho), [assets.reply, assetsWho]);
   const assetsBySys = useMemo(() => assetsPerSystem(assetsOn ? assetsChars : []), [assetsOn, assetsChars]);
+  const assetsMenuBySys = useMemo(() => assetsPerSystem(assetsRead ? assetsChars : []), [assetsRead, assetsChars]);
   const [assetsNow, setAssetsNow] = useState(Date.now()); // for "Next refresh possible at …"
   useEffect(() => {
     if (!assetsOn) return;
@@ -1640,7 +1648,7 @@ const RegionMap = ({ startId }: { startId: string }) => {
     flashMe: (text, ms, good) => flashMe(text, ms, good),
     showMenu: (e, items) => {
       setMenuItems(items);
-      menuRef.current?.show(e);
+      showMenu(e);
     },
     followedId: () => (follow && followId ? followId : null),
     showSystem: id => showSystem(id),
@@ -2547,6 +2555,23 @@ const RegionMap = ({ startId }: { startId: string }) => {
   // right-click a system: "Plan route here" draws the red + blue routes but sets NOTHING in EVE — you then pick
   // Shortest or Safest at the top, which has the low-sec / null-sec check (picked B, 18 Oct 2026); + zKillboard
   const menuRef = useRef<ContextMenu>(null);
+  // 5 Dec 2026: a menu opened near the bottom of the screen ran off it (PrimeReact measures it before all its rows
+  // are drawn) — after opening, it is moved up so its bottom stays on the screen
+  const lastMenuAt = useRef({ pageX: 0, pageY: 0 });
+  const reopenAssets = useRef<{ at: { pageX: number; pageY: number }; n: { id: string; name: string } } | null>(null);
+  const showMenu = (e: ReactMouseEvent) => {
+    lastMenuAt.current = { pageX: e.pageX, pageY: e.pageY };
+    menuRef.current?.show(e);
+    for (const t of [0, 60, 300]) {
+      setTimeout(() => {
+        const el = menuRef.current?.getElement?.();
+        if (!el) return;
+        const r = el.getBoundingClientRect();
+        const over = r.bottom - (window.innerHeight - 4);
+        if (over > 0) el.style.top = `${Math.max(4, r.top - over) + window.scrollY}px`;
+      }, t);
+    }
+  };
   const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
   // fromList: right-click on a quick link (19 Oct 2026) — never the end of a map drag
   // top: extra items above everything else (half wormhole cards: "Go to wormhole map", 29 Oct 2026)
@@ -2587,7 +2612,21 @@ const RegionMap = ({ startId }: { startId: string }) => {
       icon: PrimeIcons.SEARCH,
       command: () => openAssetsSearch('', { id: sysId, name: sysName }),
     };
-    const s = assetsOn ? assetsBySys.get(sysId) : undefined;
+    if (!assetsRead)
+      return [
+        searchItem,
+        {
+          label: 'Assets in this system', // 5 Dec 2026 (was "Show assets info")
+          icon: PrimeIcons.BOX,
+          command: () => {
+            regionAssetsAsked = true;
+            setAssetsAsked(true);
+            reopenAssets.current = { at: lastMenuAt.current, n: { id: sysId, name: sysName } };
+            flashMe('Reading your assets from EVE…', 4000);
+          },
+        },
+      ];
+    const s = assetsMenuBySys.get(sysId);
     if (!s) return [searchItem];
     const own = (characters ?? []).filter(
       c => (userCharacters ?? []).includes(c.eve_id) && c.online && c.location?.solar_system_id != null,
@@ -2625,21 +2664,25 @@ const RegionMap = ({ startId }: { startId: string }) => {
     return [
       searchItem,
       {
-        label: `Assets ${iskShort(s.total)}`,
+        label: `Assets in this system ${iskShort(s.total)}`,
         icon: PrimeIcons.BOX,
-        items: [
-          // bug 159 (13 Nov 2026): the same breakdown window as on the wormhole map
-          { label: 'Show details', icon: PrimeIcons.LIST, command: () => openAssetsDetail(sysId) },
-          { separator: true },
-          {
-            label: own.length
-              ? 'Click a place to set it as your destination'
-              : 'Set destination: none of your characters are online',
-            disabled: true,
-          },
-          { separator: true },
-          ...rows,
-        ],
+        // 5 Dec 2026: the same rows as the wormhole map ("Value by character (summary)" with the places,
+        // "Full Assets")
+        items: assetsInfoItems(
+          sysId,
+          s,
+          assetsChars,
+          assetsWho ? [] : (assets.reply?.characters ?? []).filter(c => !c.permission),
+          [
+            {
+              label: own.length
+                ? 'Click a place to set it as your destination'
+                : 'Set destination: none of your characters are online',
+              disabled: true,
+            },
+            ...rows,
+          ],
+        ),
       },
     ];
   };
@@ -2667,7 +2710,7 @@ const RegionMap = ({ startId }: { startId: string }) => {
     if (moved.current && !fromList) return; // the end of a right-drag, not a right-click
     if (onlyTop && !afterRoute) {
       setMenuItems(top);
-      menuRef.current?.show(e);
+      showMenu(e);
       return;
     }
     // any of your pilots online can start a route — also from a wormhole (route strip, 19 Oct 2026)
@@ -2738,7 +2781,7 @@ const RegionMap = ({ startId }: { startId: string }) => {
             ];
     if (onlyTop && afterRoute) {
       setMenuItems([...top, { separator: true }, ...planItems, ...afterRoute]);
-      menuRef.current?.show(e);
+      showMenu(e);
       return;
     }
     setMenuItems([
@@ -2754,8 +2797,21 @@ const RegionMap = ({ startId }: { startId: string }) => {
         command: () => window.open(zkillUrl(n.id), '_blank', 'noopener'),
       },
     ]);
-    menuRef.current?.show(e);
+    showMenu(e);
   };
+  // 5 Dec 2026: after "Show assets info" in a system's menu, the same menu opens again by itself at the same place
+  // once that system's assets are read (or everything is read)
+  useEffect(() => {
+    const r = reopenAssets.current;
+    if (!r || !assets.reply) return;
+    const reading = assets.reply.characters.some(c => c.pending);
+    if (reading && !assetsMenuBySys.get(r.n.id)) return;
+    reopenAssets.current = null;
+    const noop = () => {};
+    const fake = { ...r.at, preventDefault: noop, stopPropagation: noop } as unknown as ReactMouseEvent;
+    openMenu(fake, r.n, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [assets.reply, assetsMenuBySys]);
 
   // search box (18 Oct 2026): type a region or system name, pick it → the map moves there
   const [q, setQ] = useState('');
@@ -3153,7 +3209,7 @@ const RegionMap = ({ startId }: { startId: string }) => {
       ...own.map(c => ({ label: c.name, command: () => send([c]) })),
       { label: 'All of them', command: () => send(own) },
     ]);
-    menuRef.current?.show(e);
+    showMenu(e);
   };
   const searchLists = useMemo(() => {
     if (!data) return null;
@@ -3946,6 +4002,7 @@ const RegionMap = ({ startId }: { startId: string }) => {
         ref={centreRef}
         className={clsx(
           classes.Controls,
+          classes.CtrlCentre,
           'fixed top-14 left-1/2 -translate-x-1/2 z-[50] pointer-events-none flex flex-col items-center gap-2 w-max', // under Wanderer's top bar, so the pilot portraits stay free (2 Nov 2026)
         )}
         style={{ maxWidth: 'calc(100vw - 2 * (3.5rem + 300px))' }}
@@ -4304,9 +4361,9 @@ const RegionMap = ({ startId }: { startId: string }) => {
                     </Fragment>
                   ))}
                   {/* bug 99: "Refresh assets", at most once an hour per character */}
+                  {/* 5 Dec 2026: on the same line as "Assets from EVE" (three lines took up too much room) */}
                   {assetsOn && assets.reply?.enabled && assetsChars.length > 0 && (
                     <>
-                      {'\n'}
                       <button
                         type="button"
                         className={clsx(classes.ResetColours, classes.AssetsRefresh)}

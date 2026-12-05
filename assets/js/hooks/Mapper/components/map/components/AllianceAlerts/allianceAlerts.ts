@@ -33,7 +33,7 @@ export const closeAlerts = () => open.set(false);
 export const useAlertsOpen = () => useSyncExternalStore(open.sub, open.get);
 
 // ---- the marks ---------------------------------------------------------------------------------------------
-export type Want = { by: string; text: string; note?: string };
+export type Want = { by: string; text: string; note?: string; kind?: 'system' | 'desc' | 'hub' };
 type Mark = { sys: string; wants: Want[] };
 type MarksPayload = { wanted?: Mark[] };
 
@@ -41,14 +41,35 @@ type MarksPayload = { wanted?: Mark[] };
 const tips = makeStore<Map<string, string>>(new Map());
 let loaded = false;
 
-const tipOf = (wants: Want[]) =>
-  wants
-    .flatMap(w => [
-      `Wanted by: <b>${commsOrName(w.by) || 'someone'}</b>`,
-      `<y>${w.text}</y>`,
-      ...(w.note ? [`Info: ${w.note}`] : []),
-    ])
-    .join('\n');
+const KIND_WORDS: Record<string, string> = {
+  system: 'WH proximity alert',
+  desc: 'A type of WH system',
+  hub: 'K-space system is near the chain',
+};
+const KIND_ORDER = ['system', 'desc', 'hub'];
+
+// the first letter says how the mark looks: 'q' = quiet (only "k-space system is near the chain" alerts), 'l' = loud.
+// Then the hover text: how many people want it, then per type and alert text who wants it.
+const tipOf = (wants: Want[]) => {
+  const people = new Set(wants.map(w => w.by)).size;
+  const groups = new Map<string, Want[]>();
+  [...wants]
+    .sort((a, b) => KIND_ORDER.indexOf(a.kind ?? 'system') - KIND_ORDER.indexOf(b.kind ?? 'system'))
+    .forEach(w => {
+      const k = `${w.kind ?? ''}|${w.text}`;
+      groups.set(k, [...(groups.get(k) ?? []), w]);
+    });
+  const lines = [`Wanted by ${people} ${people === 1 ? 'person' : 'people'}`];
+  groups.forEach(ws => {
+    const kind = ws[0].kind;
+    if (kind && KIND_WORDS[kind]) lines.push(`<g>Type: ${KIND_WORDS[kind]}</g>`);
+    lines.push(`<y>${ws[0].text}</y>`);
+    lines.push(`Wanted by: ${ws.map(w => `<b>${commsOrName(w.by) || 'someone'}</b>`).join(', ')}`);
+    ws.forEach(w => w.note && lines.push(`Info: ${w.note}`));
+  });
+  const quiet = wants.every(w => w.kind === 'hub');
+  return (quiet ? 'q' : 'l') + lines.join('\n');
+};
 
 const take = (p?: MarksPayload | null) => {
   if (!p || !Array.isArray(p.wanted)) return false;
@@ -58,7 +79,11 @@ const take = (p?: MarksPayload | null) => {
 
 /** the hover text of this system's "WANTED" mark, '' = no mark */
 export const useWantedTip = (systemId: string) =>
-  useSyncExternalStore(tips.sub, () => tips.get().get(String(systemId)) ?? '');
+  useSyncExternalStore(tips.sub, () => (tips.get().get(String(systemId)) ?? '').slice(1));
+
+/** true = every alert that found this system is a "k-space system is near the chain" one: the mark is drawn quieter */
+export const useWantedQuiet = (systemId: string) =>
+  useSyncExternalStore(tips.sub, () => (tips.get().get(String(systemId)) ?? '')[0] === 'q');
 
 // Runs all the time the map is open: loads the marks and takes every change. An ask sent while the map page is
 // still starting gets no answer at all, so the first ask is repeated until one is answered.
@@ -104,6 +129,9 @@ export type AlertRow = {
     life?: number;
     mass?: number;
     hops?: number;
+    from?: number;
+    to?: number;
+    we?: boolean;
     home?: number | null;
     note?: string;
   };

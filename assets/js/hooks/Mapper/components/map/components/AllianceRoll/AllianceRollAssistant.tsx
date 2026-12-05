@@ -128,7 +128,7 @@ export const AllianceRollAssistant = () => {
   live.current = {
     look: lookOfStatus(conn?.mass_status),
     setMass: (value: MassState) => {
-      if (!target) return;
+      if (!target || target.free) return;
       outCommand({
         type: OutCommand.updateConnectionMassStatus,
         data: { source: conn?.source ?? target.source, target: conn?.target ?? target.target, value },
@@ -141,6 +141,10 @@ export const AllianceRollAssistant = () => {
   useEffect(() => {
     setKnown(null);
     if (!target) return;
+    if (target.free) {
+      setKnown(0);
+      return;
+    }
     let gone = false;
     outCommand<ConnectionOutput>({
       type: OutCommand.getPassages,
@@ -168,8 +172,9 @@ export const AllianceRollAssistant = () => {
     if (!box || !key || !target || blocked || !types.length || known === null) return;
     return mountRoll(box, {
       types,
-      names: `${nameOf(target.source)} to ${nameOf(target.target)}`,
+      names: target.free ? '' : `${nameOf(target.source)} to ${nameOf(target.target)}`,
       known,
+      free: !!target.free,
       code: mapType,
       look: live.current.look,
       colour: classColour,
@@ -198,7 +203,7 @@ export const AllianceRollAssistant = () => {
     <div
       className={clsx(classes.Box, dark ? classes.Dark : classes.Light)}
       style={{
-        width: 'min(920px, calc(100vw - 40px))',
+        width: 'min(calc(920px * var(--al-ui-zoom, 1)), calc(100vw - 40px))',
         display: 'flex',
         flexDirection: 'column',
         maxHeight: `calc(100vh - ${(pos?.y ?? 96) + 12}px)`,
@@ -207,14 +212,14 @@ export const AllianceRollAssistant = () => {
     >
       <div className={classes.Head} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp}>
         <span>
-          Rolling Assistant <span className={classes.Trial}>- Experimental and still under test!</span>
+          Ariadne Rolling Assistant <span className={classes.Trial}>- Experimental and still under test!</span>
         </span>
         <button className={classes.Close} onPointerDown={e => e.stopPropagation()} onClick={closeRoll}>
           ✕
         </button>
       </div>
       <div className={classes.Body} style={{ overflowY: 'auto', minHeight: 0 }}>
-        {!conn && <div className={classes.Stop}>This connection is no longer on the map.</div>}
+        {!conn && !target.free && <div className={classes.Stop}>This connection is no longer on the map.</div>}
         {tooSmall && (
           <div className={classes.Stop}>
             A {mass(ROLL_HOT)} battleship does not fit through a {mapType} wormhole.

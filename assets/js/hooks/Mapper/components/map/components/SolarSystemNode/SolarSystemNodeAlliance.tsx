@@ -12,7 +12,14 @@ import { useSolarSystemNode } from '../../hooks';
 import { useAllianceKillsLastHour } from '../AllianceKills/allianceKillsLastHour'; // Alliance Map: own 1-hour kill count (job O)
 import { AllianceKillsHover } from '../AllianceKills/AllianceKillsHover'; // Alliance Map: Wanderer's kill list on hover
 import { HUB_MAX_JUMPS, useAllianceHubJumps } from '../AllianceHubs/allianceHubJumps'; // Alliance Map: trade-hub jumps (job M)
-import { sovLabel, sovLogoUrl, sovTip, useAllianceSov } from '../AllianceSov/allianceSovCards'; // Alliance Map: null-sec holder (bug 69)
+import {
+  shortCount,
+  sovLabel,
+  sovLogoUrl,
+  sovTip,
+  useAllianceKspaceNums,
+  useAllianceSov,
+} from '../AllianceSov/allianceSovCards'; // Alliance Map: null-sec holder (bug 69)
 import { stormPills, stormSwirlUrl, stormTip, useStorms } from '../AllianceStorms/allianceStorms'; // Alliance Map: storms (bug 89)
 import { AllianceStormIcon } from '../AllianceStorms/AllianceStormIcon'; // Alliance Map: storms (bug 89)
 import {
@@ -50,7 +57,7 @@ import { STRUCT_ICON_URL } from '@/hooks/Mapper/components/map/components/Allian
 import { markTip } from '@/hooks/Mapper/components/map/components/AllianceEnds/allianceEnds';
 import { useAllianceSigRowIs } from '@/hooks/Mapper/components/map/components/AllianceSigHover/allianceSigHover'; // Alliance Map: bug 222
 import { SCOUT_TIP, useScoutSystem } from '@/hooks/Mapper/components/map/components/AllianceScout/allianceScout'; // Alliance Map: Thera filled in from EVE Scout
-import { useWantedTip } from '@/hooks/Mapper/components/map/components/AllianceAlerts/allianceAlerts'; // Alliance Map: "My system alerts" (bug 160)
+import { useWantedQuiet, useWantedTip } from '@/hooks/Mapper/components/map/components/AllianceAlerts/allianceAlerts'; // Alliance Map: "My system alerts" (bug 160)
 
 // how many structure icons fit in the bottom row; past that the last slot says "+N"
 const MAX_STRUCT_ICONS = 6;
@@ -249,6 +256,10 @@ export const SolarSystemNodeAlliance = memo((props: NodeProps<MapSolarSystemType
   // bug 69 (2 Nov 2026): null-sec cards show who holds the system, "just like the region map"
   const secNum = nodeVars.isWormhole || nodeVars.classTitle == null ? NaN : parseFloat(nodeVars.classTitle);
   const sov = useAllianceSov(nodeVars.solarSystemId, !isNaN(secNum) && secNum <= 0, outCommand);
+  // low-sec and null-sec: jumps + rats killed in EVE's last hourly count, beside Kills
+  const lowNull = !isNaN(secNum) && secNum < 0.45;
+  // FC level only (4 Dec 2026); GRUNT shows the system as before
+  const busy = useAllianceKspaceNums(nodeVars.solarSystemId, lowNull && appearance.uxLevel !== 0, outCommand);
   // bug 89 (4 Nov 2026): metaliminal storms on k-space cards (tick box "Show storms" on the region map)
   const sHits = useStorms(outCommand, !nodeVars.isWormhole).hitsFor(String(nodeVars.solarSystemId));
   const sPills = stormPills(sHits);
@@ -279,6 +290,7 @@ export const SolarSystemNodeAlliance = memo((props: NodeProps<MapSolarSystemType
 
   // bug 160: someone's alert found this system — a mark for everyone, so nobody rolls it away ('' = no mark)
   const wantedTip = useWantedTip(String(nodeVars.solarSystemId));
+  const wantedQuiet = useWantedQuiet(String(nodeVars.solarSystemId));
 
   // second line: Home / your custom name / region (k-space). The wormhole effect is a coloured square top right instead.
   const subParts: string[] = [];
@@ -453,11 +465,25 @@ export const SolarSystemNodeAlliance = memo((props: NodeProps<MapSolarSystemType
                 ) : null
               }
               right={
-                wantedTip !== '' || localCounterCharacters.length > 0 ? (
+                busy || wantedTip !== '' || localCounterCharacters.length > 0 ? (
                   <>
+                    {/* low-sec / null-sec: jumps + rats killed in EVE's last hourly count, on the bottom line */}
+                    {busy && (
+                      <span className={classes.BusyBits}>
+                        <span className={classes.Kills} data-al-tip={'Jumps through this system in the last hour'}>
+                          J<b className={busy.j > 0 ? classes.BusyNum : classes.KillsQuiet}>{shortCount(busy.j)}</b>
+                        </span>
+                        <span className={classes.Kills} data-al-tip={'Rats killed here in the last hour'}>
+                          R<b className={busy.r > 0 ? classes.BusyNum : classes.KillsQuiet}>{shortCount(busy.r)}</b>
+                        </span>
+                      </span>
+                    )}
                     {/* bug 160: the word sits in the bottom line, right, inside the box (keeps off the connections) */}
                     {wantedTip !== '' && (
-                      <span className={classes.Wanted} data-al-tip={wantedTip}>
+                      <span
+                        className={clsx(classes.Wanted, wantedQuiet && classes.WantedQuiet)}
+                        data-al-tip={wantedTip}
+                      >
                         WANTED
                       </span>
                     )}

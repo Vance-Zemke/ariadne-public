@@ -140,6 +140,7 @@ export const AppearanceSettings = () => {
     const off = !!f.needs && values[f.needs] === 0;
     return (
       <div key={f.key}>
+        {f.warn && <div className="text-xs text-amber-400">{f.warn}</div>}
         <div
           className={`grid grid-cols-[170px_1fr_64px_24px] items-center gap-2 ${off ? 'opacity-40' : ''}`}
           title={f.help}
@@ -269,6 +270,7 @@ export const AppearanceSettings = () => {
               </option>
             ))}
           </select>
+          {f.after && <span className="text-xs text-stone-400">{f.after}</span>}
         </div>
       ))}
       {/* the same button as at the bottom (27 Nov 2026) */}

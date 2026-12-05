@@ -13,6 +13,7 @@ import { getSystemStaticInfo } from '@/hooks/Mapper/mapRootProvider/hooks/useLoa
 import {
   AssetChar,
   AssetSpot,
+  AssetSystem,
   assetsAgeText,
   assetsPerSystem,
   assetTipLines,
@@ -86,29 +87,34 @@ type RowOpts = {
   reading?: boolean;
   onClick?: () => void; // keeps the menu open (the row then turns into "reading from EVE…")
   root?: boolean; // the "Show assets info ▸" row (found again to open its side menu by itself)
+  go?: () => void; // 5 Dec 2026: a click on the row does this and closes the menu
+  green?: boolean; // the whole row is filled green
 };
 // one menu row drawn by us (coloured numbers + our hover box), with Wanderer's normal menu row look
 const row = (content: ReactNode, o: RowOpts = {}) => ({
-  className: classes.Row,
+  className: o.dim ? classes.RowDim : undefined,
   template: () => (
     <a
       className={clsx('p-menuitem-link flex items-center gap-[6px] w-full', classes.Link, {
         [classes.Dim]: o.dim,
         [classes.Reading]: o.reading,
+        [classes.Full]: o.green,
       })}
       data-al-tip={o.tip}
       data-al-assets-root={o.root ? '' : undefined}
       onClick={
-        o.onClick
-          ? e => {
-              e.stopPropagation();
-              o.onClick?.();
-            }
-          : o.arrow
-            ? // bug 119 (7 Nov 2026): a second click on a row with a side menu no longer closes it (the
-              // menu opens it on mouse-over; PrimeReact's own click would toggle it shut)
-              e => e.stopPropagation()
-            : undefined
+        o.go
+          ? () => o.go?.()
+          : o.onClick
+            ? e => {
+                e.stopPropagation();
+                o.onClick?.();
+              }
+            : o.arrow
+              ? // bug 119 (7 Nov 2026): a second click on a row with a side menu no longer closes it (the
+                // menu opens it on mouse-over; PrimeReact's own click would toggle it shut)
+                e => e.stopPropagation()
+              : undefined
       }
     >
       {o.icon && <span className={clsx('min-w-[20px]', o.icon)} />}
@@ -122,6 +128,87 @@ const isWh = (systemId: string) => Number(systemId) >= 31000000;
 
 // bug 112: "1,250,000 m³"
 const m3 = (v: number) => `${Math.round(v).toLocaleString('en-US')} m³`;
+
+// 5 Dec 2026: "Value by character (summary)" and "Full Assets" — the same rows on the wormhole map and the
+// region map (the region map adds its own place rows)
+export const assetsInfoItems = (
+  systemId: string,
+  here: AssetSystem,
+  withPerm: AssetChar[],
+  noPerm: AssetChar[],
+  places: MenuItem[],
+): MenuItem[] => {
+  // each character with something here, richest first; hover = that character's breakdown (all ship names)
+  const charRows: MenuItem[] = withPerm
+    .map(c => ({ c, s: assetsPerSystem([c] as AssetChar[]).get(systemId) }))
+    .filter(x => x.s)
+    .sort((a, b) => (b.s?.total ?? 0) - (a.s?.total ?? 0))
+    .map(({ c, s }) =>
+      row(
+        <>
+          <span className={classes.Char}>{c.name}</span> — {isk(s!.total)}
+        </>,
+        { tip: assetTipLines(s, c.name, true).join('\n') },
+      ),
+    );
+
+  // bug 112 (6 Nov 2026): total volume here, split into assembled ships and everything else
+  const volTip = [
+    'Volume leaves out shuttles and capsules',
+    '<g>And anything fitted to or inside an assembled ship</g>',
+    ...(here.volume_missing ? [`<r>${here.volume_missing} item stacks left out: EVE gave no volume</r>`] : []),
+  ].join('\n');
+  // 5 Dec 2026: the two windows first ("Full Asset Details", and "Suitcasing" for a wormhole system; a click
+  // closes the menu), the short volume summary under them
+  const volumeRows: MenuItem[] = [
+    row('Full Asset Details', {
+      go: () => openAssetsDetail(systemId, 'full'),
+    }),
+    // "Suitcasing" only for wormhole systems (ids from 31000000)
+    ...(Number(systemId) >= 31000000
+      ? [
+          row('Suitcasing', {
+            go: () => openAssetsDetail(systemId, 'suitcase'),
+          }),
+        ]
+      : []),
+    { separator: true },
+    // 5 Dec 2026: the three summary rows are dim, so they do not look like things to click
+    row(<>Total volume — {m3(here.ships_volume + here.other_volume)}</>, { tip: volTip, dim: true }),
+    row(<>Assembled/Unpackaged ships — {m3(here.ships_volume)}</>, { tip: volTip, dim: true }),
+    row(<>Everything else (packaged ships + all other items) — {m3(here.other_volume)}</>, {
+      tip: volTip,
+      dim: true,
+    }),
+  ];
+
+  const permNames = noPerm.map(c => c.name).join(', ');
+  const noPermRow: MenuItem[] = noPerm.length
+    ? [
+        {
+          ...row(`${noPerm.length} character${noPerm.length === 1 ? '' : 's'} without asset permission`, {
+            dim: true,
+            tip: `${permNames}\n<g>Tick "Access to character assets" when adding a character on the Characters page</g>`,
+          }),
+        },
+      ]
+    : [];
+
+  return [
+    {
+      ...row('Value by character (summary)', { arrow: true }),
+      items: [
+        row(<>All characters — {isk(here.total)}</>, { tip: assetTipLines(here, 'All characters').join('\n') }),
+        ...charRows,
+        ...noPermRow,
+        { separator: true },
+        ...places,
+      ],
+    },
+    // 5 Dec 2026: no "Full Assets" side menu any more, its rows sit here
+    ...volumeRows,
+  ];
+};
 
 export const useAllianceAssetsMenu = (systemId: string | undefined, isAlliance: boolean) => {
   const {
@@ -167,7 +254,7 @@ export const useAllianceAssetsMenu = (systemId: string | undefined, isAlliance: 
     const readingRow = one('Assets: reading from EVE…', { reading: true });
     if (!wanted)
       return one(
-        'Show assets info', // 6 Nov 2026 (was "Show assets")
+        'Assets in this system', // 5 Dec 2026 (was "Show assets info", before 6 Nov "Show assets")
         { onClick: askNow, tip: "<g>Reads your characters' assets from EVE</g>" },
         false,
       );
@@ -214,7 +301,7 @@ export const useAllianceAssetsMenu = (systemId: string | undefined, isAlliance: 
       // 16 Nov 2026: the search is there on every system, also one with nothing of yours in it
       return [
         {
-          ...row('Show assets info', { arrow: true, icon: PrimeIcons.BOX, root: true }),
+          ...row('Assets in this system', { arrow: true, icon: PrimeIcons.BOX, root: true }),
           items: [
             searchRow,
             { separator: true },
@@ -226,58 +313,6 @@ export const useAllianceAssetsMenu = (systemId: string | undefined, isAlliance: 
         },
       ];
     }
-
-    // each character with something here, richest first; hover = that character's breakdown (all ship names)
-    const charRows: MenuItem[] = withPerm
-      .map(c => ({ c, s: assetsPerSystem([c] as AssetChar[]).get(systemId) }))
-      .filter(x => x.s)
-      .sort((a, b) => (b.s?.total ?? 0) - (a.s?.total ?? 0))
-      .map(({ c, s }) =>
-        row(
-          <>
-            <span className={classes.Char}>{c.name}</span> — {isk(s!.total)}
-          </>,
-          { tip: assetTipLines(s, c.name, true).join('\n') },
-        ),
-      );
-
-    // bug 112 (6 Nov 2026): total volume here, split into assembled ships and everything else
-    const volTip = [
-      'Volume leaves out shuttles and capsules',
-      '<g>And anything fitted to or inside an assembled ship</g>',
-      ...(here.volume_missing ? [`<r>${here.volume_missing} item stacks left out: EVE gave no volume</r>`] : []),
-    ].join('\n');
-    // "Details" button at the end of the Total volume row: opens the breakdown window (the click closes the menu)
-    const volumeRows: MenuItem[] = [
-      row(
-        <>
-          Total volume — {m3(here.ships_volume + here.other_volume)}
-          <button
-            type="button"
-            className={classes.Details}
-            onClick={() => openAssetsDetail(systemId)}
-            data-al-tip="<g>Assembled ships by hull type and everything else in groups, to save or print</g>"
-          >
-            Click here for details
-          </button>
-        </>,
-        { tip: volTip },
-      ),
-      row(<>Assembled/Unpackaged ships — {m3(here.ships_volume)}</>, { tip: volTip }),
-      row(<>Everything else (packaged ships + all other items) — {m3(here.other_volume)}</>, { tip: volTip }),
-    ];
-
-    const permNames = noPerm.map(c => c.name).join(', ');
-    const noPermRow: MenuItem[] = noPerm.length
-      ? [
-          {
-            ...row(`${noPerm.length} character${noPerm.length === 1 ? '' : 's'} without asset permission`, {
-              dim: true,
-              tip: `${permNames}\n<g>Tick "Access to character assets" when adding a character on the Characters page</g>`,
-            }),
-          },
-        ]
-      : [];
 
     // places: k-space = click to set destination in EVE (the station / structure itself, so EVE takes you to its
     // undock); wormhole space = shown only (EVE can't set a wormhole system as destination)
@@ -316,24 +351,13 @@ export const useAllianceAssetsMenu = (systemId: string | undefined, isAlliance: 
     return [
       {
         // bug 112 (6 Nov 2026): no number on this row, so screen sharing doesn't show it on every right-click
-        ...row('Show assets info', { arrow: true, icon: PrimeIcons.BOX, root: true }),
+        ...row('Assets in this system', { arrow: true, icon: PrimeIcons.BOX, root: true }),
         // bug 112 (6 Nov 2026): no numbers on this level either, so nothing "flashes up" when screen sharing
         items: [
           // bug 150 (13 Nov 2026): the search window
           searchRow,
           { separator: true },
-          {
-            ...row('Value info', { arrow: true }),
-            items: [
-              row(<>All characters — {isk(here.total)}</>, { tip: assetTipLines(here, 'All characters').join('\n') }),
-              ...charRows,
-              ...noPermRow,
-              { separator: true },
-              placeHead,
-              ...placeRows,
-            ],
-          },
-          { ...row('Volume info', { arrow: true }), items: volumeRows },
+          ...assetsInfoItems(systemId, here, withPerm, noPerm, [placeHead, ...placeRows]),
           { separator: true },
           refreshRow,
           ageRow,

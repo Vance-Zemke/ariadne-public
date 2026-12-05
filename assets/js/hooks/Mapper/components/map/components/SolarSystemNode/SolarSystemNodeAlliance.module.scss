@@ -189,6 +189,11 @@
 .Kills { font-family: var(--rf-node-font-family); font-size: calc(14px * var(--al-box-text, 1)); color: var(--al-box-text); }
 .KillsQuiet { color: var(--al-box-sub); font-weight: 700; }
 .KillsBusy { color: var(--al-kills-busy); font-weight: 700; }
+// low-sec / null-sec: "Jumps 12  Rats 340" at the right of the bottom line, before WANTED and the people icon
+.BusyNum { color: var(--al-box-text); font-weight: 700; }
+.BusyBits { display: inline-flex; align-items: baseline; gap: 6px; white-space: nowrap; position: relative; top: -3px; }
+.BusyBits + * { margin-left: 7px; }
+.AllianceNode.home .BusyBits .Kills { font-size: calc(14px * var(--home-scale) * var(--al-box-text, 1)); }
 
 // your own tag, top-left, like the private map
 .Tag {
@@ -438,3 +443,5 @@ span.secBorderNeg { color: var(--eve-security-color-00) !important; fill: var(--
   // room only when the people icon follows it
   &:not(:last-child) { margin-right: calc(6px * var(--al-box-text, 1)); }
 }
+// only "k-space system is near the chain" alerts found it: the quieter mark, yellow letters on black
+.Wanted.WantedQuiet { color: #fbbf24; background: #1a1a1a; box-shadow: inset 0 0 0 1px rgba(251, 191, 36, 0.6); }

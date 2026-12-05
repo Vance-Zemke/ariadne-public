@@ -121,13 +121,173 @@
   align-items: center;
   gap: 6px;
 }
-// freighters + jump freighters: red bold, so you know to untick them if you want (6 Nov 2026)
+// 5 Dec 2026: the character a ship belongs to, after the ship's name
+.Owner {
+  opacity: 0.6;
+  font-size: 11px;
+}
+// 5 Dec 2026 "See fit" on every ship row, "Copy fit" at the top of an open fit; "Copied" keeps its space while hidden
+.CopyCell {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.Copied {
+  font-size: 11px;
+  color: #15803d;
+}
+:global(.alliance-dark-theme) .Copied {
+  color: #4ade80;
+}
+.CopyFit {
+  font-size: 11px;
+  line-height: 1;
+  padding: 3px 7px;
+  border: 1px solid #7d8997;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+  &:hover:not(:disabled) {
+    background: rgba(125, 137, 151, 0.25);
+  }
+  &:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+}
+// 5 Dec 2026 "See fit": the fit's own small window ("Copy fit" at its top, the fit's text under it)
+// where a fit window opens: each new one a little down and to the right of the last. Done with padding on the
+// window's holder and NO margin on the window itself (a margin makes the window jump when it is first dragged;
+// the holder centres the window, so a left padding moves it by half)
+// its place in the pile comes from us (--al-fit-z); !important because PrimeReact writes its own number on the
+// holder when the window opens, which left a new window under the ones already brought to the front
+.FitMask {
+  padding-top: 18vh;
+  z-index: var(--al-fit-z, 1200) !important;
+}
+.FitMask1 {
+  padding-top: calc(18vh + 36px);
+  padding-left: 72px;
+}
+.FitMask2 {
+  padding-top: calc(18vh + 72px);
+  padding-left: 144px;
+}
+.FitMask3 {
+  padding-top: calc(18vh + 108px);
+  padding-left: 216px;
+}
+.FitMask4 {
+  padding-top: calc(18vh + 144px);
+  padding-left: 288px;
+}
+.FitMask5 {
+  padding-top: calc(18vh + 180px);
+  padding-left: 360px;
+}
+// a mid grey outline like our other windows; on the dark theme a slightly lighter grey than the Details window
+.FitMask :global(.p-dialog).FitWin {
+  margin: 0;
+  border: 1px solid #7d8997;
+  border-radius: 6px;
+}
+.FitMask :global(.p-dialog).FitDark :global(.p-dialog-header) {
+  background: #2a3a4d;
+  color: #c9ced4;
+}
+.FitMask :global(.p-dialog).FitDark :global(.p-dialog-content) {
+  background: #1f2c3b;
+  color: #c9ced4;
+}
+// 5 Dec 2026: the Details window itself: a mid grey outline like our other windows; on the dark theme a little
+// lighter than before (the fit windows are one step lighter again)
+:global(.p-dialog).DetailWin {
+  border: 1px solid #7d8997;
+  border-radius: 6px;
+}
+:global(.p-dialog).DetailDark :global(.p-dialog-header) {
+  background: #233143;
+}
+:global(.p-dialog).DetailDark :global(.p-dialog-content) {
+  background: #1a2532;
+}
+// the fit window's rows: the line on the left, its value on the far right
+.FitTotal,
+.FitRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 24px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.FitTotal {
+  margin-top: 8px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid rgba(125, 137, 151, 0.5);
+  font-weight: 700;
+}
+.FitSec {
+  margin-top: 8px;
+}
+// the small square before every row: plain dark grey (darker than the window). A module's kind gives it a
+// coloured top left half (the edge runs from corner to corner) in EVE's tag colour: tech 2 orange, faction and
+// storyline green, deadspace blue, officer purple, abyssal red
+.MetaTag {
+  --al-tag-base: #b9b2a3;
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  background: var(--al-tag-base);
+}
+.FitDark .MetaTag {
+  --al-tag-base: #131a23;
+}
+.MetaT2,
+.MetaFaction,
+.MetaDeadspace,
+.MetaOfficer,
+.MetaAbyssal {
+  background: linear-gradient(135deg, var(--al-tag) 50%, var(--al-tag-base) 50%);
+}
+.MetaT2 {
+  --al-tag: #e8891c;
+}
+.MetaFaction {
+  --al-tag: #2a9d48;
+}
+.MetaDeadspace {
+  --al-tag: #3f6fe0;
+}
+.MetaOfficer {
+  --al-tag: #7c3aed;
+}
+.MetaAbyssal {
+  --al-tag: #dc2626;
+}
+.FitBox {
+  padding: 4px 2px;
+  text-align: left;
+}
+.FitText {
+  margin: 6px 0 0;
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1.35;
+  white-space: pre-wrap;
+  text-align: left;
+}
+// freighters + jump freighters: orange bold, so you know to untick them if you want (6 Nov 2026; orange since
+// 5 Dec 2026, red looked like something was wrong)
 .Freighter {
-  color: #dc2626;
+  color: #c2410c;
   font-weight: 700;
 }
 :global(.alliance-dark-theme) .Freighter {
-  color: #f87171;
+  color: #fb923c;
 }
 // headings stand out: gold text on a shaded band (6 Nov 2026: "make the headings a little more obvious")
 .Head,

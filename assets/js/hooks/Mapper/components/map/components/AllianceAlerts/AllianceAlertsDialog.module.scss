@@ -1,7 +1,7 @@
 /* Alliance Map theme — "My system alerts" window (portaled to the page, so its colours are fixed per theme here) */
 .Box {
   position: fixed;
-  width: 760px;
+  width: calc(760px * var(--al-ui-zoom, 1));
   z-index: 999;
   border-radius: 6px;
   font-size: 13px;
@@ -10,7 +10,7 @@
   box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
   background: var(--aw-bg);
   color: var(--aw-text);
-  border: 1px solid #c2410c;
+  border: 1px solid #7d8997;
 }
 .Dark {
   --aw-bg: #16202c;
@@ -285,4 +285,24 @@
 .ItemEdit {
   background: var(--aw-btn);
   border-radius: 4px;
+}
+/* the alert's active times: the word between the two drop-downs, and the tick box under them */
+.And {
+  flex: none;
+}
+.TickLabel {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+// 5 Dec 2026: "Interface size"
+.Box > * {
+  zoom: var(--al-ui-zoom, 1);
+}
+// the drop-down lists are drawn on the page itself: the same shrink as the drop-downs inside the window (the
+// page's base text size AND the window's zoom)
+:global(.p-dropdown-panel).DropPanel > * {
+  zoom: var(--al-ui-zoom, 1);
 }

@@ -1,10 +1,8 @@
 // Alliance Map theme — bug 99 part 3: the "Assets" rows in the wormhole map's card menu
-.Row {
-  :global {
-    .p-menuitem-content {
-      background-color: initial;
-    }
-  }
+// 5 Dec 2026: only the dim information rows stay without the lighter background under the mouse (it was every
+// row of ours, so rows you can click did not light up)
+.RowDim > :global(.p-menuitem-content) {
+  background-color: initial;
 }
 .Link {
   cursor: pointer;
@@ -61,6 +59,16 @@
   }
 }
 
+// 5 Dec 2026: the "FULL DETAILS" row: the whole row filled green
+.Full,
+:global(.p-menuitem-link).Full {
+  background: #2c6e49 !important;
+  color: #e3e8e5 !important;
+  font-weight: 700;
+  &:hover {
+    background: #358257 !important;
+  }
+}
 // bug 112: "Details" button at the end of the Total volume row
 // green so it stands out (6 Nov 2026)
 .Details {

@@ -135,16 +135,6 @@ export const ContextMenuConnection: React.FC<ContextMenuConnectionProps> = ({
         icon: PrimeIcons.LOCK,
         command: () => onToggleMassSave(!edge.data?.locked),
       },
-      // Alliance Map theme: Roll assistant (not for frigate-size holes)
-      ...(isAlliance && !isFrigateSize
-        ? [
-            {
-              label: 'Rolling Assistant',
-              icon: 'pi pi-sync',
-              command: () => openRoll({ source: edge.source, target: edge.target }),
-            },
-          ]
-        : []),
       ...flagRow,
       ...(bothNullsec
         ? [
@@ -152,6 +142,16 @@ export const ContextMenuConnection: React.FC<ContextMenuConnectionProps> = ({
               label: `Set as Bridge`,
               icon: 'pi hero-forward',
               command: () => onChangeType(ConnectionType.bridge),
+            },
+          ]
+        : []),
+      // Alliance Map theme: Roll assistant (not for frigate-size holes)
+      ...(isAlliance && !isFrigateSize
+        ? [
+            {
+              label: 'Rolling Assistant',
+              icon: 'pi pi-sync',
+              command: () => openRoll({ source: edge.source, target: edge.target }),
             },
           ]
         : []),

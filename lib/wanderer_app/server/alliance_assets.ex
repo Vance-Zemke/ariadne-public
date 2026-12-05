@@ -361,6 +361,29 @@ defmodule WandererApp.Server.AllianceAssets do
       )
 
     suit_by_place = suitcases(items, freighter_ids, in_freighter, by_item, infos, prices, ships, owner)
+    # 5 Dec 2026: what sits directly inside each item, and the item names, for each ship's fit as text
+    kids = Enum.group_by(items, & &1["location_id"])
+    names = type_names(items |> Enum.map(& &1["type_id"]) |> Enum.uniq())
+
+    # the fitted modules' kind (faction, deadspace, officer, abyssal), shown in colour in a ship's fit window
+    mod_infos =
+      items
+      |> Enum.filter(&(&1["is_singleton"] == true and fitted_flag?(&1["location_flag"] || "")))
+      |> Enum.map(& &1["type_id"])
+      |> Enum.uniq()
+      |> type_infos()
+
+    # a name the names read above did not bring (EVE refused that ask) is taken from the type's own data
+    names =
+      (Map.to_list(infos) ++ Map.to_list(mod_infos))
+      |> Enum.reduce(names, fn {t, info}, acc ->
+        n = Map.get(info, :name)
+        if is_binary(n) and not String.starts_with?(n, "Item type "), do: Map.put_new(acc, t, n), else: acc
+      end)
+
+    metas =
+      mod_infos
+      |> Map.new(fn {t, info} -> {t, kind_word(info)} end)
     extra_by_place = hull_extras(counted, other_ship_ids, ship_cargo, by_item, infos, cats, ships)
     pods_by_place = pods(items, by_item, prices)
 
@@ -388,17 +411,29 @@ defmodule WandererApp.Server.AllianceAssets do
             stuff: %{}
           })
 
+        is_counted = MapSet.member?(counted_ids, i["item_id"])
+        # the counted assembled ship this stack is fitted to or inside (nil = none)
+        in_ship = if is_counted, do: nil, else: owning_ship(i, by_item, counted_ids, ships, 0)
+
         # bug 112: assembled ship hull = its assembled volume; everything else = packaged volume x quantity
         g =
-          if MapSet.member?(counted_ids, i["item_id"]),
-            do: add_volume(g, i, Map.get(infos, type_id), cats, ship_name, qty, value),
-            else: add_to_ship_value(g, i, by_item, counted_ids, ships, value)
+          cond do
+            is_counted -> add_volume(g, i, Map.get(infos, type_id), cats, ship_name, qty, value)
+            in_ship -> add_to_ship_value(g, in_ship, value)
+            true -> g
+          end
 
+        # 5 Dec 2026: what is fitted to or inside a ship counts as that ship (its value), not as items
         g =
-          if ship_name do
-            %{g | ships: [{ship_name, value} | g.ships], ships_value: g.ships_value + value}
-          else
-            %{g | items_count: g.items_count + 1, items_value: g.items_value + value}
+          cond do
+            in_ship ->
+              %{g | ships_value: g.ships_value + value}
+
+            ship_name ->
+              %{g | ships: [{i["item_id"], ship_name, value} | g.ships], ships_value: g.ships_value + value}
+
+            true ->
+              %{g | items_count: g.items_count + 1, items_value: g.items_value + value}
           end
 
         Map.put(acc, place, %{g | total: g.total + value})
@@ -409,6 +444,48 @@ defmodule WandererApp.Server.AllianceAssets do
       |> Enum.map(fn {place, g} ->
         info = place_info(place, g.type, token)
 
+        # 5 Dec 2026: each ship with its own value (hull + what is fitted to it + what is inside it), dearest first
+        ship_list =
+          g.ships
+          |> Enum.map(fn {id, n, hull} ->
+            full =
+              case Map.get(g.hulls, id) do
+                {c, _, val, _} when c > 0 -> val
+                {_, _, val, _} -> hull + val
+                _ -> hull
+              end
+
+            {ship_label(n, Map.get(custom, id)), full}
+          end)
+          |> Enum.sort_by(fn {_, v} -> -v end)
+
+        ship_names = Map.new(g.ships, fn {id, n, _} -> {id, n} end)
+
+        # one row per assembled ship for the "Details" window
+        hull_rows =
+          for {id, {c, v, val, f}} <- g.hulls, c > 0, into: %{} do
+            n = Map.get(ship_names, id)
+            own = Map.get(custom, id)
+            ship = Map.get(by_item, id)
+            # the hull's own kind (tech 2, faction…) for the first row of its fit window
+            hull_kind = kind_word(Map.get(infos, ship["type_id"]))
+            {fit, fit_rows} = fit_of(ship, n, own, kids, names, prices, metas, hull_kind)
+
+            {id,
+             %{
+               name: n,
+               own: own,
+               owner: owner,
+               # the station or structure the ship is in
+               place: info.name,
+               volume: v,
+               value: val,
+               freighter: f,
+               fit: fit,
+               fit_rows: fit_rows
+             }}
+          end
+
         %{
           id: place,
           kind: info.kind,
@@ -417,8 +494,7 @@ defmodule WandererApp.Server.AllianceAssets do
           total: round(g.total),
           ships_count: length(g.ships),
           ships_value: round(g.ships_value),
-          # biggest first
-          ships: g.ships |> Enum.sort_by(fn {_, v} -> -v end) |> Enum.map(fn {n, _} -> n end),
+          ships: Enum.map(ship_list, fn {n, _} -> n end),
           items_count: g.items_count,
           items_value: round(g.items_value),
           ships_volume: Float.round(g.ships_volume * 1.0, 1),
@@ -426,7 +502,7 @@ defmodule WandererApp.Server.AllianceAssets do
           volume_missing: g.volume_missing,
           # bug 112: kept in memory for the "Details" window, never sent with the normal assets reply
           detail: %{
-            hulls: g.hulls,
+            hulls: hull_rows,
             stuff: g.stuff,
             suitcases: Map.get(suit_by_place, place, []),
             hull_extra: Map.get(extra_by_place, place, %{}),
@@ -909,8 +985,8 @@ defmodule WandererApp.Server.AllianceAssets do
     |> Enum.group_by(fn {p, _} -> p end, fn {_, s} -> s end)
   end
 
-  # %{place => %{hull name => %{packaged, cargo_units}}} for the other assembled ships
-  defp hull_extras(counted, other_ship_ids, ship_cargo, by_item, infos, cats, ships) do
+  # %{place => %{ship item id => %{packaged, cargo_units}}} for the other assembled ships
+  defp hull_extras(counted, other_ship_ids, ship_cargo, by_item, infos, cats, _ships) do
     with_cargo =
       ship_cargo
       |> Enum.reject(fn i ->
@@ -925,16 +1001,12 @@ defmodule WandererApp.Server.AllianceAssets do
     |> Enum.filter(&MapSet.member?(other_ship_ids, &1["item_id"]))
     |> Enum.reduce(%{}, fn s, acc ->
       {place, _} = root(s, by_item, 0)
-      name = Map.get(ships, s["type_id"])
       info = Map.get(infos, s["type_id"])
       packaged = if info, do: info.packaged || info.vol, else: nil
       c = if MapSet.member?(with_cargo, s["item_id"]), do: 1, else: 0
+      e = %{packaged: packaged, cargo_units: c}
 
-      Map.update(acc, place, %{name => %{packaged: packaged, cargo_units: c}}, fn m ->
-        Map.update(m, name, %{packaged: packaged, cargo_units: c}, fn e ->
-          %{e | cargo_units: e.cargo_units + c}
-        end)
-      end)
+      Map.update(acc, place, %{s["item_id"] => e}, &Map.put(&1, s["item_id"], e))
     end)
   end
 
@@ -964,15 +1036,116 @@ defmodule WandererApp.Server.AllianceAssets do
   # bug 112: what is fitted to / carried inside an assembled ship adds to that ship's value in the Details window
   # (6 Nov 2026: "that ship is a collection of items not just a hull"). The ship = the outermost counted
   # assembled ship up the chain (a ship inside a carrier adds to the carrier). Inside a shuttle / capsule: nothing.
-  defp add_to_ship_value(g, i, by_item, counted_ids, ships, value) do
-    case owning_ship(i, by_item, counted_ids, ships, 0) do
-      nil ->
-        g
+  # 5 Dec 2026: kept per ship (its item id), not per hull type, so two ships of one type each have their own value.
+  defp add_to_ship_value(g, ship, value) do
+    id = ship["item_id"]
+    {n, v, val, f} = Map.get(g.hulls, id, {0, 0.0, 0.0, false})
+    %{g | hulls: Map.put(g.hulls, id, {n, v, val + value, f})}
+  end
 
-      ship ->
-        name = Map.get(ships, ship["type_id"])
-        {n, v, val, f} = Map.get(g.hulls, name, {0, 0.0, 0.0, false})
-        %{g | hulls: Map.put(g.hulls, name, {n, v, val + value, f})}
+  # Nighthawk "Ratter"; without a name of its own just the type
+  defp ship_label(name, nil), do: name
+  defp ship_label(name, own), do: ~s(#{name} "#{own}")
+
+  # 5 Dec 2026: one assembled ship's fit as EFT text (pyfa's "Import from clipboard" and EVE's fitting window read
+  # it): low, mid, high slots, rigs, subsystems (a loaded charge after its module), then drones, fighters, cargo.
+  # From the EVE flag of each stack directly inside the ship. In a slot the module is the assembled one, a charge
+  # the stack (not checked in EVE's own data).
+  @fit_racks ["LoSlot", "MedSlot", "HiSlot", "RigSlot", "SubSystemSlot"]
+
+  # Returns {the EFT text, the same fit as rows for the fit window}: rows = a list of sections (hull, each rack,
+  # each bay), each row %{n: its line, v: its ISK (a module with its loaded charge), m: the module's kind or nil}.
+  defp fit_of(ship, hull_name, own, kids, names, prices, metas, hull_kind) do
+    inside = Map.get(kids, ship["item_id"], [])
+    name_of = fn i -> Map.get(names, i["type_id"]) || "Item type #{i["type_id"]}" end
+    isk = fn list -> list |> Enum.map(&item_value(&1, prices)) |> Enum.sum() |> round() end
+
+    racks =
+      @fit_racks
+      |> Enum.map(fn rack ->
+        inside
+        |> Enum.filter(&String.starts_with?(&1["location_flag"] || "", rack))
+        |> Enum.group_by(& &1["location_flag"])
+        |> Enum.sort_by(fn {flag, _} -> slot_number(flag, rack) end)
+        |> Enum.flat_map(fn {_, in_slot} ->
+          case Enum.split_with(in_slot, &(&1["is_singleton"] == true)) do
+            {[m | _], [c | _]} ->
+              [%{n: "#{name_of.(m)}, #{name_of.(c)}", v: isk.([m, c]), m: Map.get(metas, m["type_id"])}]
+
+            {[m | _], []} ->
+              [%{n: name_of.(m), v: isk.([m]), m: Map.get(metas, m["type_id"])}]
+
+            _ ->
+              []
+          end
+        end)
+      end)
+
+    stacks = fn wanted ->
+      inside
+      |> Enum.filter(fn i -> wanted.(i["location_flag"] || "") end)
+      |> Enum.group_by(name_of)
+      |> Enum.map(fn {n, list} ->
+        %{n: "#{n} x#{list |> Enum.map(&(&1["quantity"] || 1)) |> Enum.sum()}", v: isk.(list), m: nil}
+      end)
+      |> Enum.sort_by(& &1.n)
+    end
+
+    bays = [
+      stacks.(&(&1 == "DroneBay")),
+      stacks.(&String.starts_with?(&1, "Fighter")),
+      stacks.(&(&1 == "Cargo"))
+    ]
+
+    section = fn lists ->
+      lists
+      |> Enum.reject(&(&1 == []))
+      |> Enum.map(fn rows -> rows |> Enum.map(& &1.n) |> Enum.join("\n") end)
+      |> Enum.join("\n\n")
+    end
+
+    text =
+      ["[#{hull_name}, #{own || hull_name}]\n" <> section.(racks), section.(bays)]
+      |> Enum.reject(&(&1 == ""))
+      |> Enum.join("\n\n\n")
+
+    {text, [[%{n: hull_name, v: isk.([ship]), m: hull_kind}] | Enum.reject(racks ++ bays, &(&1 == []))]}
+  end
+
+  # the kind of a module or hull from its type data (nil = nothing special). An officer module is known by its
+  # name ("…'s Modified …"): for some of them EVE's meta group number (dogma 1692) says faction, although EVE's
+  # own type data and the game say officer. Tech 2 comes from the tech level when there is no meta group.
+  defp kind_word(nil), do: nil
+
+  defp kind_word(info) do
+    cond do
+      Regex.match?(~r/['’]s Modified /u, Map.get(info, :name) || "") -> "officer"
+      w = meta_word(Map.get(info, :meta)) -> w
+      Map.get(info, :tech) == 2.0 -> "t2"
+      true -> nil
+    end
+  end
+
+  # EVE's meta groups: 2 tech 2 (orange corner), 3 storyline and 4 faction (green tag), 5 officer (purple),
+  # 6 deadspace (blue), 15 abyssal (red)
+  defp meta_word(m) when is_number(m) do
+    case trunc(m) do
+      2 -> "t2"
+      3 -> "storyline"
+      4 -> "faction"
+      5 -> "officer"
+      6 -> "deadspace"
+      15 -> "abyssal"
+      _ -> nil
+    end
+  end
+
+  defp meta_word(_), do: nil
+
+  defp slot_number(flag, rack) do
+    case Integer.parse(String.replace_prefix(flag, rack, "")) do
+      {n, _} -> n
+      _ -> 0
     end
   end
 
@@ -1028,12 +1201,13 @@ defmodule WandererApp.Server.AllianceAssets do
         g
 
       ship_name ->
-        {n, v, val, _} = Map.get(g.hulls, ship_name, {0, 0.0, 0.0, false})
+        id = i["item_id"]
+        {n, v, val, _} = Map.get(g.hulls, id, {0, 0.0, 0.0, false})
 
         %{
           g
           | ships_volume: g.ships_volume + info.vol,
-            hulls: Map.put(g.hulls, ship_name, {n + 1, v + info.vol, val + value, info.group_id in @freighter_groups})
+            hulls: Map.put(g.hulls, id, {n + 1, v + info.vol, val + value, info.group_id in @freighter_groups})
         }
 
       true ->
@@ -1094,11 +1268,7 @@ defmodule WandererApp.Server.AllianceAssets do
     extra =
       places
       |> Enum.flat_map(&Map.to_list(Map.get(&1, :hull_extra, %{})))
-      |> Enum.reduce(%{}, fn {n, e}, acc ->
-        Map.update(acc, n, e, fn o ->
-          %{packaged: o.packaged || e.packaged, cargo_units: o.cargo_units + e.cargo_units}
-        end)
-      end)
+      |> Map.new()
 
     {pod_n, pod_v} =
       Enum.reduce(places, {0, 0.0}, fn p, {n, v} ->
@@ -1109,25 +1279,28 @@ defmodule WandererApp.Server.AllianceAssets do
     hulls =
       places
       |> Enum.flat_map(&Map.to_list(&1.hulls))
-      |> Enum.reduce(%{}, fn {n, {c, v, x, f}}, acc ->
-        Map.update(acc, n, {c, v, x, f}, fn {c0, v0, x0, f0} -> {c0 + c, v0 + v, x0 + x, f0 or f} end)
-      end)
-      # count 0 = only fittings / cargo of a hull EVE gave no data for: left out
-      |> Enum.filter(fn {_, {c, _, _, _}} -> c > 0 end)
-      |> Enum.map(fn {n, {c, v, x, f}} ->
-        e = Map.get(extra, n, %{packaged: nil, cargo_units: 0})
+      # 5 Dec 2026: one row per assembled ship (a hull EVE gave no data for is left out when the rows are made)
+      |> Enum.map(fn {id, h} ->
+        e = Map.get(extra, id, %{packaged: nil, cargo_units: 0})
 
         %{
-          name: n,
-          count: c,
-          volume: Float.round(v * 1.0, 1),
-          value: round(x),
-          freighter: f,
+          id: to_string(id),
+          name: h.name,
+          own: h.own,
+          owner: h.owner,
+          place: h.place,
+          fit: h.fit,
+          fit_rows: h.fit_rows,
+          count: 1,
+          volume: Float.round(h.volume * 1.0, 1),
+          value: round(h.value),
+          freighter: h.freighter,
           packaged: e.packaged,
           cargo_units: e.cargo_units
         }
       end)
-      |> Enum.sort_by(&{-&1.volume, &1.name})
+      # biggest first; ships of one type together, the dearest of them first
+      |> Enum.sort_by(&{-&1.volume, &1.name, -&1.value})
 
     groups =
       places
@@ -1185,7 +1358,11 @@ defmodule WandererApp.Server.AllianceAssets do
             # bug 113 suitcases: cargo hold, ship maintenance bay (dogma 908), cargo multiplier of a module (dogma 149)
             cap: if(is_number(body["capacity"]), do: body["capacity"] * 1.0, else: 0.0),
             smb: dogma(body, 908),
-            cmult: dogma(body, 149)
+            cmult: dogma(body, 149),
+            # 5 Dec 2026: EVE's meta group (dogma 1692) for the colours in a ship's fit window
+            meta: dogma(body, 1692),
+            # tech level (dogma 422): 2 = tech 2, for types EVE gives no meta group
+            tech: dogma(body, 422)
           }
 
         _ ->

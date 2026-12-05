@@ -200,15 +200,20 @@ export const AllianceAssetsSearch = () => {
       appendTo={document.body}
       // 16 Nov 2026: the top stays put while the list grows or shrinks
       position="top"
-      // 13 Nov 2026: a dark orange border, so the window doesn't blend into the dark map
+      // a grey border, so the window doesn't blend into the dark map (was dark orange until 4 Dec 2026)
       style={{
-        width: '960px',
+        width: 'calc(960px * var(--al-ui-zoom, 1))',
         maxWidth: '96vw',
-        border: `2px solid ${dark ? '#c2410c' : '#9a3412'}`,
+        border: `2px solid ${dark ? '#7d8997' : '#6b6b6b'}`,
         borderRadius: 8,
         marginTop: '8vh',
       }}
-      contentStyle={{ maxHeight: '70vh', overflowY: 'auto' }}
+      contentStyle={{
+        maxHeight: 'calc(70vh / var(--al-ui-zoom, 1))',
+        overflowY: 'auto',
+        zoom: 'var(--al-ui-zoom, 1)',
+        fontSize: '16px',
+      }}
     >
       <div className={classes.Body} style={{ minHeight: 90 }}>
         <div className="flex items-center gap-3" style={{ marginBottom: 8 }}>

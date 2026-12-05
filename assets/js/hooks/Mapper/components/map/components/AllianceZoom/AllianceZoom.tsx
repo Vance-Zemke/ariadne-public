@@ -11,7 +11,7 @@ import { useReactFlow, useStore } from 'reactflow';
 export const MAP_ZOOM_BASELINE = 1.5;
 export const MAP_ZOOM_MIN = 15; // % of the baseline (≈ the map's own lowest real zoom, 0.2)
 export const MAP_ZOOM_MAX = 165; // % of the baseline — the map's own highest real zoom (2.5) is reached here; past this the slider would do nothing
-export const MAP_ZOOM_DEFAULT = 120;
+export const MAP_ZOOM_DEFAULT = 90; // 5 Dec 2026 (was 120)
 
 let zoomPct = MAP_ZOOM_DEFAULT; // the map's current zoom, in %
 let wanted: number | null = null; // a zoom the slider asked for, not yet done

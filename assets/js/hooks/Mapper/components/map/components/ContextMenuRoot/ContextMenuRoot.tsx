@@ -11,6 +11,7 @@ import clsx from 'clsx';
 import { useMapRootState } from '@/hooks/Mapper/mapRootProvider';
 import { AvailableThemes } from '@/hooks/Mapper/mapRootProvider/types.ts';
 import { openAlerts } from '@/hooks/Mapper/components/map/components/AllianceAlerts/allianceAlerts';
+import { openRoll } from '@/hooks/Mapper/components/map/components/AllianceRoll/allianceRoll'; // Alliance Map theme
 
 export interface ContextMenuRootProps {
   contextMenuRef: RefObject<ContextMenu>;
@@ -76,6 +77,16 @@ export const ContextMenuRoot: React.FC<ContextMenuRootProps> = ({
         : []),
       // Alliance Map theme: the "My system alerts" window
       ...(isAlliance ? [{ label: 'My system alerts', icon: PrimeIcons.BELL, command: openAlerts }] : []),
+      // Alliance Map theme: the Rolling Assistant with nothing filled in
+      ...(isAlliance
+        ? [
+            {
+              label: 'Rolling Assistant',
+              icon: 'pi pi-sync',
+              command: () => openRoll({ source: '', target: '', free: true }),
+            },
+          ]
+        : []),
     ];
   }, [userPermissions, options, onAddSystem, pasteSystemsAndConnections, onPasteSystemsAnsConnections, isAlliance]);
 

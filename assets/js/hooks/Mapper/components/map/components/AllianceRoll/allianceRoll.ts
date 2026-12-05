@@ -2,7 +2,8 @@
 // The maths and everything drawn inside the window are in allianceRollPage.ts.
 import { useSyncExternalStore } from 'react';
 
-export type RollTarget = { source: string; target: string };
+// free = opened from the empty map: no connection, so nothing is filled in from the map
+export type RollTarget = { source: string; target: string; free?: boolean };
 let rollTarget: RollTarget | null = null;
 const subs = new Set<() => void>();
 const subscribe = (f: () => void) => {

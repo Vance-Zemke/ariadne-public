@@ -365,7 +365,7 @@ export const SolarSystemEdgeAlliance = ({
   const isBubFlash = bubbled && appearance.flashBubble !== 0;
   // 30 Nov 2026: a wormhole line as two thin edges with a dark middle. Lines that say something urgent
   // (bubbled, IMM, probably IMM) stay solid. hollowW = the width of the dark middle
-  const showMassLine = appearance.showMassLabel !== 1 || appearance.showMassCol !== 0;
+  const showMassLine = appearance.showMassLabel !== 1 || appearance.hideMassCol !== 1;
   const hollowW =
     isWormhole &&
     appearance.whOutline !== 0 &&

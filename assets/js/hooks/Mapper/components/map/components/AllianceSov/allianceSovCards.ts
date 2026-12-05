@@ -15,6 +15,9 @@ export type SovOwner = { n?: string | null; t?: string | null; c: number; ex?: s
 
 const sys = new Map<string, SovHere | null>(); // null = asked, nobody holds it
 const owners = new Map<string, SovOwner>();
+// jumps + rats killed in EVE's last hourly count, for low-sec and null-sec systems on the wormhole map
+export type KspaceNums = { j: number; r: number };
+const nums = new Map<string, KspaceNums>();
 const askedAt = new Map<string, number>();
 let version = 0;
 const listeners = new Set<() => void>();
@@ -45,6 +48,9 @@ const sendBatch = async () => {
     if (!sv) throw new Error('no sovereignty in the reply');
     Object.entries(ow).forEach(([k, v]) => owners.set(k, v));
     ids.forEach(id => sys.set(id, sv[id] ?? null));
+    const jm = (res?.jumps ?? {}) as Record<string, number>;
+    const rt = (res?.rats ?? {}) as Record<string, number>;
+    ids.forEach(id => nums.set(id, { j: Number(jm[id]) || 0, r: Number(rt[id]) || 0 }));
   } catch (err) {
     // try again in a minute
     ids.forEach(id => askedAt.set(id, now - REFRESH_MS + RETRY_MS));
@@ -82,6 +88,27 @@ export const useAllianceSov = (
   const ow = sv ? owners.get(sv.o) : undefined;
   return sv && ow ? { sv, ow } : null;
 };
+
+/** Jumps and rats killed in this system in EVE's last hourly count, or null until the server has answered. */
+export const useAllianceKspaceNums = (
+  systemId: string | number,
+  wanted: boolean,
+  outCommand: unknown,
+): KspaceNums | null => {
+  const id = String(systemId);
+  useSyncExternalStore(subscribe, getVersion);
+  useEffect(() => {
+    if (!wanted) return;
+    request(id, outCommand as OutFn);
+    const t = setInterval(() => request(id, outCommand as OutFn), REFRESH_MS + 1000);
+    return () => clearInterval(t);
+  }, [id, wanted, outCommand]);
+  return wanted ? (nums.get(id) ?? null) : null;
+};
+
+/** 1234 -> "1.2k", so three numbers fit on a system's second line. */
+export const shortCount = (n: number) =>
+  n >= 10000 ? `${Math.round(n / 1000)}k` : n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n);
 
 /** Hover text, the same lines as the region map's logo (without "in this region"). */
 export const sovTip = (sv: SovHere, ow: SovOwner): string => {

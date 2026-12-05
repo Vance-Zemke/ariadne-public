@@ -81,6 +81,31 @@ const HOPS = [
   ...[2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => ({ label: `Up to ${n}`, value: String(n) })),
 ];
 const EVERY_HOME = 'any';
+// The times of day an alert is active between: minutes from 00:00 in EVE time, as texts (see above).
+const ANY_TIME = 'any';
+const TO_START = '1380';
+const two = (n: number) => String(n).padStart(2, '0');
+const eveClock = (m: number) => `${two(Math.floor(m / 60))}:${two(m % 60)}`;
+// the same moment on this computer's own clock (today's date, so the summer and winter clocks are followed)
+const localClock = (m: number) => {
+  const d = new Date();
+  d.setUTCHours(Math.floor(m / 60), m % 60, 0, 0);
+  return `${two(d.getHours())}:${two(d.getMinutes())}`;
+};
+const TIMES = Array.from({ length: 48 }, (_, i) => ({
+  label: `${eveClock(i * 30)} (${localClock(i * 30)} your time)`,
+  value: String(i * 30),
+}));
+const FROMS = [{ label: 'Any time', value: ANY_TIME }, ...TIMES];
+// what the alerts list says about when an alert is active ('' = always)
+const activeWords = (d: AlertRow['data']) => {
+  const timed = typeof d?.from === 'number' && typeof d?.to === 'number';
+  const from = d?.from ?? 0;
+  const to = d?.to ?? 0;
+  if (timed)
+    return `Active: ${eveClock(from)} to ${eveClock(to)} EVE time (${localClock(from)} to ${localClock(to)} your time)${d?.we ? ', only at the weekend' : ''}`;
+  return d?.we ? 'Active: only at the weekend (Saturday and Sunday, EVE time)' : '';
+};
 const stopKeys = (e: React.KeyboardEvent) => e.stopPropagation();
 
 // Takes the number as typed or as Discord pastes a mention ("<@123...>", "<@!123...>"); anything else is sent as typed.
@@ -120,6 +145,9 @@ export const AllianceAlertsDialog = () => {
   const [life, setLife] = useState('0');
   const [hops, setHops] = useState('0');
   const [mass, setMass] = useState('0');
+  const [from, setFrom] = useState(ANY_TIME);
+  const [to, setTo] = useState(TO_START);
+  const [weekend, setWeekend] = useState(false);
   // none picked yet = the first Home's chain (with one Home on the map the row is not shown: any home chain)
   const [homePick, setHome] = useState<string | null>(null);
   const [error, setError] = useState('');
@@ -268,6 +296,9 @@ export const AllianceAlertsDialog = () => {
         life: Number(life),
         mass: Number(mass),
         hops: Number(hops),
+        from: from === ANY_TIME ? null : Number(from),
+        to: from === ANY_TIME ? null : Number(to),
+        we: weekend,
         note,
         by,
         home: home === EVERY_HOME ? null : home,
@@ -366,6 +397,10 @@ export const AllianceAlertsDialog = () => {
     setLife(String(d.life ?? 0));
     setMass(String(d.mass ?? 0));
     setHops(String(d.hops ?? 0));
+    const timed = typeof d.from === 'number' && typeof d.to === 'number';
+    setFrom(timed ? String(d.from) : ANY_TIME);
+    setTo(timed ? String(d.to) : TO_START);
+    setWeekend(d.we === true);
     setNote(d.note ?? '');
     const h = d.home != null ? String(d.home) : EVERY_HOME;
     setHome(h === EVERY_HOME || homes.some(x => x.id === h) ? h : null);
@@ -516,6 +551,7 @@ export const AllianceAlertsDialog = () => {
                   {a.text}
                   {a.note && <span className={classes.ItemNote}> - {a.note}</span>}
                 </div>
+                {activeWords(a.data) && <div className={classes.Dim}>{activeWords(a.data)}</div>}
                 {homes.length > 1 && (
                   <div className={classes.Dim}>Connected to: {(a.home && chainName(a.home)) || 'any home chain'}</div>
                 )}
@@ -545,6 +581,7 @@ export const AllianceAlertsDialog = () => {
               setFoundFor('');
             }}
             appendTo={document.body}
+            panelClassName={classes.DropPanel}
           />
         </div>
 
@@ -571,6 +608,7 @@ export const AllianceAlertsDialog = () => {
                   valueTemplate={tintOption}
                   onChange={e => pickClass(e.value)}
                   appendTo={document.body}
+                  panelClassName={classes.DropPanel}
                 />
                 <span className={classes.Label2}>Effect:</span>
                 <Dropdown
@@ -582,6 +620,7 @@ export const AllianceAlertsDialog = () => {
                   scrollHeight="340px"
                   onChange={e => setEffect(e.value)}
                   appendTo={document.body}
+                  panelClassName={classes.DropPanel}
                 />
               </div>
               <div className={classes.Row}>
@@ -628,6 +667,7 @@ export const AllianceAlertsDialog = () => {
                   options={JUMPS}
                   onChange={e => setJumps(e.value)}
                   appendTo={document.body}
+                  panelClassName={classes.DropPanel}
                 />
               </div>
             </>
@@ -647,6 +687,7 @@ export const AllianceAlertsDialog = () => {
               ]}
               onChange={e => setHome(e.value)}
               appendTo={document.body}
+              panelClassName={classes.DropPanel}
             />
           </div>
         )}
@@ -659,6 +700,7 @@ export const AllianceAlertsDialog = () => {
             options={HOPS}
             onChange={e => setHops(e.value)}
             appendTo={document.body}
+            panelClassName={classes.DropPanel}
           />
         </div>
 
@@ -670,6 +712,7 @@ export const AllianceAlertsDialog = () => {
             options={SIZES}
             onChange={e => setSize(e.value)}
             appendTo={document.body}
+            panelClassName={classes.DropPanel}
           />
         </div>
 
@@ -681,6 +724,7 @@ export const AllianceAlertsDialog = () => {
             options={LIFES}
             onChange={e => setLife(e.value)}
             appendTo={document.body}
+            panelClassName={classes.DropPanel}
           />
         </div>
 
@@ -692,7 +736,47 @@ export const AllianceAlertsDialog = () => {
             options={MASSES}
             onChange={e => setMass(e.value)}
             appendTo={document.body}
+            panelClassName={classes.DropPanel}
           />
+        </div>
+
+        <div className={classes.Row}>
+          <span className={classes.Label}>Alert active between (EVE time):</span>
+          <Dropdown
+            className={classes.Drop}
+            value={from}
+            options={FROMS}
+            onChange={e => setFrom(e.value)}
+            appendTo={document.body}
+            panelClassName={classes.DropPanel}
+          />
+          <span className={clsx(classes.And, { [classes.Hidden]: from === ANY_TIME })}>and</span>
+          <Dropdown
+            className={clsx(classes.Drop, { [classes.Hidden]: from === ANY_TIME })}
+            value={to}
+            options={TIMES}
+            onChange={e => setTo(e.value)}
+            appendTo={document.body}
+            panelClassName={classes.DropPanel}
+          />
+        </div>
+
+        <div className={classes.Row}>
+          <span className={classes.Label} />
+          <label className={classes.TickLabel}>
+            <input
+              type="checkbox"
+              className={classes.Tick}
+              checked={weekend}
+              onChange={e => setWeekend(e.target.checked)}
+            />
+            Only at the weekend <span className={classes.Dim}>(Saturday and Sunday, EVE time)</span>
+          </label>
+        </div>
+        <div className={classes.Note}>
+          {
+            "Adding an 'active time' filter helps cut down on adding 'wanteds' to systems when you're not online to take advantage of them :)"
+          }
         </div>
 
         <div className={classes.Row}>

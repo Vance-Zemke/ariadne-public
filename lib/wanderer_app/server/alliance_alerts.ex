@@ -164,7 +164,8 @@ defmodule WandererApp.Server.AllianceAlerts do
     replace = replace_ids(params)
 
     with {:ok, kind, data} <- clean(params),
-         data = data |> with_size(params) |> with_life(params) |> with_mass(params) |> with_hops(params) |> with_note(params),
+         data = data |> with_size(params) |> with_life(params) |> with_mass(params) |> with_hops(params) |> with_note(params) |> with_times(params),
+         :ok <- times_differ(params),
          :ok <- not_own_home(kind, data),
          existing = user_id |> mine(map_id) |> Enum.reject(&(&1.id in replace)),
          :ok <- if(length(existing) < @max_alerts, do: :ok, else: {:error, "You can have #{@max_alerts} alerts on a map."}),
@@ -374,7 +375,10 @@ defmodule WandererApp.Server.AllianceAlerts do
 
   @doc false
   def look(map_id, opts) do
-    alerts = map_id |> alerts_for() |> Enum.reject(&(&1.data["off"] == true))
+    switched_on = map_id |> alerts_for() |> Enum.reject(&(&1.data["off"] == true))
+    clock = DateTime.utc_now()
+    alerts = Enum.filter(switched_on, &active_at?(&1, clock))
+    wake_at_next_change(map_id, switched_on, clock)
     prev = lookup({:alert_state, map_id})
     had = if match?({:ok, _}, prev), do: elem(prev, 1), else: MapSet.new()
     fresh = Keyword.get(opts, :fresh, [])
@@ -405,6 +409,65 @@ defmodule WandererApp.Server.AllianceAlerts do
     e ->
       Logger.error("[AllianceAlerts] look failed: #{inspect(e, limit: 8)}")
       :ok
+  end
+
+  # Is the alert inside its own active times? "from" / "to" = minutes from 00:00 in EVE time (to before from = the
+  # times cross midnight; none = any time); "we" = only on Saturday and Sunday (EVE time).
+  defp active_at?(%{data: data}, clock) do
+    minute = clock.hour * 60 + clock.minute
+    day_ok = data["we"] != true or Date.day_of_week(clock) in [6, 7]
+
+    time_ok =
+      case {data["from"], data["to"]} do
+        {from, to} when is_integer(from) and is_integer(to) and from < to -> minute >= from and minute < to
+        {from, to} when is_integer(from) and is_integer(to) and from > to -> minute >= from or minute < to
+        _ -> true
+      end
+
+    day_ok and time_ok
+  end
+
+  # how many minutes from now the next active time of one of the alerts starts or ends (nil = none of them has times)
+  defp minutes_to_change(alerts, clock) do
+    minute = clock.hour * 60 + clock.minute
+
+    alerts
+    |> Enum.flat_map(fn %{data: data} ->
+      times = if is_integer(data["from"]) and is_integer(data["to"]), do: [data["from"], data["to"]], else: []
+      if data["we"] == true, do: [0 | times], else: times
+    end)
+    |> Enum.map(&(Integer.mod(&1 - minute - 1, 1440) + 1))
+    |> Enum.min(fn -> nil end)
+  end
+
+  # Looks again shortly after that moment. One waiting task per map and moment; a task whose moment is no longer the
+  # next one does nothing. After a server start the first look of the map sets it up again.
+  defp wake_at_next_change(map_id, alerts, clock) do
+    case minutes_to_change(alerts, clock) do
+      nil ->
+        :ok
+
+      wait ->
+        due = div(DateTime.to_unix(clock), 60) + wait
+
+        if lookup({:alert_wake, map_id}) != {:ok, due} do
+          insert({{:alert_wake, map_id}, due})
+          ms = wait * 60_000 - clock.second * 1_000 + 2_000
+
+          Task.start(fn ->
+            Process.sleep(ms)
+
+            if lookup({:alert_wake, map_id}) == {:ok, due} do
+              :ets.delete(@ets, {:alert_wake, map_id})
+              look_soon(map_id, [])
+            end
+          end)
+        end
+
+        :ok
+    end
+  rescue
+    _ -> :ok
   end
 
   # %{{alert id, solar system id} => extra words | nil} and the chain it was found in
@@ -863,6 +926,30 @@ defmodule WandererApp.Server.AllianceAlerts do
     end
   end
 
+  # the times of day the alert is active between (minutes from 00:00, EVE time) and "only at the weekend"
+  defp with_times(data, params) do
+    data = if params["we"] == true, do: Map.put(data, "we", true), else: data
+
+    case {day_minute(params["from"]), day_minute(params["to"])} do
+      {from, to} when is_integer(from) and is_integer(to) and from != to -> data |> Map.put("from", from) |> Map.put("to", to)
+      _ -> data
+    end
+  end
+
+  defp times_differ(params) do
+    case {day_minute(params["from"]), day_minute(params["to"])} do
+      {same, same} when is_integer(same) -> {:error, "The two times must be different."}
+      _ -> :ok
+    end
+  end
+
+  defp day_minute(value) do
+    case Integer.parse(num_text(value)) do
+      {minute, ""} when minute in 0..1439 -> minute
+      _ -> nil
+    end
+  end
+
   # the person's own few words about why they want it (kept free of the marks the hover text uses)
   defp with_note(data, %{"note" => text}) when is_binary(text) do
     note =
@@ -968,7 +1055,7 @@ defmodule WandererApp.Server.AllianceAlerts do
     |> Enum.sort()
     |> Enum.group_by(&elem(&1, 1), &elem(&1, 0))
     |> Enum.map(fn {sys, ids} ->
-      %{sys: "#{sys}", wants: ids |> Enum.map(&by_id[&1]) |> Enum.reject(&is_nil/1) |> Enum.map(&%{by: &1.by, text: text(&1), note: note(&1)})}
+      %{sys: "#{sys}", wants: ids |> Enum.map(&by_id[&1]) |> Enum.reject(&is_nil/1) |> Enum.map(&%{by: &1.by, text: text(&1), note: note(&1), kind: &1.kind})}
     end)
     |> Enum.sort_by(& &1.sys)
   end

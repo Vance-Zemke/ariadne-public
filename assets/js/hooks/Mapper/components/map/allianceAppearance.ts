@@ -5,6 +5,7 @@
 //
 // To add a setting: add a line to ALLIANCE_APPEARANCE_FIELDS, then use it in
 // allianceAppearanceVars() (for CSS) or makeAllianceEdge() in SolarSystemEdge/allianceEdgeGeometry.ts (for lines).
+import { installMenuFit } from './allianceMenuFit';
 import { CSSProperties, useLayoutEffect, useMemo, useSyncExternalStore } from 'react';
 
 export type AllianceAppearance = {
@@ -36,11 +37,12 @@ export type AllianceAppearance = {
   showLifetimeLabel: number;
   showLifeTimer: number;
   showMassLabel: number;
-  showMassCol: number;
+  hideMassCol: number;
   flashImm: number;
   flash1h: number;
   flashBubble: number;
   hoverInfoSize: number;
+  uiSize: number;
   showWhArrows: number;
   whArrowSize: number;
   whArrowThick: number;
@@ -90,6 +92,8 @@ export type AllianceAppearanceField = {
   def: number;
   unit: string;
   options?: string[]; // shown as a drop-down at the very top of the Appearance tab; the value = position in the list
+  after?: string; // small grey words after that drop-down
+  warn?: string; // a short warning shown with the row
   swatches?: Swatch[]; // shown as colour squares (this list) instead of a slider; the value = position in the list
   checkbox?: boolean; // shown as a tick box instead of a slider (0 = off, 1 = on)
   trial?: boolean; // a trial setting for the shape / route of connection lines: its name is shown in another colour
@@ -215,7 +219,7 @@ export const ALLIANCE_APPEARANCE_FIELDS: AllianceAppearanceField[] = [
   {
     key: 'uxLevel',
     group: '',
-    label: 'User experience level:',
+    label: 'User Information level:',
     help: 'How much the map shows. GRUNT shows less, FC shows everything.',
     min: 0,
     max: 1,
@@ -223,6 +227,7 @@ export const ALLIANCE_APPEARANCE_FIELDS: AllianceAppearanceField[] = [
     def: 0,
     unit: '',
     options: ['GRUNT', 'FC'],
+    after: "Grunts see a less 'busy' system info. FC's see more information on a system",
   },
   // ── System boxes ──
   // Box size is FIXED for everyone since 15 Oct 2026 (chosen), so new systems are placed with the same
@@ -554,17 +559,17 @@ export const ALLIANCE_APPEARANCE_FIELDS: AllianceAppearanceField[] = [
     unit: '',
     checkbox: true,
   },
-  // on the same line as "Show mass words", pale and switched off while that is not ticked: the mass colour in the
-  // line as well as the word
+  // on the same line as "Show mass words", pale and switched off while that is not ticked: leave the mass colour
+  // out of the line, so only the word shows (replaces showMassCol of 30 Nov, the other way round)
   {
-    key: 'showMassCol',
+    key: 'hideMassCol',
     group: 'Wormhole Connection lines',
-    label: 'Show mass colour on connection line too',
-    help: 'Also colours the line of a Half or Crit connection. Untick to see only the word.',
+    label: 'Remove mass colour from connection lines',
+    help: 'Leaves the Half or Crit colour out of the line, so only the word shows. A cleaner map.',
     min: 0,
     max: 1,
     step: 1,
-    def: 1,
+    def: 0,
     unit: '',
     checkbox: true,
     joinTo: 'showMassLabel',
@@ -1047,6 +1052,20 @@ export const ALLIANCE_APPEARANCE_FIELDS: AllianceAppearanceField[] = [
     checkbox: true,
   },
   // ── Windows ──
+  // 5 Dec 2026: our own controls and windows can be made smaller or bigger (a browser at 100% zoom shows them a
+  // quarter bigger than one at 80%); 100% = the size they had before
+  {
+    key: 'uiSize',
+    group: 'Windows',
+    label: 'Interface size',
+    help: 'Size of the bars, menus, windows and controls around the maps. The maps have their own zoom.',
+    warn: 'Can cause serious sizing issues if moved too much',
+    min: 60,
+    max: 120,
+    step: 5,
+    def: 80,
+    unit: '%',
+  },
   {
     key: 'sigText',
     group: 'Windows',
@@ -1153,5 +1172,17 @@ export function useAllianceAppearanceVars(saved?: Partial<AllianceAppearance> | 
     current = a;
     listeners.forEach(fn => fn());
   }, [a]);
+  // "Interface size": our windows are drawn outside the theme's root element, so the value goes on the page itself
+  useLayoutEffect(() => {
+    document.documentElement.style.setProperty('--al-ui-zoom', String(a.uiSize / 100));
+    // Wanderer's own bars, windows and menus are sized from the page's base text size, so that is changed too
+    // (the maps are not: they have their own zoom)
+    document.documentElement.style.fontSize = a.uiSize === 100 ? '' : `${a.uiSize}%`;
+    return () => {
+      document.documentElement.style.fontSize = '';
+    };
+  }, [a.uiSize]);
+  // right-click menus stay on the screen and follow "Interface size" (allianceMenuFit.ts)
+  useLayoutEffect(() => installMenuFit(), []);
   return useMemo(() => allianceAppearanceVars(a), [a]);
 }

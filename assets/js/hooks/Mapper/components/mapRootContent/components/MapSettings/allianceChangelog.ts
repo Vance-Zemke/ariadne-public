@@ -8,8 +8,69 @@ export type AllianceChangeDay = { date: string; changes: AllianceChange[] };
 
 export const ALLIANCE_CHANGELOG: AllianceChangeDay[] = [
   {
+    date: '5 Dec 2026',
+    changes: [
+      {
+        title: 'Interface size',
+        text: 'A new slider, Interface size, makes the bars, menus, windows and controls around the maps smaller or bigger. It starts at 80%. The maps are not changed by it, they have their own zoom. Find it in Map settings, Appearance, Windows. Moving it a long way can make things look wrong.',
+      },
+      {
+        title: 'Right-click menus stay on the screen',
+        text: 'A right-click menu or side menu that would run off the bottom of the screen now moves up, and a very long one scrolls inside itself.',
+      },
+      {
+        title: 'Assets: one menu on both maps',
+        text: 'The row is now called Assets in this system, on the wormhole map and on the region map. It opens Value by character (summary), Full Asset Details and, for wormhole systems, Suitcasing. On the region map you can click it without ticking Assets first. The rows you can click light up under the mouse.',
+      },
+      {
+        title: 'Region map: the assets note is one line',
+        text: 'The assets note above the Additional Info box (how old, the refresh button, Show total) is now one line, so the box sits higher.',
+      },
+      {
+        title: 'Map zoom starts at 90%',
+        text: 'The Map zoom slider now starts at 90% for a new user. A zoom you have set yourself stays.',
+      },
+      {
+        title: 'Assets: every ship on its own row, with its own value and fit',
+        text: 'Two ships of the same type are no longer joined into one row. Each assembled ship has its own row with the name you gave it, the character it belongs to and the station or structure it is in. Its value is the hull plus what is fitted to it and what is inside it, and the ship lists in the rollovers use that value too. Find it on the wormhole map: right-click a system, Show assets info, Full Assets, Full Asset Details.',
+      },
+      {
+        title: 'Assets: See fit',
+        text: 'Every ship row has a See fit button. It opens the fit in its own small window, with the total value at the top and a value beside every module, drone and cargo line. Open several to compare them. Copy fit at the top of the window copies the fit for pyfa or the fitting window in EVE. A small coloured corner before a name shows the kind: orange Tech 2, green faction or storyline, blue deadspace, purple officer, red abyssal. Put the mouse on See fit to read the fit without opening it.',
+      },
+      {
+        title: 'Assets: Full Asset Details and Suitcasing are two windows',
+        text: 'Full Asset Details lists everything you have in the system. Suitcasing, for wormhole systems, is the window for working out what fits in your freighters, to log off in space until the heat dies down, with the tick boxes.',
+      },
+      {
+        title: 'Remove mass colour from connection lines',
+        text: 'With Show mass words ticked, tick Remove mass colour from connection lines to leave the Half and Crit colour out of the line, so only the word shows. Not ticked, the colour stays as in normal Wanderer. Find it in Map settings, Appearance, Wormhole Connection lines, on the same line as Show mass words.',
+      },
+    ],
+  },
+  {
     date: '4 Dec 2026',
     changes: [
+      {
+        title: 'My system alerts: active times',
+        text: 'An alert can now be active only between two times of day, and only at the weekend. Outside its times it shows no WANTED and sends no Discord message. The times are in EVE time, with your own local time written beside them. Find it in the My system alerts window, in the row Alert active between (EVE time), under Mass status. An alert left on Any time works as before.',
+      },
+      {
+        title: 'Rolling Assistant from the empty map',
+        text: 'Right-click an empty bit of the wormhole map and pick Rolling Assistant to open it with nothing filled in. You pick the wormhole type and its mass status yourself. Opened from a connection it still fills in what the map knows.',
+      },
+      {
+        title: 'FC level: jumps and rats on low-sec and null-sec systems',
+        text: "On the wormhole map, with User Information level set to FC, a low-sec or null-sec system shows J and R with a number at the right of its bottom line: jumps through the system and rats killed there in the last hour, from EVE's hourly numbers. Put the mouse on the letter to read what it is. GRUNT does not show them. The setting is at the top of Map settings, Appearance, and is now called User Information level.",
+      },
+      {
+        title: 'A quieter WANTED mark for k-space alerts',
+        text: 'A system found only by alerts of the type K-space system is near the chain now shows WANTED in yellow letters on black. The other two alert types keep the solid yellow mark. The rollover on WANTED now says how many people want the system and which type of alert found it, and people with the same alert are listed together.',
+      },
+      {
+        title: 'Grey borders on the windows',
+        text: 'The My system alerts, Rolling Assistant and Assets search windows have a grey border in place of the orange-red one, and so has the line round the next steps in the Rolling Assistant.',
+      },
       {
         title: 'Tidier region maps: 10 more regions redrawn or improved by hand',
         text: 'Wicked Creek, Insmother, Great Wildlands, Tash-Murkon, Immensea, Heimatar, Metropolis and Cobalt Edge have new hand-made layouts, with smaller changes in Lonetrek and around Zarzakh. On the Metropolis region map there is now clear space beside Turnur for its wormholes.',

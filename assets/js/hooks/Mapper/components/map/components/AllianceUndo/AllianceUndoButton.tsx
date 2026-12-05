@@ -1,6 +1,6 @@
 // Alliance Map theme — the ↶ Undo / ↷ Redo buttons at the top of the map, plus
 // Ctrl+Z (undo) and Ctrl+Y / Ctrl+Shift+Z (redo).
-import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useMapRootState } from '@/hooks/Mapper/mapRootProvider';
 import { useToast } from '@/hooks/Mapper/ToastProvider';
 import { getSystemById } from '@/hooks/Mapper/helpers/getSystemById';
@@ -109,50 +109,80 @@ export const AllianceUndoButton = () => {
   const undoTip = topUndo ? `Undo: ${describe(topUndo)}${ABOUT}` : `Nothing to undo${ABOUT}`;
   const redoTip = topRedo ? `Redo: ${describe(topRedo)}\n<g>Ctrl+Y works too</g>` : 'Nothing to redo';
 
+  // 5 Dec 2026: with little room (browser zoom 100%, many characters) the row ran under "Follow character" in the
+  // top bar: the row moves left by as much as it would overlap; it also follows "Interface size"
+  const rowRef = useRef<HTMLDivElement>(null);
+  const shiftRef = useRef(0);
+  const [shift, setShift] = useState(0);
+  useLayoutEffect(() => {
+    const calc = () => {
+      const el = rowRef.current;
+      if (!el) return;
+      const f = document.querySelector('[data-al-follow]');
+      const last = el.querySelector('[data-al-row-end]') ?? el;
+      const right = last.getBoundingClientRect().right + shiftRef.current;
+      const s = f ? Math.max(0, Math.round(right - (f.getBoundingClientRect().left - 12))) : 0;
+      if (s !== shiftRef.current) {
+        shiftRef.current = s;
+        setShift(s);
+      }
+    };
+    calc();
+    const t = setInterval(calc, 1000);
+    window.addEventListener('resize', calc);
+    return () => {
+      clearInterval(t);
+      window.removeEventListener('resize', calc);
+    };
+  }, []);
+
   return (
-    <div className="fixed top-2 left-1/2 -translate-x-1/2 z-[50] pointer-events-auto flex">
-      <AllianceRegionMapButton /> {/* bug 24: "Region map" button, left of Undo, Alliance themes only */}
-      <button
-        type="button"
-        aria-disabled={!topUndo}
-        data-al-tip={undoTip}
-        onClick={doUndo}
-        className={BTN + 'rounded-l ' + (topUndo ? ON : OFF)}
-      >
-        <i className="pi pi-undo text-[12px]" />
-        <span>Undo</span>
-        {lists.undo.length > 0 && <span className="text-stone-400">{lists.undo.length}</span>}
-      </button>
-      <button
-        type="button"
-        aria-disabled={!topRedo}
-        data-al-tip={redoTip}
-        onClick={doRedo}
-        className={BTN + 'rounded-r border-l-0 ' + (topRedo ? ON : OFF)}
-      >
-        <i className="pi pi-undo text-[12px] -scale-x-100" />
-        <span>Redo</span>
-        {lists.redo.length > 0 && <span className="text-stone-400">{lists.redo.length}</span>}
-      </button>
-      {isAlliance && (
-        // hangs to the right of the row without taking room in it, so the other buttons stay where they were
+    <div className="fixed top-2 left-1/2 -translate-x-1/2 z-[50] pointer-events-auto" style={{ marginLeft: -shift }}>
+      <div ref={rowRef} className="relative flex">
+        <AllianceRegionMapButton /> {/* bug 24: "Region map" button, left of Undo, Alliance themes only */}
         <button
           type="button"
-          aria-disabled={zoomOff}
-          data-al-tip={`Map zoom back to ${myZoom}%`}
-          onClick={backToMyMapZoom}
-          style={{
-            position: 'absolute',
-            left: 'calc(100% + 16px)',
-            top: 0,
-            borderColor: zoomOff ? undefined : '#4ade80', // bright green border while it has something to do
-          }}
-          className={BTN + 'rounded whitespace-nowrap ' + (zoomOff ? OFF : ON)}
+          aria-disabled={!topUndo}
+          data-al-tip={undoTip}
+          onClick={doUndo}
+          className={BTN + 'rounded-l ' + (topUndo ? ON : OFF)}
         >
-          <i className="pi pi-search-minus text-[12px]" />
-          <span>Reset zoom</span>
+          <i className="pi pi-undo text-[12px]" />
+          <span>Undo</span>
+          {lists.undo.length > 0 && <span className="text-stone-400">{lists.undo.length}</span>}
         </button>
-      )}
+        <button
+          type="button"
+          aria-disabled={!topRedo}
+          data-al-tip={redoTip}
+          onClick={doRedo}
+          className={BTN + 'rounded-r border-l-0 ' + (topRedo ? ON : OFF)}
+        >
+          <i className="pi pi-undo text-[12px] -scale-x-100" />
+          <span>Redo</span>
+          {lists.redo.length > 0 && <span className="text-stone-400">{lists.redo.length}</span>}
+        </button>
+        {isAlliance && (
+          // hangs to the right of the row without taking room in it, so the other buttons stay where they were
+          <button
+            type="button"
+            aria-disabled={zoomOff}
+            data-al-row-end
+            data-al-tip={`Map zoom back to ${myZoom}%`}
+            onClick={backToMyMapZoom}
+            style={{
+              position: 'absolute',
+              left: 'calc(100% + 16px)',
+              top: 0,
+              borderColor: zoomOff ? undefined : '#4ade80', // bright green border while it has something to do
+            }}
+            className={BTN + 'rounded whitespace-nowrap ' + (zoomOff ? OFF : ON)}
+          >
+            <i className="pi pi-search-minus text-[12px]" />
+            <span>Reset zoom</span>
+          </button>
+        )}
+      </div>
     </div>
   );
 };

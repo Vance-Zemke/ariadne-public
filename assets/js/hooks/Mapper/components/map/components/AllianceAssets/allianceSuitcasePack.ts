@@ -109,7 +109,7 @@ export const pack = (
   // 2. ticked assembled ships (not the freighters themselves) into ship bays, most valuable per m³ first,
   // each into the fullest bay it still fits in
   const ships = d.hulls
-    .filter(h => !h.freighter && h.count > 0 && hullCounted(off, h.name))
+    .filter(h => !h.freighter && h.count > 0 && hullCounted(off, h.id))
     .sort((a, b) => b.value / Math.max(b.volume, 1) - a.value / Math.max(a.volume, 1));
   ships.forEach(h => {
     const unitVol = h.volume / h.count;

@@ -1951,7 +1951,7 @@
 
 // bug 99: the "Refresh assets" button on its own line in the small note
 .AssetsRefresh {
-  margin-top: 3px;
+  margin-left: 10px;
   pointer-events: all;
 }
 .AssetsRefresh:disabled {
@@ -2839,4 +2839,16 @@
 :global(.alliance-theme) .Controls :global(.p-button).ZoomBtn.ZoomBtnOff {
   color: #0f766e;
   border-color: #0f766e;
+}
+
+// 5 Dec 2026: "Interface size" — the centred controls and the quick links shrink or grow (each part by itself,
+// so their place on the screen stays the same)
+.CtrlCentre > *,
+.Quick > * {
+  zoom: var(--al-ui-zoom, 1);
+}
+// PrimeReact's buttons are sized from the page's base text size, which "Interface size" changes too: undo the
+// zoom on them so they are not made smaller twice
+.CtrlCentre :global(.p-button) {
+  zoom: calc(1 / var(--al-ui-zoom, 1));
 }

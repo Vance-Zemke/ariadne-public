@@ -112,7 +112,7 @@ export const AllianceFollowMe = () => {
 
   const sysName = (id: string) => getSystemStaticInfo(id)?.solar_system_name ?? names[id] ?? id;
   return (
-    <div className="flex items-center gap-2 mr-3 text-[12px] text-stone-200">
+    <div className="flex items-center gap-2 mr-3 text-[12px] text-stone-200" data-al-follow>
       <label
         className="flex items-center gap-1 cursor-pointer select-none"
         data-al-tip={
