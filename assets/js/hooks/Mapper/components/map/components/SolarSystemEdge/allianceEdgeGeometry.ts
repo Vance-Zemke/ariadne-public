@@ -771,6 +771,8 @@ function glidePlan(
   }
   return out;
 }
+// true = a side line next to smooth corner lines turns in step with them again (the way it was before)
+const FOLLOW_SMOOTH = false;
 function sweepWanted(
   A: Box,
   B: Box,
@@ -815,6 +817,8 @@ function sweepWanted(
     const gs = Math.sign(along);
     const grp = cornerGroup(id, me, face, gs, -Infinity, null, E, nodes, edges);
     if (!grp.wanted) continue;
+    // with the smooth corner lines the corner line hardly moves, so its neighbour on the side stays where it is
+    if (!FOLLOW_SMOOTH && E.glideOn && glidePlan(id, me, face, gs, E, nodes, edges)) continue;
     const halfG = f[0] !== 0 ? me.hh : me.hw;
     const r = -(halfG - (-(p.x - me.cx) * f[1] + (p.y - me.cy) * f[0]) * gs) / E.portGap;
     return { unit: sweepUnit(id, me, face, gs, grp.rankMax, E, nodes), rankMax: grp.rankMax, follow: { end, r } };

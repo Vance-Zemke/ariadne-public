@@ -11,6 +11,10 @@ export const ALLIANCE_CHANGELOG: AllianceChangeDay[] = [
     date: '6 Dec 2026',
     changes: [
       {
+        title: 'Connection lines keep still',
+        text: 'On the wormhole map, moving a system close to one connection line of another system no longer changes the shape of the line next to it. Only a line that has to go round the moved system bends.',
+      },
+      {
         title: 'Assets search: every ship on its own row, with See fit',
         text: 'In the Search your assets window every assembled ship now has its own row with its own name. Its value is the hull with its fit and cargo, and a See fit button opens the same fit window as Full Asset Details. A character\'s ships are listed first, before what is fitted to them.',
       },
