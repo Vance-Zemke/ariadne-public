@@ -514,7 +514,12 @@ defmodule WandererApp.Server.AllianceAssets do
 
     # bug 150 asset search (13 Nov 2026): every stack (also fitted, in a cargo hold or in a container), kept in
     # memory only for its owner's own search: {type_id, quantity, ISK, place id, type of what it's inside, EVE flag,
-    # the name its owner gave it, the name its owner gave what it's inside} (the two names: bug 163, 16 Nov 2026)
+    # the name its owner gave it, the name its owner gave what it's inside, the item id when it is an assembled ship}
+    # (the two names: bug 163, 16 Nov 2026; the ship's id: 6 Dec 2026), its kind (EVE's category name, lower case)
+    # 6 Dec 2026: EVE's own name of each category (ship, module, subsystem, charge, drone, implant, blueprint...),
+    # lower case, for a search like <subsystem>
+    cat_names = category_names(cats |> Map.values() |> Enum.uniq())
+
     search =
       Enum.map(items, fn i ->
         {place, _} = root(i, by_item, 0)
@@ -522,8 +527,28 @@ defmodule WandererApp.Server.AllianceAssets do
         qty = i["quantity"] || 1
         price = if i["is_blueprint_copy"] == true, do: 0.0, else: Map.get(prices, type_id, 0.0)
         parent = Map.get(by_item, i["location_id"])
+        # 6 Dec 2026: + the item id of an assembled ship (nil for everything else), so each ship is its own row
+        ship_id = if i["is_singleton"] == true and Map.has_key?(ships, type_id), do: i["item_id"]
+
+        # the kind of thing it is, for a search like <ship> (nil = none of the kinds that can be searched for)
+        info = Map.get(infos, type_id)
+        flag = i["location_flag"] || ""
+
+        kind =
+          cond do
+            Map.has_key?(ships, type_id) -> "ship"
+            i["is_blueprint_copy"] == true -> "blueprint"
+            not is_nil(info) and Map.has_key?(cat_names, Map.get(cats, info.group_id)) ->
+              Map.get(cat_names, Map.get(cats, info.group_id))
+            String.starts_with?(flag, "SubSystem") -> "subsystem"
+            fitted_flag?(flag) -> "module"
+            flag == "DroneBay" -> "drone"
+            String.starts_with?(flag, "Fighter") -> "fighter"
+            true -> nil
+          end
+
         {type_id, qty, price * qty, place, parent && parent["type_id"], i["location_flag"], Map.get(custom, i["item_id"]),
-         parent && Map.get(custom, parent["item_id"])}
+         parent && Map.get(custom, parent["item_id"]), ship_id, kind}
       end)
 
     %{total: Enum.reduce(locations, 0, &(&1.total + &2)), locations: locations, search: search}
@@ -560,6 +585,17 @@ defmodule WandererApp.Server.AllianceAssets do
     if is_nil(q1) and is_nil(q2) and is_nil(sys) do
       %{rows: [], more: 0}
     else
+      owned = Enum.map(owned, fn {who, s, list} -> {who, s, Enum.map(list, &with_ship_id/1)} end)
+
+      # 6 Dec 2026: each assembled ship's row of the "Details" window (its full value and its fit), by its item id
+      hull_of =
+        for {_, s, _} <- owned,
+            l <- s.locations,
+            Map.has_key?(l, :detail),
+            {id, h} <- Map.get(l.detail, :hulls, %{}),
+            into: %{},
+            do: {id, h}
+
       ids =
         owned
         |> Enum.flat_map(fn {_, _, list} -> Enum.flat_map(list, &[elem(&1, 0), elem(&1, 4)]) end)
@@ -595,14 +631,24 @@ defmodule WandererApp.Server.AllianceAssets do
         end)
 
       # one set of words -> a check for one stack
-      words_check = fn q ->
-        types = for {id, n} <- names_low, String.contains?(n, q), into: MapSet.new(), do: id
-        places = for {id, n} <- place_low, String.contains?(n, q), into: MapSet.new(), do: id
+      words_check = fn q0 ->
+        # 6 Dec 2026: a kind in pointed brackets, e.g. <ship>, alone or beside other words
+        {kind, q} =
+          case Regex.run(~r/<\s*([^<>]+?)\s*>/, q0) do
+            [whole, k] -> {k, q0 |> String.replace(whole, " ") |> String.trim()}
+            _ -> {nil, q0}
+          end
 
-        fn who_low, {t, _, _, place, ptype, flag, own, pname} ->
-          MapSet.member?(types, t) or (not is_nil(ptype) and MapSet.member?(types, ptype)) or
-            MapSet.member?(places, place) or String.contains?(who_low, q) or
-            has_words?(own, q) or has_words?(pname, q) or has_words?(inside_word(flag, ptype), q)
+        q = if String.length(q) < 2, do: nil, else: q
+
+        types = for {id, n} <- names_low, q && String.contains?(n, q), into: MapSet.new(), do: id
+        places = for {id, n} <- place_low, q && String.contains?(n, q), into: MapSet.new(), do: id
+
+        fn who_low, {t, _, _, place, ptype, flag, own, pname, _ship_id, its_kind} ->
+          (is_nil(kind) or (is_binary(its_kind) and (its_kind == kind or its_kind <> "s" == kind))) and
+            (is_nil(q) or MapSet.member?(types, t) or (not is_nil(ptype) and MapSet.member?(types, ptype)) or
+               MapSet.member?(places, place) or String.contains?(who_low, q) or
+               has_words?(own, q) or has_words?(pname, q) or has_words?(inside_word(flag, ptype), q))
         end
       end
 
@@ -636,9 +682,9 @@ defmodule WandererApp.Server.AllianceAssets do
         Enum.reduce(owned, %{}, fn {who, _, list}, acc ->
           who_low = String.downcase(to_string(who))
 
-          Enum.reduce(list, acc, fn {t, qty, value, place, ptype, flag, own, pname} = stack, acc2 ->
+          Enum.reduce(list, acc, fn {t, qty, value, place, ptype, flag, own, pname, ship_id, _kind} = stack, acc2 ->
             if keep?.(who_low, stack) do
-              key = {who, t, place, ptype, inside_word(flag, ptype), own, pname}
+              key = {who, t, place, ptype, inside_word(flag, ptype), own, pname, ship_id}
               Map.update(acc2, key, {qty, value}, fn {a, b} -> {a + qty, b + value} end)
             else
               acc2
@@ -648,12 +694,33 @@ defmodule WandererApp.Server.AllianceAssets do
 
       rows =
         grouped
-        |> Enum.map(fn {{who, t, place, ptype, word, own, pname}, {qty, value}} ->
+        |> Enum.map(fn {{who, t, place, ptype, word, own, pname, ship_id}, {qty, value}} ->
           l = Map.get(place_of, place, %{})
           sys_id = Map.get(l, :system_id)
+          name = Map.get(names, t, "Item type #{t}")
+          hull = ship_id && Map.get(hull_of, ship_id)
 
           %{
-            item: with_own_name(Map.get(names, t, "Item type #{t}"), own),
+            # an assembled ship is named like in the "Details" window: Nighthawk "its own name" / "no name"
+            item: if(ship_id, do: ~s(#{name} "#{own || "no name"}"), else: with_own_name(name, own)),
+            is_ship: not is_nil(ship_id),
+            # value stays the stack's own value (the hull), so the totals count everything once; the ship's full
+            # value (hull, fit and cargo) and its fit go beside it
+            ship:
+              hull &&
+                %{
+                  id: to_string(ship_id),
+                  name: hull.name,
+                  own: hull.own,
+                  owner: hull.owner,
+                  place: hull.place,
+                  fit: hull.fit,
+                  fit_rows: hull.fit_rows,
+                  count: 1,
+                  volume: Float.round(hull.volume * 1.0, 1),
+                  value: round(hull.value),
+                  freighter: hull.freighter
+                },
             qty: qty,
             value: round(value),
             character: who,
@@ -665,7 +732,10 @@ defmodule WandererApp.Server.AllianceAssets do
           }
         end)
         # same system together (by name, no system last), then by character, then biggest value first
-        |> Enum.sort_by(&{is_nil(&1.system), &1.system || "", &1.character, -&1.value})
+        # 6 Dec 2026: a character's assembled ships first, so what is fitted to them does not sit between them
+        |> Enum.sort_by(
+          &{is_nil(&1.system), &1.system || "", &1.character, not &1.is_ship, -((&1.ship && &1.ship.value) || &1.value)}
+        )
 
       # 16 Nov 2026: the totals count EVERY row found, also those over the 500 shown (Jita showed 105b of 118b)
       sys_totals =
@@ -689,6 +759,12 @@ defmodule WandererApp.Server.AllianceAssets do
       }
     end
   end
+
+  # a search stack kept from before 6 Dec 2026 has no ship id and no kind yet
+  defp with_ship_id({a, b, c, d, e, f, g, h}), do: {a, b, c, d, e, f, g, h, nil, nil}
+  defp with_ship_id({a, b, c, d, e, f, g, h, i}), do: {a, b, c, d, e, f, g, h, i, nil}
+  defp with_ship_id(stack), do: stack
+
 
   # the words of one search box, lower case; nil = fewer than 2 letters
   defp search_words(q) do
@@ -1376,6 +1452,16 @@ defmodule WandererApp.Server.AllianceAssets do
       %{"value" => v} when is_number(v) -> v * 1.0
       _ -> nil
     end
+  end
+
+  # 6 Dec 2026: %{category_id => EVE's name of that category, lower case}
+  defp category_names(cat_ids) do
+    fetched_from_eve(Enum.reject(cat_ids, &is_nil/1), :catname, "item categories", fn cid ->
+      case http_get(@esi <> "/universe/categories/#{cid}/") do
+        {:ok, %{status: 200, body: %{"name" => n}}} when is_binary(n) -> String.downcase(n)
+        _ -> nil
+      end
+    end)
   end
 
   # bug 112: %{group_id => category_id}

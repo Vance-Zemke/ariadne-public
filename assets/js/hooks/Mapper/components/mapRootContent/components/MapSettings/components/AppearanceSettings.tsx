@@ -11,6 +11,7 @@ import {
   AllianceAppearanceKey,
   resolveAllianceAppearance,
 } from '@/hooks/Mapper/components/map/allianceAppearance.ts';
+import { ARIADNE_VERSION } from '@/hooks/Mapper/components/map/allianceVersion.ts';
 import {
   MAP_ZOOM_DEFAULT,
   MAP_ZOOM_MAX,
@@ -247,6 +248,7 @@ export const AppearanceSettings = () => {
 
   return (
     <div className="flex flex-col h-full gap-2">
+      <div className="text-xs text-stone-400">Ariadne version: {ARIADNE_VERSION}</div>
       {!isAlliance && (
         <div className="text-sm text-amber-400 border border-amber-700/50 bg-amber-950/30 rounded px-2 py-1">
           These settings only work with the Ariadne Light or Ariadne Dark theme (Common → Theme).

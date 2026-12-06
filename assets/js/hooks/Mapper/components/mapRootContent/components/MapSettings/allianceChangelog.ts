@@ -8,6 +8,27 @@ export type AllianceChangeDay = { date: string; changes: AllianceChange[] };
 
 export const ALLIANCE_CHANGELOG: AllianceChangeDay[] = [
   {
+    date: '6 Dec 2026',
+    changes: [
+      {
+        title: 'Assets search: every ship on its own row, with See fit',
+        text: 'In the Search your assets window every assembled ship now has its own row with its own name. Its value is the hull with its fit and cargo, and a See fit button opens the same fit window as Full Asset Details. A character\'s ships are listed first, before what is fitted to them.',
+      },
+      {
+        title: 'Assets search: search by kind',
+        text: 'Type a kind in pointed brackets in either search box to find only that kind of thing: <ship>, <module>, <implant>, <blueprint>, or any other EVE category such as <subsystem> or <drone>. It also works beside other words, for example Nighthawk <ship>. The second box has a drop-down with the usual ones.',
+      },
+      {
+        title: 'Assets search: your Homes in the drop-down',
+        text: 'The drop-down of the second search box lists the system the window was opened from and every Home on the map, to search only that system. When no system is chosen, the top of the window says Searching whole universe.',
+      },
+      {
+        title: 'Ariadne version',
+        text: 'The top line of Map settings, Appearance now shows which Ariadne version the server is running.',
+      },
+    ],
+  },
+  {
     date: '5 Dec 2026',
     changes: [
       {
