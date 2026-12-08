@@ -1,5 +1,6 @@
 import { Widget } from '@/hooks/Mapper/components/mapInterface/components';
 import { useMapRootState } from '@/hooks/Mapper/mapRootProvider';
+import { AvailableThemes } from '@/hooks/Mapper/mapRootProvider/types.ts'; // Alliance Map theme
 import {
   LayoutEventBlocker,
   LoadingWrapper,
@@ -40,7 +41,11 @@ const sortByDist = (a: Route, b: Route) => {
 export const RoutesWidgetContent = () => {
   const {
     data: { selectedSystems, systems, isSubscriptionActive },
+    storedSettings: { interfaceSettings }, // Alliance Map theme
   } = useMapRootState();
+  // Alliance Map theme (7 Dec 2026): a system with a custom name shows its own name first
+  const isAlliance =
+    interfaceSettings.theme === AvailableThemes.alliance || interfaceSettings.theme === AvailableThemes.allianceDark;
   const { hubs = [], routesList, isRestricted, loading, nohubsPlaceholder } = useRouteProvider();
 
   const [systemId] = selectedSystems;
@@ -139,6 +144,8 @@ export const RoutesWidgetContent = () => {
                     hideRegion
                     compact
                     showCustomName
+                    nameBeforeCustom={isAlliance}
+                    onContextMenu={isAlliance ? handleContextMenu : undefined}
                   />
                 </div>
                 <div className="text-right pl-1">{route.has_connection ? (route.systems?.length ?? 2) : ''}</div>

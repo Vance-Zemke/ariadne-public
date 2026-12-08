@@ -9,7 +9,7 @@ export type SystemViewProps = {
   systemInfo?: SolarSystemStaticInfoRaw;
   useSystemsCache?: boolean;
   showCustomName?: boolean;
-} & Pick<SystemViewStandaloneProps, 'className' | 'compact' | 'hideRegion'>;
+} & Pick<SystemViewStandaloneProps, 'className' | 'compact' | 'hideRegion' | 'nameBeforeCustom' | 'onContextMenu'>;
 
 export const SystemView = ({ systemId, systemInfo: customSystemInfo, showCustomName, ...rest }: SystemViewProps) => {
   const memSystems = useMemo(() => [systemId], [systemId]);

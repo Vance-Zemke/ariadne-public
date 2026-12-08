@@ -64,7 +64,7 @@ export const renderInfoColumn = (row: SystemSignature) => {
           <WHClassView
             className="text-[11px]"
             classNameWh="!text-[11px] !font-bold"
-            hideWhClass={!!destTypeOption || !!row.linked_system}
+            hideWhClass={(!!destTypeOption && MULTI_DEST_WHS.includes(row.type)) || !!row.linked_system}
             whClassName={row.type}
             noOffset
             useShortTitle

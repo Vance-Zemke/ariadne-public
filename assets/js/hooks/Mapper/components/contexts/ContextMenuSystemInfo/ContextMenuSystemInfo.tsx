@@ -14,6 +14,9 @@ import { MapAddIcon, MapDeleteIcon } from '@/hooks/Mapper/icons';
 import { useRouteProvider } from '@/hooks/Mapper/components/mapInterface/widgets/RoutesWidget/RoutesProvider.tsx';
 import { useGetOwnOnlineCharacters } from '@/hooks/Mapper/components/hooks/useGetOwnOnlineCharacters.ts';
 import { sortStationsByDistance } from './sortStationsByDistance.ts';
+import { useMapRootState } from '@/hooks/Mapper/mapRootProvider'; // Alliance Map theme
+import { AvailableThemes } from '@/hooks/Mapper/mapRootProvider/types.ts'; // Alliance Map theme
+import { useAllianceWhRouteMenu } from '@/hooks/Mapper/components/map/components/AllianceRegionMap/allianceWhRouteMenu'; // Alliance Map theme
 
 export interface ContextMenuSystemInfoProps {
   systemStatics: Map<number, SolarSystemStaticInfoRaw>;
@@ -141,6 +144,11 @@ export const ContextMenuSystemInfo: React.FC<ContextMenuSystemInfoProps> = ({
     [getOwnOnlineCharacters, getStationWaypointItems],
   );
 
+  // Alliance Map theme (7 Dec 2026): "Add to Routes Window (visible to all)" instead of "Add Route"
+  const al = useMapRootState().storedSettings.interfaceSettings.theme;
+  const isAlliance = al === AvailableThemes.alliance || al === AvailableThemes.allianceDark;
+  // Alliance Map theme (7 Dec 2026): "Show route here" / "Set route now", the same rows as a system's menu on the maps
+  const getAlRouteMenu = useAllianceWhRouteMenu(systemId, isAlliance);
   const items: MenuItem[] = useMemo(() => {
     const system = systemId ? systemStatics.get(parseInt(systemId)) : undefined;
     const systemOnMap = systemId ? getSystemById(systems, systemId) : undefined;
@@ -169,13 +177,20 @@ export const ContextMenuSystemInfo: React.FC<ContextMenuSystemInfoProps> = ({
       },
 
       { separator: true },
+      ...getAlRouteMenu(), // Alliance Map theme
       ...getJumpMenu(systemId, system.system_class),
       ...getWaypointMenu(systemId, system.system_class),
       ...stationItems,
       ...(toggleHubCommand
         ? [
             {
-              label: !hubs.includes(systemId) ? 'Add Route' : 'Remove Route',
+              label: !hubs.includes(systemId)
+                ? isAlliance
+                  ? 'Add to Routes Window (visible to all)'
+                  : 'Add Route'
+                : isAlliance
+                  ? 'Remove from Routes Window (visible to all)'
+                  : 'Remove Route',
               icon: !hubs.includes(systemId) ? (
                 <MapAddIcon className="mr-1 relative left-[-2px]" />
               ) : (
@@ -208,6 +223,8 @@ export const ContextMenuSystemInfo: React.FC<ContextMenuSystemInfoProps> = ({
     onOpenSettings,
     toggleHubCommand,
     routes,
+    isAlliance,
+    getAlRouteMenu,
   ]);
 
   return (

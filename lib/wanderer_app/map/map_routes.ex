@@ -218,6 +218,8 @@ defmodule WandererApp.Map.Routes do
       (@default_avoid_systems ++ [routes_settings.avoid | avoidance_list])
       |> List.flatten()
       |> Enum.uniq()
+      # Alliance Map: a route FROM a system on the avoid list still starts there
+      |> Enum.reject(&(&1 == origin))
 
     params =
       %{

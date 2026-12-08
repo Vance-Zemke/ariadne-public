@@ -6,6 +6,7 @@
 import { useSyncExternalStore } from 'react';
 import { KspaceData, secKind } from './allianceKspaceData';
 import { CharacterTypeRaw } from '@/hooks/Mapper/types';
+import type { EndStation } from '@/hooks/Mapper/components/map/allianceDockDest.ts';
 
 /** charEveId null = "All" pilots → the route starts from your main pilot (or the first one online) */
 export type RouteDest = {
@@ -19,6 +20,11 @@ export type RouteDest = {
   all?: string[];
   /** bug 147 (12 Nov 2026): the character has arrived; the route stays shown until Clear route is clicked */
   arrived?: boolean;
+  /** 8 Dec 2026, "Add waypoint": where the route goes on to after `dest`, in order; the last one is the final
+   * destination, and `dest` is then the first stop */
+  later?: string[];
+  /** when this route was first shown or set; going on to the next stop or adding a stop keeps it */
+  rid?: number;
 };
 
 const KEY = 'alRegionMapRoute';
@@ -34,8 +40,15 @@ let current: RouteDest | null = read();
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach(f => f());
 
-export const setRouteDest = (dest: string, charEveId: string | null) => {
-  current = { dest, charEveId, setAt: Date.now() };
+// the same route carries on (the same destination set again, or `carry` = its stops after dest): it keeps its stops
+// and its start time; any other route starts fresh
+const sameRoute = (dest: string, carry?: string[]) => {
+  const keep = carry ?? (current && !current.arrived && current.dest === dest ? (current.later ?? []) : null);
+  if (!keep) return { rid: Date.now() };
+  return { rid: current?.rid ?? current?.setAt ?? Date.now(), ...(keep.length ? { later: keep } : {}) };
+};
+export const setRouteDest = (dest: string, charEveId: string | null, carry?: string[]) => {
+  current = { dest, charEveId, setAt: Date.now(), ...sameRoute(dest, carry) };
   try {
     localStorage.setItem(KEY, JSON.stringify(current));
   } catch {
@@ -44,8 +57,8 @@ export const setRouteDest = (dest: string, charEveId: string | null) => {
   emit();
 };
 /** "All characters": the route shown is one character's, the destination is set in EVE for all of these */
-export const setRouteDestAll = (dest: string, charEveId: string, all: string[]) => {
-  current = { dest, charEveId, setAt: Date.now(), all };
+export const setRouteDestAll = (dest: string, charEveId: string, all: string[], carry?: string[]) => {
+  current = { dest, charEveId, setAt: Date.now(), all, ...sameRoute(dest, carry) };
   try {
     localStorage.setItem(KEY, JSON.stringify(current));
   } catch {
@@ -75,6 +88,37 @@ export const setRouteArrived = () => {
   }
   emit();
 };
+const storeLater = (later: string[]) => {
+  if (!current) return;
+  const rest = { ...current };
+  delete rest.later;
+  current = { ...rest, rid: current.rid ?? current.setAt, ...(later.length ? { later } : {}) };
+  try {
+    localStorage.setItem(KEY, JSON.stringify(current));
+  } catch {
+    // browser storage not available: kept until the page is reloaded
+  }
+  emit();
+};
+/** "Add waypoint, At end": the system becomes the new final destination; the route being flown stays as it is */
+export const addStopAtEnd = (sys: string) => {
+  if (!current || current.arrived) return;
+  const later = current.later ?? [];
+  if ((later.length ? later[later.length - 1] : current.dest) === sys) return;
+  storeLater([...later, sys]);
+};
+/** puts a system into `later` at place k (the route being flown stays as it is) */
+export const insertLater = (k: number, sys: string) => {
+  if (!current || current.arrived) return;
+  const later = [...(current.later ?? [])];
+  later.splice(k, 0, sys);
+  storeLater(later);
+};
+/** takes one system out of `later` (k = its place there) */
+export const removeLater = (k: number) => {
+  if (!current || current.arrived || !current.later?.length) return;
+  storeLater(current.later.filter((_, i) => i !== k));
+};
 export const clearRouteDest = () => {
   if (!current) return;
   current = null;
@@ -92,6 +136,14 @@ const subscribe = (f: () => void) => {
   };
 };
 export const useRouteDest = () => useSyncExternalStore(subscribe, () => current);
+/** the route as it is right now (for code that runs after a wait) */
+export const routeDestNow = () => current;
+/** a waypoint was just reached: its message, for about 10 s, so the messages that follow can keep it on top */
+let reachNote: { text: string; at: number } | null = null;
+export const setReachNote = (text: string) => {
+  reachNote = { text, at: Date.now() };
+};
+export const reachNoteNow = () => (reachNote && Date.now() - reachNote.at < 10000 ? reachNote.text : null);
 
 // gate neighbours, built once per data file
 const adjCache = new WeakMap<KspaceData, Map<string, string[]>>();
@@ -376,8 +428,25 @@ export const useAutoFlash = () => useSyncExternalStore(afSubscribe, () => autoFl
 /** 17 Nov 2026: the route list's two actions ("Show route here" / "Set route now"), so a menu outside the route
  * list (the wormhole map's system menu) can start them; set by whichever route list is on screen */
 export type RouteActions = {
-  planRoute: (dest: string, charId: string) => void;
-  setRouteNow: (dest: string, who: CharacterTypeRaw[], followed?: string | null) => void;
+  // 7 Dec 2026: station = the route ends at that station or structure (right-click it in the assets windows)
+  planRoute: (dest: string, charId: string, station?: EndStation | null) => void;
+  setRouteNow: (
+    dest: string,
+    who: CharacterTypeRaw[],
+    followed?: string | null,
+    station?: EndStation | null,
+    carry?: string[],
+  ) => void;
+  // 8 Dec 2026, "Add waypoint": the character reached a stop / a new first stop / stop number i is taken off
+  nextStop: () => void;
+  stopFront: (sys: string) => void;
+  stopBest: (sys: string) => void;
+  stopEnd: (sys: string) => void;
+  dropStop: (i: number) => void;
+  // the destination is taken off the journey: the last waypoint becomes the destination
+  dropEnd: () => void;
+  // 7 Dec 2026: "Avoid system" changed the avoid list: a route that is SET is set again from where the character is
+  redoRoute: () => void;
 };
 let routeActions: RouteActions | null = null;
 export const setRouteActions = (a: RouteActions | null) => {

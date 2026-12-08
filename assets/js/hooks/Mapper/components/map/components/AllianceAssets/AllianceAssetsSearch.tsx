@@ -19,6 +19,7 @@ import { homeNameOf, isAllianceHome } from '@/hooks/Mapper/components/map/allian
 import classes from './AllianceAssetsDetail.module.scss';
 import { DetailHull } from './allianceAssetsDetailStore';
 import { useFitWindows } from './AllianceFitWindows';
+import { useStationRouteMenu } from './allianceStationMenu';
 
 // an open search (null = closed): the first box's words + the system it was opened from; per tab, outside React so
 // it survives the region map being rebuilt. A new object each time, so opening it again starts afresh.
@@ -54,6 +55,8 @@ export type AssetHit = {
   character: string;
   place: string | null;
   kind: 'station' | 'structure' | 'space' | 'other';
+  // 7 Dec 2026: the station's or structure's own number (right-click it for routes)
+  place_id?: string | null;
   system_id: string | null;
   system: string | null;
   inside: string | null;
@@ -80,6 +83,9 @@ const placeText = (h: AssetHit) =>
     : h.kind === 'other'
       ? 'Elsewhere (asset safety, deliveries…)'
       : (h.place ?? 'Unknown place');
+// 7 Dec 2026: a station or structure with a known system can be the end of a route
+const routable = (h: AssetHit) =>
+  (h.kind === 'station' || h.kind === 'structure') && !!h.place_id && !!h.system_id && !!h.place;
 // only k-space systems have a region map
 const onRegionMap = (id: string | null) => !!id && Number(id) < 31000000;
 const valClass = (v: number) => (iskTier(v) === 'b' ? classes.ValB : iskTier(v) === 'm' ? classes.ValM : '');
@@ -115,6 +121,7 @@ export const AllianceAssetsSearch = () => {
   const box2 = useRef<HTMLInputElement>(null);
   // 6 Dec 2026 "See fit" on a ship's row: the same small fit windows as "Full Asset Details"
   const { seeFit, windows: fitWindows, closeAll: closeFits } = useFitWindows();
+  const stationMenu = useStationRouteMenu();
   useEffect(() => {
     if (opened === null) closeFits();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -432,7 +439,16 @@ export const AllianceAssetsSearch = () => {
                         {iskShort(h.ship ? h.ship.value : h.value)}
                       </td>
                       <td>{h.character}</td>
-                      <td>{placeText(h)}</td>
+                      <td
+                        onContextMenu={
+                          routable(h)
+                            ? e => stationMenu.open(e, { sys: h.system_id!, id: h.place_id!, name: h.place! })
+                            : undefined
+                        }
+                        data-al-tip={routable(h) ? '<g>R click for Route options</g>' : undefined}
+                      >
+                        {placeText(h)}
+                      </td>
                       <td className={classes.Note}>{h.inside ?? ''}</td>
                     </tr>
                   ))}
@@ -448,6 +464,7 @@ export const AllianceAssetsSearch = () => {
         </div>
       </Dialog>
       {fitWindows}
+      {stationMenu.menu}
     </>
   );
 };

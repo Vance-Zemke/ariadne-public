@@ -76,6 +76,7 @@ export type RoutesType = {
   include_cruise: boolean;
   include_thera: boolean;
   include_turnur: boolean; // Alliance Map (3 Dec 2026)
+  dock_at_hub: boolean; // Alliance Map (7 Dec 2026): a trade hub at the end of a route = its main station
   avoid_wormholes: boolean;
   avoid_pochven: boolean;
   avoid_edencom: boolean;

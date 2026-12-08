@@ -155,7 +155,11 @@ export const AllianceRouteListHost = () => {
                 {ROUTE_TICKS.map(({ label, prop, tip }) => (
                   <label
                     key={prop}
-                    className={clsx(classes.RsTick, prop === 'avoid_1h' && classes.RsGap)}
+                    className={clsx(
+                      classes.RsTick,
+                      prop === 'avoid_1h' && classes.RsGap,
+                      prop === 'dock_at_hub' && classes.RsYellow,
+                    )}
                     data-al-tip={tip ?? RS_TIP}
                   >
                     <input

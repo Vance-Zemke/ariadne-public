@@ -140,7 +140,14 @@ export const useContextMenuSystemItems = ({
       ...getLabels(),
       ...getWaypointMenu(systemId, systemStaticInfo.system_class),
       {
-        label: !hubs.includes(systemId) ? 'Add Route' : 'Remove Route',
+        // Alliance Map theme (7 Dec 2026): the row says what it does (Wanderer's words: Add Route / Remove Route)
+        label: !hubs.includes(systemId)
+          ? isAlliance
+            ? 'Add to Routes Window (visible to all)'
+            : 'Add Route'
+          : isAlliance
+            ? 'Remove from Routes Window (visible to all)'
+            : 'Remove Route',
         icon: !hubs.includes(systemId) ? (
           <MapAddIcon className="mr-1 relative left-[-2px]" />
         ) : (

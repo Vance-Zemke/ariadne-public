@@ -2,6 +2,7 @@ import * as React from 'react';
 import { useCallback, useRef, useState } from 'react';
 import { ContextMenu } from 'primereact/contextmenu';
 import { Commands, OutCommand } from '@/hooks/Mapper/types/mapHandlers.ts';
+import { dockDest } from '@/hooks/Mapper/components/map/allianceDockDest.ts'; // Alliance Map theme
 import { WaypointSetContextHandler } from '@/hooks/Mapper/components/contexts/types.ts';
 import { ctxManager } from '@/hooks/Mapper/utils/contextManager.ts';
 import { SolarSystemStaticInfoRaw } from '@/hooks/Mapper/types';
@@ -108,7 +109,7 @@ export const useContextMenuSystemInfoHandlers = () => {
         character_eve_ids: charIds,
         add_to_beginning: fromBeginning,
         clear_other_waypoints: clearWay,
-        destination_id: destination,
+        destination_id: clearWay ? dockDest(destination) : destination, // Alliance Map theme: Jita = the station
       },
     });
     setSystem(undefined);

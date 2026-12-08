@@ -24,6 +24,7 @@ const checkboxes: { label: string; propName: keyof RoutesFlagsType }[] = [
   { label: 'Avoid Pochven', propName: 'avoid_pochven' },
   { label: 'Avoid Edencom systems', propName: 'avoid_edencom' },
   { label: 'Avoid Triglavian systems', propName: 'avoid_triglavian' },
+  { label: 'End at trade hub station', propName: 'dock_at_hub' }, // Alliance Map (7 Dec 2026)
 ];
 
 export const RoutesSettingsDialog = ({ visible, setVisible }: RoutesSettingsDialog) => {

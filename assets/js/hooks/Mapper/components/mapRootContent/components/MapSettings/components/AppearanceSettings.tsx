@@ -1,6 +1,7 @@
 // Alliance Map theme — Map settings → Appearance tab.
 // Sliders for box size, outline, text, line thickness, foot size and Signatures window text,
 // like the Settings window of the earlier EVE Dash Map. Saved in this browser only (interface settings).
+import { previewPing } from '@/hooks/Mapper/components/map/alliancePing';
 import { useCallback, useMemo, useState } from 'react';
 import { useMapRootState } from '@/hooks/Mapper/mapRootProvider';
 import { AvailableThemes } from '@/hooks/Mapper/mapRootProvider/types.ts';
@@ -72,6 +73,8 @@ export const AppearanceSettings = () => {
   // value = null puts that one setting back to its default
   const setValue = useCallback(
     (key: AllianceAppearanceKey, value: number | null) => {
+      // the message sound's volume slider plays the sound at the volume it is moved to
+      if (key === 'msgSoundVol' && value != null) previewPing(value);
       setInterfaceSettings(prev => {
         const next = { ...(prev.allianceAppearance ?? {}) };
         if (value === null) delete next[key];

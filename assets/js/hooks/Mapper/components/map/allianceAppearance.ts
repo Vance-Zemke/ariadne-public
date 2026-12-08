@@ -43,6 +43,9 @@ export type AllianceAppearance = {
   flashBubble: number;
   hoverInfoSize: number;
   uiSize: number;
+  msgSound: number;
+  msgSoundVol: number;
+  msgVoice: number;
   showWhArrows: number;
   whArrowSize: number;
   whArrowThick: number;
@@ -1065,6 +1068,44 @@ export const ALLIANCE_APPEARANCE_FIELDS: AllianceAppearanceField[] = [
     step: 5,
     def: 80,
     unit: '%',
+  },
+  // 8 Dec 2026: a soft ping with every message that appears on a map; off until ticked
+  {
+    key: 'msgSound',
+    group: 'Windows',
+    label: 'Play a sound with on-screen messages',
+    help: 'A short chime when a waypoint or the destination is reached, or the next part of a route begins.',
+    min: 0,
+    max: 1,
+    step: 1,
+    def: 0,
+    unit: '',
+    checkbox: true,
+  },
+  {
+    key: 'msgSoundVol',
+    group: 'Windows',
+    label: 'Message sound volume',
+    help: 'How loud the sound is.',
+    min: 5,
+    max: 100,
+    step: 5,
+    def: 40,
+    unit: '%',
+    needs: 'msgSound',
+  },
+  {
+    key: 'msgVoice',
+    group: 'Windows',
+    label: 'Add the spoken words',
+    help: 'After the sound a voice says "Waypoint reached". At the destination: "Autopilot disabled, waypoint reached".',
+    min: 0,
+    max: 1,
+    step: 1,
+    def: 1,
+    unit: '',
+    checkbox: true,
+    needs: 'msgSound',
   },
   {
     key: 'sigText',

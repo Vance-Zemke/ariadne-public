@@ -44,6 +44,7 @@ export const DEFAULT_ROUTES_SETTINGS: RoutesType = {
   include_cruise: true,
   include_thera: true,
   include_turnur: true, // Alliance Map (3 Dec 2026)
+  dock_at_hub: true, // Alliance Map (7 Dec 2026)
   avoid_1h: false, // Alliance Map (28 Nov 2026): these two replace include_eol
   avoid_imm: true,
   avoid_wormholes: false,

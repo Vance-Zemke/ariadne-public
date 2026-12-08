@@ -8,6 +8,64 @@ export type AllianceChangeDay = { date: string; changes: AllianceChange[] };
 
 export const ALLIANCE_CHANGELOG: AllianceChangeDay[] = [
   {
+    date: '8 Dec 2026',
+    changes: [
+      {
+        title: 'Add waypoints to your route',
+        text: 'While a route is shown, right-click a system on either map or a name on the route strip and pick Add waypoint: In front, At end, or Add waypoint (most efficient journey), which puts it where it adds the fewest jumps. The route strip, the route guide on both maps and EVE get the whole journey. On the route strip a waypoint has the label Waypoint 1, 2 and so on and the last system has the label Destination; the cross after a label takes it off the journey. On the region map a waypoint has a blue pin with its number and the destination a green pin with a D. Waypoints last for this route only.',
+      },
+      {
+        title: 'Sounds',
+        text: 'A short chime when your character reaches a waypoint or the destination, or when the next part of a route in parts begins. At a waypoint and at the destination a voice follows it. Switch it on with the Sounds button on the top bar of either map, or in Map settings, Appearance, Windows: Play a sound with on-screen messages, Message sound volume and Add the spoken words. It starts switched off.',
+      },
+      {
+        title: 'Clear route button is easier to see',
+        text: 'The Clear route and Cancel route buttons on the route strip are brighter.',
+      },
+      {
+        title: 'Avoid a system on your route',
+        text: 'While a route is shown, right-click a system on either map or a name on the route strip and pick Avoid system (this route only). The route goes round that system, and a route that is set in EVE is sent again. The avoided systems are listed on the route strip under the heading Avoided systems (only for this route), each with a cross to take it off, and an avoided system has a no-entry sign on the region map. The list is forgotten when the route is cleared or finished.',
+      },
+      {
+        title: 'Wormhole class and storms on the route strip',
+        text: 'The blue First / Next box now says the class of the wormhole system you splash into, in front of its name, in that class colour. The class column of the route strip uses the class colours too. A system on the route that is in a storm shows the storm cloud and the storm type after its name, with the effects in the rollover (when Show storms is ticked).',
+      },
+      {
+        title: 'Signatures window shows the wormhole class again',
+        text: 'A wormhole signature whose type leads to one class only shows that class after the type again in the Signatures window, also after the destination has been picked.',
+      },
+      {
+        title: 'Rolling Assistant: wider wormhole type list',
+        text: 'The Wormhole type drop-down of the Rolling Assistant is as wide as its longest row, so no row is cut off.',
+      },
+    ],
+  },
+  {
+    date: '7 Dec 2026',
+    changes: [
+      {
+        title: 'Routes to a station or structure from your assets',
+        text: 'Right-click a station or structure name in the Assets search window or in Full Asset Details to get Show route here and Set route now. The station rows in the menu Assets in this system open the same two choices. The route ends at that station: the last row of the route strip shows an outline square and the station name, and when you arrive in the last system the blue box says Dock at with the station name. This also works for a structure in a wormhole system.',
+      },
+      {
+        title: 'Routes end at the trade hub station',
+        text: 'A route or destination that ends in Jita, Amarr, Dodixie, Rens or Hek now takes you to the main trade station there, not only to the system. The last row of the route strip shows the station as an outline square with its short name, for example Jita 4-4 CNAP Trade hub. To switch it off, untick End at trade hub station, the last row of the Routes settings.',
+      },
+      {
+        title: 'Right-click for routes in more places',
+        text: 'Right-click a system name on the route strip, or a system name in the Routes, User Routes and Routes By windows, to get Show route here and Set route now, the same as on the maps.',
+      },
+      {
+        title: 'Add to Routes Window',
+        text: 'The menu row Add Route is now called Add to Routes Window (visible to all), because that is what it does: it adds the system to the list in the Routes window that everyone on the map sees. In that window a system with a custom name now shows its own name first.',
+      },
+      {
+        title: 'Quick links box stays on the screen',
+        text: 'On the region map the User routes quick links box can no longer end up below the edge of the screen after it was dragged.',
+      },
+    ],
+  },
+  {
     date: '6 Dec 2026',
     changes: [
       {

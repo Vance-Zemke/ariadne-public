@@ -14,6 +14,7 @@ export type SystemViewStandaloneStatic = Pick<
 export type SystemViewStandaloneProps = {
   hideRegion?: boolean;
   customName?: string;
+  nameBeforeCustom?: boolean; // Alliance Map theme (7 Dec 2026): "J123456 Custom name"
   nameClassName?: string;
   compact?: boolean;
   onContextMenu?(e: MouseEvent, systemId: string): void;
@@ -27,6 +28,7 @@ export const SystemViewStandalone = ({
   nameClassName,
   hideRegion,
   customName,
+  nameBeforeCustom,
   class_title,
   system_class,
   solar_system_name,
@@ -58,6 +60,9 @@ export const SystemViewStandalone = ({
       className={clsx(classes.SystemViewRoot, 'flex gap-1 text-gray-400', className)}
     >
       <span className={clsx(classTitleColor)}>{class_title}</span>
+      {nameBeforeCustom && customName && customName !== solar_system_name && (
+        <span className="text-gray-200 whitespace-nowrap">{solar_system_name}</span>
+      )}
       <span
         className={clsx(
           'text-gray-200 whitespace-nowrap',

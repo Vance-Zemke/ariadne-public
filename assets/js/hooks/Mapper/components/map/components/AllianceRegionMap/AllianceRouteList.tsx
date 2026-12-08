@@ -1,3 +1,11 @@
+import {
+  dockDest,
+  dockLastWp,
+  endStationFor,
+  getEndStation,
+  setEndStation,
+} from '@/hooks/Mapper/components/map/allianceDockDest.ts';
+import type { EndStation } from '@/hooks/Mapper/components/map/allianceDockDest.ts';
 // Alliance Map theme - the route list (16 Nov 2026): the planned route down the left side, its parts, the
 // low-sec / null-sec warning box and the sending to EVE. Lifted out of the region map (AllianceRegionMap.tsx) so
 // the wormhole map can show the same list; every text and look is as it was there.
@@ -10,6 +18,9 @@ import { MenuItem } from 'primereact/menuitem';
 import { PrimeIcons } from 'primereact/api';
 import { OutCommand } from '@/hooks/Mapper/types/mapHandlers';
 import clsx from 'clsx';
+import { WORMHOLE_CLASS_STYLES } from '@/hooks/Mapper/components/map/constants';
+import { stormPills, stormTip, useStorms } from '../AllianceStorms/allianceStorms';
+import { AllianceStormIcon } from '../AllianceStorms/AllianceStormIcon';
 import { WdButton } from '@/hooks/Mapper/components/ui-kit';
 import { getBackgroundClass, getShapeClass } from '@/hooks/Mapper/components/map/helpers';
 import { isKnownSpace } from '@/hooks/Mapper/components/map/helpers/isKnownSpace';
@@ -23,6 +34,7 @@ import { readShortest, useStripRoute, writeShortest } from './allianceRouteStrip
 import { KspaceData, secKind, secShown } from './allianceKspaceData';
 import { useKspaceStats, zkillUrl } from './allianceRegionStats';
 import classes from './AllianceRegionMap.module.scss';
+import { useAllianceWhRouteMenu } from './allianceWhRouteMenu';
 import { parseEnds } from '../AllianceEnds/allianceEnds';
 import { fmtSince } from '../AllianceEnds/AllianceConnectionEnds';
 import { gateIso, gateMarkKey, useGateMarks } from './allianceGateMarks';
@@ -45,9 +57,15 @@ import {
   restOfPart,
   setAutoFlash,
   setRouteActions,
+  getRouteActions,
+  addStopAtEnd,
+  routeDestNow,
+  reachNoteNow,
   setRouteDest,
   setRouteDestAll,
   setRouteMade,
+  removeLater,
+  insertLater,
   setWhRoute,
   setPartWatches,
   StripPart,
@@ -60,6 +78,8 @@ import {
   useRouteDest,
   watchPath,
 } from './allianceRoute';
+import { AllianceAvoidList, useAvoidOnlyThisRoute } from './allianceAvoid';
+import { useLaterLegs } from './allianceStops';
 
 const readLS = (key: string) => {
   try {
@@ -209,15 +229,30 @@ type StripProps = {
 
 export const useAllianceRouteList = ({
   data,
-  flashMe,
+  flashMe: flashRaw,
   showMenu,
   followedId,
   showSystem,
   showWhSystem,
 }: RouteListOpts) => {
+  // a waypoint was just reached: its message stays as the first lines of the messages that follow it
+  // quietSend: the rest of the journey is being sent again because a waypoint was reached: that send says nothing
+  const quietSend = useRef(0);
+  const flashMe: RouteListOpts['flashMe'] = (text, ms, good) => {
+    if (Date.now() < quietSend.current) {
+      if (text === 'Finding the route…') return;
+      if (text.startsWith('Follow the instructions in the blue box.')) {
+        quietSend.current = 0;
+        return;
+      }
+    }
+    const r = reachNoteNow();
+    if (r && !text.startsWith(r)) flashRaw(`${r}\n${text}`, ms, good ?? true);
+    else flashRaw(text, ms, good);
+  };
   const {
     data: { characters, userCharacters, mainCharacterEveId, connections, systems: mapSystems },
-    storedSettings: { settingsRoutes, interfaceSettings: menuIfs },
+    storedSettings: { settingsRoutes, settingsRoutesUpdate, interfaceSettings: menuIfs },
     outCommand,
   } = useMapRootState();
   // the menu is drawn outside the map's theme box, so the colours come from the theme setting
@@ -226,6 +261,13 @@ export const useAllianceRouteList = ({
   const menuSendClass = menuIfs.theme === AvailableThemes.allianceDark ? classes.MenuSendDark : classes.MenuSendLight;
   // the planned route: destination + which pilot (the route strip asks Wanderer's route service for the route itself)
   const routeDest = useRouteDest();
+  // 8 Dec 2026: "Avoid system" is for this route only
+  useAvoidOnlyThisRoute();
+  // a route to ANOTHER destination starts with nothing avoided: emptied here, before the new route is asked for
+  const avoidOnlyFor = (dest: string) => {
+    if (routeDest && !routeDest.arrived && routeDest.dest === dest) return;
+    settingsRoutesUpdate(p => (p.avoid?.length ? { ...p, avoid: [] } : p));
+  };
   const route = useMemo((): RouteInfo | null => {
     if (!routeDest || !data) return null;
     const pilot = routePilotOf(routeDest, characters, userCharacters, mainCharacterEveId);
@@ -272,6 +314,32 @@ export const useAllianceRouteList = ({
     connKey,
   );
   const stripPath = strip.route?.path;
+  // 8 Dec 2026, "Add waypoint": the rest of the journey after the stop the route is going to now. The route list,
+  // the lines on both maps and the kills show the whole journey; everything sent to EVE is still only stripPath
+  const laterLegs = useLaterLegs(shortest, connKey);
+  const laterIds = useMemo(() => {
+    const out: string[] = [];
+    for (const leg of laterLegs.legs) {
+      if (!leg.path) break;
+      out.push(...leg.path.slice(1));
+    }
+    return out;
+  }, [laterLegs.legs]);
+  // the waypoints EVE gets for each later part ("+" in the list): only while everything up to there is gates
+  const laterWps = useMemo(() => {
+    const out: Set<string>[] = [];
+    let ok = !!stripPath && !!data && stripPath.every((s, i) => i === 0 || isGate(data, stripPath[i - 1], s));
+    for (const leg of laterLegs.legs) {
+      const p = leg.path;
+      ok = ok && !!data && !!p && p.every((s, i) => !!data.systems[s] && (i === 0 || isGate(data, p[i - 1], s)));
+      out.push(new Set(ok && data && p ? stripWaypoints(data, p) : []));
+    }
+    return out;
+  }, [laterLegs.legs, data, stripPath]);
+  const wholePath = useMemo(
+    () => (stripPath && laterIds.length ? [...stripPath, ...laterIds] : stripPath),
+    [stripPath, laterIds],
+  );
   // what "Set route in EVE" sends: the gate parts only (EVE's autopilot can't fly through wormholes)
   const stripWps = useMemo(() => (stripPath && data ? stripWaypoints(data, stripPath) : []), [stripPath, data]);
   // 10 Nov 2026: wormhole jumps cut the route into gate parts; with 2 or more, the route is sent to EVE one part
@@ -383,8 +451,8 @@ export const useAllianceRouteList = ({
   // 17 Nov 2026: the wormhole map marks the connections this route goes through
   const hasDest = !!routeDest;
   useEffect(() => {
-    setWhRoute(hasDest ? stripWPath : null, shortest ? 'red' : 'blue');
-  }, [hasDest, stripWPath, shortest]);
+    setWhRoute(hasDest ? [...stripWPath, ...laterIds] : null, shortest ? 'red' : 'blue');
+  }, [hasDest, stripWPath, laterIds, shortest]);
   const stripOnIdx = partOfLoc(stripPartList, stripFrom);
   // the part the character is on and that can be sent now (not yet sent, its box not closed with the cross)
   const stripReadyIdx =
@@ -476,6 +544,15 @@ export const useAllianceRouteList = ({
   };
   const goTip = (id: string) =>
     `<g>Shows ${sysName(id)} on the ${data?.systems[id] ? 'region map' : 'wormhole map'}</g>`;
+  // 8 Dec 2026: storms on the systems of the route (the same data and "Show storms" tick box as the maps)
+  const storms = useStorms(outCommand);
+  // 8 Dec 2026: a wormhole system's class in the map's own class colour ("C3"); nothing for a k-space system
+  const whClassOf = (id: string) => {
+    const st = strip.route?.statics[id];
+    if (!st || isKnownSpace(st.system_class) || !st.class_title) return null;
+    const css = WORMHOLE_CLASS_STYLES[String(st.system_class)] ?? '';
+    return { title: st.class_title, color: css.startsWith('eve-wh-type-color-') ? `var(--${css})` : undefined };
+  };
   const linkName = (id: string) => (
     <span
       className={classes.SysLink}
@@ -684,10 +761,11 @@ export const useAllianceRouteList = ({
             character_eve_ids: [pilotId],
             add_to_beginning: false,
             clear_other_waypoints: i === 0,
-            destination_id: wps[i],
+            destination_id: dockLastWp(wps, i, stripDestId),
           },
         });
       }
+      await sendLaterToEve([pilotId]);
       setRouteMade(shortest ? 'red' : 'blue', wps);
       note(
         `Sent to EVE: ${wps.map(sysName).join(', ')}. Now and then EVE may fly a slightly different way between waypoints (rare)`,
@@ -735,7 +813,7 @@ export const useAllianceRouteList = ({
               character_eve_ids: g.ids,
               add_to_beginning: false,
               clear_other_waypoints: i === 0,
-              destination_id: g.sub.wps[i],
+              destination_id: dockLastWp(g.sub.wps, i, dest),
             },
           });
         }
@@ -1045,12 +1123,52 @@ export const useAllianceRouteList = ({
   // character is on it); no wormhole = the destination, as before. No answer within 8 s = the destination, as before.
   // item 11 (12 Nov 2026): chars = "All characters": through wormholes part 1 goes to every one of them
   const nowAsk = useRef<{ charId: string; dest: string; at: number; chars?: string[] } | null>(null);
+  // 8 Dec 2026, "Add waypoint": after the route to the first waypoint, the rest of the journey goes to EVE as more
+  // waypoints (added, nothing cleared), part by part, as far as it is all gates; the final one docks like a route end
+  const sendLaterToEve = async (ids: string[]) => {
+    const rd = routeDestNow();
+    if (!rd?.later?.length || !data || stripCrossesWh || !ids.length) return;
+    const seq = [rd.dest, ...rd.later];
+    const routes_settings = { ...settingsRoutes, path_type: shortest ? 'shortest' : 'secure' };
+    try {
+      for (let i = 1; i < seq.length; i++) {
+        const res = (await outCommand({
+          type: OutCommand.getAllianceRoute,
+          data: { from: seq[i - 1], to: seq[i], routes_settings },
+        })) as { success?: boolean; systems?: (number | string)[] } | undefined;
+        const path = res?.success ? (res.systems ?? []).map(String) : [];
+        if (path.length < 2 || !path.every((s, k) => !!data.systems[s] && (k === 0 || isGate(data, path[k - 1], s))))
+          return;
+        const wps = stripWaypoints(data, path);
+        if (wps[wps.length - 1] !== seq[i]) wps.push(seq[i]);
+        for (let k = 0; k < wps.length; k++) {
+          await outCommand({
+            type: OutCommand.setAutopilotWaypoint,
+            data: {
+              character_eve_ids: ids,
+              add_to_beginning: false,
+              clear_other_waypoints: false,
+              destination_id: i === seq.length - 1 && k === wps.length - 1 ? dockDest(wps[k]) : wps[k],
+            },
+          });
+        }
+      }
+    } catch (e) {
+      console.error('Ariadne: could not send the later waypoints to EVE', e);
+    }
+  };
   const sendDestNow = async (ids: string[], dest: string, name: string, text?: string) => {
     try {
       await outCommand({
         type: OutCommand.setAutopilotWaypoint,
-        data: { character_eve_ids: ids, add_to_beginning: false, clear_other_waypoints: true, destination_id: dest },
+        data: {
+          character_eve_ids: ids,
+          add_to_beginning: false,
+          clear_other_waypoints: true,
+          destination_id: dockDest(dest),
+        },
       });
+      await sendLaterToEve(ids);
       markSent(dest, ids);
       // 18 Nov 2026: every message after a route is set starts the same way and stays the same time
       flashMe(`Follow the instructions in the blue box.\n${text ?? `The route is sent to ${name}.`}`, 6000);
@@ -1069,10 +1187,11 @@ export const useAllianceRouteList = ({
             character_eve_ids: [charId],
             add_to_beginning: false,
             clear_other_waypoints: i === 0,
-            destination_id: wps[i],
+            destination_id: dockLastWp(wps, i, routeDest?.dest),
           },
         });
       }
+      await sendLaterToEve([charId]);
       markSent(routeDest?.dest ?? wps[wps.length - 1], [charId]);
       flashMe(`Follow the instructions in the blue box.\nThe route is sent to ${name}.`, 6000);
     } catch {
@@ -1164,7 +1283,9 @@ export const useAllianceRouteList = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [strip, stripFrom, routeDest, route?.pilotId, stripCrossesWh, stripPartsNow, nowTick, data]);
   // "Show route here": only draws the route on the map; nothing is sent to EVE
-  const planRoute = (dest: string, charId: string) => {
+  const planRoute = (dest: string, charId: string, station?: EndStation | null) => {
+    avoidOnlyFor(dest);
+    setEndStation(station ?? null);
     // only shown, not set: the box appears without its animation
     nextGlintAt = 0;
     routeSetDest = null;
@@ -1175,7 +1296,18 @@ export const useAllianceRouteList = ({
   // 9 Nov 2026: "Set route now" sets the destination IN EVE straight away (like Wanderer's Set Destination) for
   // one character or for ALL online characters, and shows the route on the map for ONE character: that one, or
   // with All the followed one (the Follow character drop-down's pick, also when unticked); one route at a time
-  const setRouteNow = (dest: string, who: CharacterTypeRaw[], followed?: string | null) => {
+  const setRouteNow = (
+    dest: string,
+    who: CharacterTypeRaw[],
+    followed?: string | null,
+    station?: EndStation | null,
+    carry?: string[],
+  ) => {
+    // carry = the same route goes on to another system (a stop): its avoid list and end station stay
+    if (!carry) {
+      avoidOnlyFor(dest);
+      setEndStation(station ?? null);
+    }
     forgetSent();
     nextGlintAt = Date.now();
     routeSetDest = dest;
@@ -1183,7 +1315,7 @@ export const useAllianceRouteList = ({
     // bug 140: one character = wait for Wanderer's route, then send part 1 or the destination (see nowAsk)
     if (who.length === 1) {
       nowAsk.current = { charId: who[0].eve_id, dest, at: Date.now() };
-      setRouteDestAll(dest, who[0].eve_id, [who[0].eve_id]);
+      setRouteDestAll(dest, who[0].eve_id, [who[0].eve_id], carry);
       setNowTick(x => x + 1);
       flashMe('Finding the route…', 2500);
       return;
@@ -1196,13 +1328,137 @@ export const useAllianceRouteList = ({
       dest,
       shown.eve_id,
       who.map(c => c.eve_id),
+      carry,
     );
     setNowTick(x => x + 1);
     flashMe('Finding the route…', 2500);
   };
+  // 8 Dec 2026, "Add waypoint": the same route goes on to another system with these stops after it. A route that
+  // is SET is set again for the same characters, so EVE flies there too; a route that is only shown is shown
+  const goOn = (dest: string, later: string[]) => {
+    if (!routeDest || routeDest.arrived) return;
+    const ids = routeDest.all?.length ? routeDest.all : route?.pilotId ? [route.pilotId] : [];
+    const who = (characters ?? []).filter(
+      c => ids.includes(c.eve_id) && c.online && c.location?.solar_system_id != null,
+    );
+    if (routeIsSet && who.length) {
+      setRouteNow(dest, who, route?.pilotId, null, later);
+      return;
+    }
+    nextGlintAt = 0;
+    routeSetDest = null;
+    lastNextKey = null;
+    setRouteDest(dest, routeDest.charEveId, later);
+  };
+  const nextStop = () => {
+    const later = routeDest?.later;
+    if (!later?.length) return;
+    quietSend.current = Date.now() + 15000;
+    goOn(later[0], later.slice(1));
+  };
+  const stopFront = (sys: string) => {
+    if (!routeDest || routeDest.arrived || sys === routeDest.dest || sys === stripFrom) return;
+    goOn(sys, [routeDest.dest, ...(routeDest.later ?? [])]);
+  };
+  // "Add waypoint (most efficient journey)": the place among the waypoints (never after the destination) that adds
+  // the fewest jumps to the whole journey, counted with the route service like the route itself
+  const stopBest = async (sys: string) => {
+    if (!routeDest || routeDest.arrived || sys === stripFrom) return;
+    const seq = [routeDest.dest, ...(routeDest.later ?? [])];
+    if (seq.includes(sys)) return;
+    if (stripFrom == null) {
+      stopFront(sys);
+      return;
+    }
+    const routes_settings = { ...settingsRoutes, path_type: shortest ? 'shortest' : 'secure' };
+    const memo = new Map<string, Promise<number>>();
+    const jumps = (a: string, b: string) => {
+      const key = `${a}>${b}`;
+      let p = memo.get(key);
+      if (!p) {
+        p = (async () => {
+          try {
+            const res = (await outCommand({
+              type: OutCommand.getAllianceRoute,
+              data: { from: a, to: b, routes_settings },
+            })) as { success?: boolean; systems?: unknown[] } | undefined;
+            return res?.success && res.systems?.length ? res.systems.length - 1 : Infinity;
+          } catch {
+            return Infinity;
+          }
+        })();
+        memo.set(key, p);
+      }
+      return p;
+    };
+    flashMe('Finding the best place for the waypoint…', 2500);
+    let best = 0;
+    let bestAdd = Infinity;
+    for (let k = 0; k < seq.length; k++) {
+      const prev = k === 0 ? stripFrom : seq[k - 1];
+      const add = (await jumps(prev, sys)) + (await jumps(sys, seq[k])) - (await jumps(prev, seq[k]));
+      if (add < bestAdd) {
+        bestAdd = add;
+        best = k;
+      }
+    }
+    if (best === 0) stopFront(sys);
+    else {
+      insertLater(best - 1, sys);
+      redoIfSet();
+    }
+  };
+  // i counts the stops as the list shows them: 0 = the stop the route is going to now
+  // the waypoints after the first one changed: a route that is SET is set again, so EVE gets the new journey too
+  const redoIfSet = () => {
+    if (routeIsSet) setTimeout(() => getRouteActions()?.redoRoute(), 300);
+  };
+  const stopEnd = (sys: string) => {
+    addStopAtEnd(sys);
+    redoIfSet();
+  };
+  const dropEnd = () => {
+    const n = routeDest?.later?.length ?? 0;
+    if (!n || routeDest?.arrived) return;
+    removeLater(n - 1);
+    redoIfSet();
+  };
+  const dropStop = (i: number) => {
+    if (i === 0) nextStop();
+    else {
+      removeLater(i - 1);
+      redoIfSet();
+    }
+  };
+  // 7 Dec 2026: "Avoid system" changed the avoid list while a route is SET: the same route is set again for the same
+  // characters, so the new way round goes to EVE too (a route that is only shown just follows the new answer)
+  const redoRoute = () => {
+    if (!routeDest || routeDest.arrived || !routeIsSet) return;
+    const ids = routeDest.all?.length ? routeDest.all : route?.pilotId ? [route.pilotId] : [];
+    const who = (characters ?? []).filter(
+      c => ids.includes(c.eve_id) && c.online && c.location?.solar_system_id != null,
+    );
+    if (who.length) setRouteNow(routeDest.dest, who, route?.pilotId, getEndStation());
+  };
+  // 7 Dec 2026: a station picked for the end of a route is forgotten once the route goes somewhere else or is cleared
+  useEffect(() => {
+    const e = getEndStation();
+    if (e && e.sys !== routeDest?.dest && !routeDest?.later?.includes(e.sys)) setEndStation(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [routeDest?.dest, routeDest?.later?.join()]);
   // 17 Nov 2026: menus outside the route list (the wormhole map's system menu) start a route through these
   useEffect(() => {
-    setRouteActions({ planRoute, setRouteNow });
+    setRouteActions({
+      planRoute,
+      setRouteNow,
+      redoRoute,
+      nextStop,
+      stopFront,
+      stopBest: sys => void stopBest(sys),
+      stopEnd,
+      dropEnd,
+      dropStop,
+    });
     return () => setRouteActions(null);
   });
   // a click on a gate part: the blue NEXT box does its short flash; a part that was sent and is still being flown is
@@ -1218,6 +1474,19 @@ export const useAllianceRouteList = ({
       return k >= 0 && k < part.path.length - 1;
     });
     if (who.length) void sendPart(who, stripPartList, i, stripWPath);
+  };
+  // 7 Dec 2026: right-click a system name on the strip: "Show route here" / "Set route now", the same rows as
+  // a system's own menu on the maps
+  const [nameMenu, setNameMenu] = useState<{ id: string; e: ReactMouseEvent } | null>(null);
+  const getNameMenu = useAllianceWhRouteMenu(nameMenu?.id, true);
+  useEffect(() => {
+    if (nameMenu) showMenu(nameMenu.e, getNameMenu());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nameMenu]);
+  const openNameMenu = (e: ReactMouseEvent, id: string) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setNameMenu({ id, e });
   };
   // 10 Nov 2026: right-click a route part on the strip: choose which character gets it in EVE (like "Set route now")
   const openPartMenu = (e: ReactMouseEvent, idx: number) => {
@@ -1276,25 +1545,42 @@ export const useAllianceRouteList = ({
           ],
     );
   };
+  // 7 Dec 2026: a long station name at the end of the route makes the strip up to 25 % wider, so the system's own
+  // name is never cut (about 7 px a letter; 20 letters of name + station fit the usual width)
+  const endDock = routeDest && !routeDest.arrived ? endStationFor(routeDest.dest, settingsRoutes.dock_at_hub) : null;
+  const endLetters = endDock
+    ? (strip.route?.statics[routeDest!.dest]?.solar_system_name ?? sysName(routeDest!.dest)).length +
+      endDock.short.length +
+      (endDock.hub ? 10 : 0)
+    : 0;
+  // a route with waypoints gets the wider strip too: their labels and crosses sit after the names
+  const stripW = Math.round(
+    routeDest?.later?.length && !routeDest.arrived
+      ? STRIP_W * 1.25
+      : STRIP_W + Math.min(Math.max(endLetters - 20, 0) * 7, STRIP_W * 0.25),
+  );
   const renderStrip = ({ stripRef, stats, showRs }: StripProps) => (
     <div
       ref={stripRef}
       className={classes.Strip}
       data-al-fit-avoid
-      style={{ width: STRIP_W, position: 'relative', left: 0, minHeight: 0, pointerEvents: 'auto' }}
+      style={{ width: stripW, position: 'relative', left: 0, minHeight: 0, pointerEvents: 'auto' }}
       onPointerDown={e => e.stopPropagation()}
     >
       {routeDest && (
         <>
           <div className={classes.StripHead}>
             <div className={classes.StripTitle}>
-              Route to {route?.destName || sysName(routeDest.dest)}
+              Route to{' '}
+              {routeDest.later?.length && !routeDest.arrived
+                ? sysName(routeDest.later[routeDest.later.length - 1])
+                : route?.destName || sysName(routeDest.dest)}
               {route?.pilotName ? ` (${route.pilotName})` : ''}
             </div>
             <div className={classes.StripTop}>
               <span className={classes.StripJumps}>
                 {strip.route
-                  ? `${strip.route.path.length - 1} ${strip.route.path.length === 2 ? 'jump' : 'jumps'}`
+                  ? `${strip.route.path.length - 1 + laterIds.length} ${strip.route.path.length + laterIds.length === 2 ? 'jump' : 'jumps'}`
                   : ''}
                 {strip.loading && strip.route ? ' (updating…)' : ''}
               </span>
@@ -1344,7 +1630,11 @@ export const useAllianceRouteList = ({
                   </>
                 ) : (
                   <>
-                    Splash into {linkName(nextStep.id)} through{' '}
+                    Splash into{' '}
+                    {whClassOf(nextStep.id) && (
+                      <span style={{ color: whClassOf(nextStep.id)!.color }}>{whClassOf(nextStep.id)!.title} </span>
+                    )}
+                    {linkName(nextStep.id)} through{' '}
                     {sigFor(stripFrom, nextStep.id) ? (
                       <span className={classes.StripNextSig}>{sigFor(stripFrom, nextStep.id)}</span>
                     ) : (
@@ -1355,6 +1645,19 @@ export const useAllianceRouteList = ({
                 )}
               </div>
             )}
+            {/* 7 Dec 2026: arrived in the last system of a route that ends at a station: the last instruction */}
+            {!nextStep &&
+              routeDest.arrived &&
+              (() => {
+                const dock = endStationFor(routeDest.dest, settingsRoutes.dock_at_hub);
+                return dock ? (
+                  <div className={classes.StripNext}>
+                    <span className={classes.StripNextSheen} />
+                    <span className={classes.StripNextLabel}>Next</span>
+                    Dock at {dock.name}
+                  </div>
+                ) : null;
+              })()}
           </div>
           {routeBubbles.length > 0 && (
             <div className={classes.RouteBub}>
@@ -1399,8 +1702,12 @@ export const useAllianceRouteList = ({
                   const kills = k ? k[0] + k[1] : 0;
                   const known = !!st && isKnownSpace(st.system_class);
                   const kind = known ? secKind(parseFloat(st.security)) : null;
-                  const wp = !last && stripWps.includes(id);
+                  const wp = (!last || (!!routeDest.later?.length && !routeDest.arrived)) && stripWps.includes(id);
                   const row = clsx(last && classes.StripDest);
+                  // 7 Dec 2026: a route that ends at a station (a trade hub's, or one picked in the assets windows)
+                  // shows EVE's hollow box and the station
+                  const dock = last && i > 0 ? endStationFor(id, settingsRoutes.dock_at_hub) : null;
+                  const sHits = storms.on ? storms.hitsFor(id) : [];
                   return (
                     <Fragment key={`${i}-${id}`}>
                       <span
@@ -1416,19 +1723,59 @@ export const useAllianceRouteList = ({
                               classes.StripShape,
                               getBackgroundClass(st.system_class, st.security),
                               getShapeClass(st.system_class, st.triglavian_invasion_status),
+                              dock && classes.StripShapeHollow,
                             )}
-                            data-al-tip={shapeTip(st)}
+                            data-al-tip={dock ? `The route ends at\n${dock.name}` : shapeTip(st)}
                           />
                         )}
                       </span>
                       <span className={clsx(row, classes.StripName)}>
                         <span
-                          className={clsx(classes.StripNameText, classes.SysLink)}
+                          className={clsx(classes.StripNameText, classes.SysLink, dock && classes.StripNameFull)}
                           onClick={() => goSys(id)}
-                          data-al-tip={`${st?.region_name ? `${st.region_name}\n` : ''}${goTip(id)}`}
+                          onContextMenu={e => openNameMenu(e, id)}
+                          data-al-tip={`${st?.region_name ? `${st.region_name}\n` : ''}${goTip(id)}\n<g>Right-click for routes</g>`}
                         >
                           {st?.solar_system_name ?? sysName(id)}
                         </span>
+                        {/* 8 Dec 2026: a storm in this system: the cloud and the storm's type, the effects in the rollover */}
+                        {sHits.length > 0 && (
+                          <span className={classes.StripStorm} data-al-tip={stormTip(sHits)}>
+                            <AllianceStormIcon
+                              type={sHits[0].storm.type}
+                              strong={sHits[0].strong}
+                              width={16}
+                              height={15}
+                            />
+                            {stormPills(sHits).map(p => (
+                              <span
+                                key={p.text}
+                                className={classes.StripStormPill}
+                                style={{ background: p.bg, opacity: p.weak ? 0.75 : 1 }}
+                              >
+                                {p.text}
+                              </span>
+                            ))}
+                          </span>
+                        )}
+                        {dock && (
+                          <span className={classes.StripStation} data-al-tip={dock.name}>
+                            {dock.short}
+                            {dock.hub ? ' Trade hub' : ''}
+                          </span>
+                        )}
+                        {last && i > 0 && !!routeDest.later?.length && !routeDest.arrived && (
+                          <span className={classes.StripStopWrap}>
+                            <span className={classes.StripStopTag}>Waypoint 1</span>
+                            <span
+                              className={classes.RsAvoidX}
+                              onClick={() => getRouteActions()?.dropStop(0)}
+                              data-al-tip="Remove this waypoint"
+                            >
+                              ✕
+                            </span>
+                          </span>
+                        )}
                         {/* change 9 (11 Nov 2026): the system the character is in now */}
                         {id === stripFrom && (
                           <span className={classes.HereMark}>
@@ -1442,6 +1789,7 @@ export const useAllianceRouteList = ({
                           classes.StripSec,
                           kind === 'hs' ? classes.TextHs : kind === 'ls' ? classes.TextLs : kind ? classes.TextNs : '',
                         )}
+                        style={known ? undefined : { color: whClassOf(id)?.color }}
                       >
                         {st ? (known ? st.security : st.class_title) : ''}
                       </span>
@@ -1466,11 +1814,125 @@ export const useAllianceRouteList = ({
                     </Fragment>
                   );
                 })}
+                {/* 8 Dec 2026, "Add waypoint": the rest of the journey, stop by stop, to the final destination */}
+                {laterLegs.legs.map((leg, li) => {
+                  if (!leg.path)
+                    return (
+                      <span key={`leg-${li}`} className={classes.StripLegNone}>
+                        No route found from {sysName(leg.from)} to {sysName(leg.to)}
+                      </span>
+                    );
+                  const ids = leg.path.slice(1);
+                  const finalLeg = li === laterLegs.legs.length - 1;
+                  return ids.map((id, j) => {
+                    const st = laterLegs.statics[id];
+                    const end = j === ids.length - 1;
+                    const k = stats?.kills[id];
+                    const kills = k ? k[0] + k[1] : 0;
+                    const known = !!st && isKnownSpace(st.system_class);
+                    const kind = known ? secKind(parseFloat(st.security)) : null;
+                    const row = clsx(end && finalLeg && classes.StripDest);
+                    const dock = end && finalLeg ? endStationFor(id, settingsRoutes.dock_at_hub) : null;
+                    const sentWp = !(end && finalLeg) && !!laterWps[li]?.has(id);
+                    return (
+                      <Fragment key={`leg-${li}-${j}-${id}`}>
+                        <span
+                          className={clsx(row, classes.StripMark)}
+                          data-al-tip={sentWp ? 'Sent to EVE as a waypoint' : undefined}
+                        >
+                          {sentWp ? '+' : ''}
+                        </span>
+                        <span className={clsx(row, classes.StripShapeCell)}>
+                          {st && (
+                            <span
+                              className={clsx(
+                                classes.StripShape,
+                                getBackgroundClass(st.system_class, st.security),
+                                getShapeClass(st.system_class, st.triglavian_invasion_status),
+                                dock && classes.StripShapeHollow,
+                              )}
+                              data-al-tip={dock ? `The route ends at\n${dock.name}` : shapeTip(st)}
+                            />
+                          )}
+                        </span>
+                        <span className={clsx(row, classes.StripName)}>
+                          <span
+                            className={clsx(classes.StripNameText, classes.SysLink, dock && classes.StripNameFull)}
+                            onClick={() => goSys(id)}
+                            onContextMenu={e => openNameMenu(e, id)}
+                            data-al-tip={`${st?.region_name ? `${st.region_name}\n` : ''}${goTip(id)}\n<g>Right-click for routes</g>`}
+                          >
+                            {st?.solar_system_name ?? sysName(id)}
+                          </span>
+                          {dock && (
+                            <span className={classes.StripStation} data-al-tip={dock.name}>
+                              {dock.short}
+                              {dock.hub ? ' Trade hub' : ''}
+                            </span>
+                          )}
+                          {end && !finalLeg && (
+                            <span className={classes.StripStopWrap}>
+                              <span className={classes.StripStopTag}>Waypoint {li + 2}</span>
+                              <span
+                                className={classes.RsAvoidX}
+                                onClick={() => getRouteActions()?.dropStop(li + 1)}
+                                data-al-tip="Remove this waypoint"
+                              >
+                                ✕
+                              </span>
+                            </span>
+                          )}
+                          {end && finalLeg && (
+                            <span className={classes.StripStopWrap}>
+                              <span className={classes.StripStopTag}>Destination</span>
+                              <span
+                                className={classes.RsAvoidX}
+                                onClick={() => getRouteActions()?.dropEnd()}
+                                data-al-tip={
+                                  'Remove this destination\n<g>The last waypoint becomes the destination</g>'
+                                }
+                              >
+                                ✕
+                              </span>
+                            </span>
+                          )}
+                        </span>
+                        <span
+                          className={clsx(
+                            row,
+                            classes.StripSec,
+                            kind === 'hs'
+                              ? classes.TextHs
+                              : kind === 'ls'
+                                ? classes.TextLs
+                                : kind
+                                  ? classes.TextNs
+                                  : '',
+                          )}
+                          style={known ? undefined : { color: whClassOf(id)?.color }}
+                        >
+                          {st ? (known ? st.security : st.class_title) : ''}
+                        </span>
+                        <span className={clsx(row, classes.StripKills, kills > 0 && classes.RowKillsSome)}>
+                          <a
+                            className={classes.StripKillsLink}
+                            href={zkillUrl(id)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={e => e.stopPropagation()}
+                          >
+                            {kills}
+                          </a>
+                        </span>
+                      </Fragment>
+                    );
+                  });
+                })}
                 {(() => {
                   // total kills on the route, like a sum at the bottom (19 Oct 2026)
                   let ships = 0;
                   let pods = 0;
-                  for (const id of strip.route!.path) {
+                  for (const id of [...strip.route!.path, ...laterIds]) {
                     const k = stats?.kills[id];
                     if (k) {
                       ships += k[0];
@@ -1498,6 +1960,7 @@ export const useAllianceRouteList = ({
                 {strip.failed ? 'No route found with your Wanderer Routes settings' : 'Finding the route…'}
               </div>
             )}
+            {!routeDest.arrived && <AllianceAvoidList />}
           </div>
           <div className={classes.StripFoot}>
             {/* 10 Nov 2026: another character of yours is on a part it can be sent now: offer that part
@@ -1671,6 +2134,7 @@ export const useAllianceRouteList = ({
                 <WdButton
                   size="small"
                   icon="pi pi-times"
+                  className={classes.StripClearBtn}
                   label="Clear route"
                   severity="secondary"
                   onClick={clearRouteDest}
@@ -1695,6 +2159,7 @@ export const useAllianceRouteList = ({
                 <WdButton
                   size="small"
                   icon="pi pi-times"
+                  className={classes.StripClearBtn}
                   label={(routeDest.all?.length ?? 0) > 1 ? 'Cancel route for ALL characters' : 'Cancel route'}
                   severity="secondary"
                   outlined
@@ -1734,6 +2199,7 @@ export const useAllianceRouteList = ({
                 <WdButton
                   size="small"
                   icon="pi pi-times"
+                  className={classes.StripClearBtn}
                   label={
                     (routeDest.all?.length ?? 0) > 1
                       ? 'Clear route for ALL characters'
@@ -1974,9 +2440,10 @@ export const useAllianceRouteList = ({
     </>
   );
   return {
+    stripW,
     routeDest,
     shortest,
-    stripPath,
+    stripPath: wholePath,
     confirmOpen,
     setConfirmWhich,
     planRoute,

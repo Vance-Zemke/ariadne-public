@@ -30,6 +30,7 @@ import {
 import classes from './AllianceAssetsDetail.module.scss';
 import { isk, useFitWindows } from './AllianceFitWindows';
 import { AllianceSuitcases } from './AllianceSuitcases';
+import { useStationRouteMenu } from './allianceStationMenu';
 
 const NOTES = [
   'Shuttles not included in volume calculation',
@@ -50,10 +51,11 @@ type TablesProps = {
   toggleOpen?: (k: string) => void;
   wh?: boolean; // 13 Nov 2026: a wormhole system (freighters = suitcases only there)
   full?: boolean; // 5 Dec 2026 "Full Asset Details": nothing to tick, freighters are ships like any other
+  systemId?: string; // 7 Dec 2026: the system shown, for the station's right-click route menu
 };
 
 // the tables (the window and the printed copy)
-const Tables = ({ d, off, toggleOff, opened, toggleOpen, wh, full }: TablesProps) => {
+const Tables = ({ d, off, toggleOff, opened, toggleOpen, wh, full, systemId }: TablesProps) => {
   const t = detailTotals(d, off);
   const tick = (k: string) =>
     full ? null : toggleOff ? (
@@ -69,6 +71,7 @@ const Tables = ({ d, off, toggleOff, opened, toggleOpen, wh, full }: TablesProps
     ) : null;
   const shipsValue = d.hulls.reduce((a, h) => a + h.value, 0);
   const { seeFit, windows: fitWindows } = useFitWindows();
+  const stationMenu = useStationRouteMenu();
 
   return (
     <>
@@ -126,7 +129,23 @@ const Tables = ({ d, off, toggleOff, opened, toggleOpen, wh, full }: TablesProps
                       {tick(hullKey(h.id))}
                       <span className={clsx({ [classes.Freighter]: h.freighter && !full })}>{hullLabel(h)}</span>
                       {h.owner && (
-                        <span className={classes.Owner}>{[h.owner, h.place].filter(Boolean).join(', ')}</span>
+                        <span className={classes.Owner}>
+                          {h.owner}
+                          {h.place && ', '}
+                          {h.place &&
+                            (systemId && h.place_id ? (
+                              <span
+                                onContextMenu={e =>
+                                  stationMenu.open(e, { sys: systemId, id: h.place_id!, name: h.place! })
+                                }
+                                data-al-tip="<g>R click for Route options</g>"
+                              >
+                                {h.place}
+                              </span>
+                            ) : (
+                              h.place
+                            ))}
+                        </span>
                       )}
                       {(h.cargo_units ?? 0) > 0 && (
                         <span
@@ -163,6 +182,7 @@ const Tables = ({ d, off, toggleOff, opened, toggleOpen, wh, full }: TablesProps
       )}
 
       {fitWindows}
+      {stationMenu.menu}
 
       <div className={classes.Head}>Everything else</div>
       {d.groups.length === 0 && <div className={classes.Note}>None</div>}
@@ -411,6 +431,7 @@ export const AllianceAssetsDetail = () => {
               toggleOpen={k => setOpened(s => flip(s, k))}
               wh={Number(systemId) >= 31000000}
               full={!suit}
+              systemId={systemId}
             />
           )}
           <div className={classes.Buttons}>

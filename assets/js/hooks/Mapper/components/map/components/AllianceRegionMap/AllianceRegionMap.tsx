@@ -1,3 +1,4 @@
+import { dockDest, dockLastWp } from '@/hooks/Mapper/components/map/allianceDockDest.ts';
 // Alliance Map theme — dotlan-style k-space region map (18 Oct 2026).
 // Opened from a k-space system's right-click menu ("Zoom to map"); covers the wormhole map until
 // "Back to wormhole map" (or Esc). A view only: nothing here is saved or sent to the server.
@@ -107,6 +108,8 @@ import {
 } from './allianceRegionPings';
 import {
   clearRouteDest,
+  getRouteActions,
+  setReachNote,
   setRouteArrived,
   isGate,
   partNo,
@@ -143,6 +146,11 @@ import {
 import { AllianceStormIcon } from '../AllianceStorms/AllianceStormIcon'; // bug 89
 import { openAssetsSearch } from '../AllianceAssets/AllianceAssetsSearch'; // bug 150
 import { assetsInfoItems } from '../AllianceAssets/useAllianceAssetsMenu';
+import { useAllianceRouteRows } from './allianceWhRouteMenu';
+import { NoEntrySign, useAllianceAvoid } from './allianceAvoid';
+import { WaypointSign, useAllianceStops, useRouteEndId, useWaypointNumbers } from './allianceStops';
+import { playPing } from '../../alliancePing';
+import { AllianceSoundToggle } from '../../AllianceSoundToggle';
 
 const SCALE = 1.25; // same spread as the EVE Dash Map's region view
 const W = 166; // box size, same as the EVE Dash Map's region view
@@ -404,9 +412,10 @@ const readRsPos = (): { x: number; y: number } | null => {
   }
 };
 // keep the box's heading on the screen (also after the window gets smaller)
-const clampQuick = (x: number, y: number) => ({
-  x: Math.round(Math.max(0, Math.min(x, window.innerWidth - 80))),
-  y: Math.round(Math.max(0, Math.min(y, window.innerHeight - 30))),
+// 7 Dec 2026: the whole box stays on the screen (w, h = its size; before only a strip of it had to)
+const clampQuick = (x: number, y: number, w = 80, h = 30) => ({
+  x: Math.round(Math.max(0, Math.min(x, window.innerWidth - w))),
+  y: Math.round(Math.max(0, Math.min(y, window.innerHeight - h))),
 });
 const readArea = () => {
   const v = readLS(AREA_KEY);
@@ -473,12 +482,30 @@ const useRouteArrival = () => {
     if (!route || route.arrived) return;
     const c = routePilotOf(route, characters, userCharacters, mainCharacterEveId);
     if (!c?.online || String(c.location?.solar_system_id) !== route.dest) return;
+    // 8 Dec 2026, "Add waypoint": this was a stop: the route goes on to the next one
+    if (route.later?.length) {
+      const nameOf = (id: string) =>
+        kspaceDataNow()?.systems[id]?.[0] ?? getSystemStaticInfo(id)?.solar_system_name ?? '';
+      const here = nameOf(route.dest);
+      const next = nameOf(route.later[0]);
+      const reached = `${c.name} has reached a waypoint${here ? ` (${here})` : ''}${
+        next ? `\nThe route goes on to ${next}` : ''
+      }`;
+      setReachNote(reached);
+      setAutoFlash(reached, 5000, true);
+      playPing('waypoint');
+      const acts = getRouteActions();
+      if (acts) acts.nextStop();
+      else setRouteDest(route.later[0], route.charEveId, route.later.slice(1));
+      return;
+    }
     // 16 Nov 2026: say so in the middle of the screen (bigger, green)...
     const sys =
       kspaceDataNow()?.systems[route.dest]?.[0] ??
       getSystemStaticInfo(route.dest)?.solar_system_name ??
       (route.dest === String(THERA_ID) ? 'Thera' : '');
     setAutoFlash(`${c.name} has reached their destination${sys ? `\n(${sys})` : ''}`, ARRIVED_MS, true);
+    playPing('autopilot');
     setRouteArrived();
   }, [route, characters, userCharacters, mainCharacterEveId]);
   // ...then the finished route clears itself (nothing is sent to EVE); it used to stay until "Clear route" was clicked
@@ -523,6 +550,28 @@ const usePartArrival = () => {
   // change 12 (12 Nov 2026): a character a part was sent to arrives on a LATER part (e.g. out of Thera): that part
   // is sent to EVE by itself. The low-sec / null-sec warning already covered every part when the first was sent.
   const ws = usePartWatches();
+  // 8 Dec 2026: the character moved on to the next part of its route (gate part or wormhole part), so there is a new
+  // instruction: the chime
+  const partAt = useRef(new Map<string, number>());
+  useEffect(() => {
+    const data = kspaceDataNow();
+    if (!dest || !data) return;
+    for (const w of ws) {
+      if (w.dest !== dest) continue;
+      const c = (characters ?? []).find(x => x.eve_id === w.charId);
+      const l = c?.online ? c.location?.solar_system_id : null;
+      if (l == null) continue;
+      const path = watchPath(w);
+      const k = path.indexOf(String(l));
+      if (k < 0) continue;
+      const idx = showParts(data, path, w.parts).findIndex(p => k >= p.s && k < p.e);
+      if (idx < 0) continue;
+      const key = `${w.charId}|${w.dest}|${w.n ?? 0}`;
+      const before = partAt.current.get(key);
+      partAt.current.set(key, idx);
+      if (before != null && idx > before) playPing();
+    }
+  }, [dest, characters, ws]);
   const busy = useRef(new Set<string>());
   useEffect(() => {
     const data = kspaceDataNow();
@@ -559,7 +608,7 @@ const usePartArrival = () => {
                 character_eve_ids: [w.charId],
                 add_to_beginning: false,
                 clear_other_waypoints: i === 0,
-                destination_id: sub.wps[i],
+                destination_id: dockLastWp(sub.wps, i, w.dest),
               },
             });
           }
@@ -618,6 +667,20 @@ const RegionMap = ({ startId }: { startId: string }) => {
   // (per browser); double-click the heading = back to its normal place
   const [quickPos, setQuickPos] = useState(readQuickPos);
   const quickRef = useRef<HTMLDivElement>(null);
+  // 7 Dec 2026: the box's own size, so a remembered place can never leave part of it off the screen
+  const [quickSize, setQuickSize] = useState({ w: 200, h: 220 });
+  useEffect(() => {
+    const measure = () => {
+      const b = quickRef.current?.getBoundingClientRect();
+      if (b && b.width && b.height)
+        setQuickSize(s =>
+          Math.abs(s.w - b.width) < 1 && Math.abs(s.h - b.height) < 1 ? s : { w: b.width, h: b.height },
+        );
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  });
   const startQuickDrag = (e: ReactPointerEvent) => {
     if (e.button !== 0) return;
     const box = quickRef.current?.getBoundingClientRect();
@@ -1633,7 +1696,14 @@ const RegionMap = ({ startId }: { startId: string }) => {
   // the route list (16 Nov 2026): the planned route, its parts, the warning box and the sending to EVE live in
   // AllianceRouteList.tsx, so the wormhole map can show the same list. flashMe, the menu and the followed
   // character are defined further down, so they are handed over as functions
+  const assetRouteRows = useAllianceRouteRows(true);
+  // 7 Dec 2026: "Avoid system": the menu row and the mark on an avoided system
+  const { set: avoidSet, row: avoidRow } = useAllianceAvoid();
+  const stopRow = useAllianceStops().row;
+  const wpNo = useWaypointNumbers();
+  const wpEnd = useRouteEndId();
   const {
+    stripW,
     routeDest,
     shortest,
     stripPath,
@@ -2628,39 +2698,16 @@ const RegionMap = ({ startId }: { startId: string }) => {
       ];
     const s = assetsMenuBySys.get(sysId);
     if (!s) return [searchItem];
-    const own = (characters ?? []).filter(
-      c => (userCharacters ?? []).includes(c.eve_id) && c.online && c.location?.solar_system_id != null,
-    );
-    const send = (dest: string, label: string, list: CharacterTypeRaw[]) => async () => {
-      try {
-        await outCommand({
-          type: OutCommand.setAutopilotWaypoint,
-          data: {
-            character_eve_ids: list.map(c => c.eve_id),
-            add_to_beginning: false,
-            clear_other_waypoints: true,
-            destination_id: dest,
-          },
-        });
-        flashMe(`Destination set in EVE: ${label} (${list.map(c => c.name).join(', ')})`, 2500);
-      } catch {
-        flashMe('Could not set the destination in EVE', 2500);
-      }
-    };
-    const rows: MenuItem[] = s.places.map(p => {
-      const dest = p.kind === 'station' || p.kind === 'structure' ? p.id : sysId;
-      const label = `${p.name}: ${iskShort(p.total)}`;
-      if (own.length === 0) return { label, disabled: true };
-      if (own.length === 1) return { label, command: send(dest, p.name, own) };
-      return {
-        label,
-        items: [
-          { label: 'Set destination for:', disabled: true },
-          ...own.map(c => ({ label: c.name, command: send(dest, p.name, [c]) })),
-          { label: 'All of them', command: send(dest, p.name, own) },
-        ],
-      };
-    });
+    // 7 Dec 2026: a place opens "Show route here" / "Set route now"; the route ends at that station or structure
+    const rows: MenuItem[] = s.places.map(p => ({
+      label: `${p.name}: ${iskShort(p.total)}`,
+      items: assetRouteRows(
+        sysId,
+        (p.kind === 'station' || p.kind === 'structure') && p.name
+          ? { sys: sysId, id: String(p.id), name: p.name }
+          : null,
+      ),
+    }));
     return [
       searchItem,
       {
@@ -2673,15 +2720,7 @@ const RegionMap = ({ startId }: { startId: string }) => {
           s,
           assetsChars,
           assetsWho ? [] : (assets.reply?.characters ?? []).filter(c => !c.permission),
-          [
-            {
-              label: own.length
-                ? 'Click a place to set it as your destination'
-                : 'Set destination: none of your characters are online',
-              disabled: true,
-            },
-            ...rows,
-          ],
+          [{ label: 'Places here', disabled: true }, ...rows],
         ),
       },
     ];
@@ -2780,7 +2819,7 @@ const RegionMap = ({ startId }: { startId: string }) => {
               },
             ];
     if (onlyTop && afterRoute) {
-      setMenuItems([...top, { separator: true }, ...planItems, ...afterRoute]);
+      setMenuItems([...top, { separator: true }, ...planItems, stopRow(n.id), avoidRow(n.id), ...afterRoute]);
       showMenu(e);
       return;
     }
@@ -2789,6 +2828,8 @@ const RegionMap = ({ startId }: { startId: string }) => {
       nameItem(n.name),
       { separator: true },
       ...planItems,
+      stopRow(n.id),
+      avoidRow(n.id),
       ...assetsMenu(n.id, n.name), // bug 99
       ...pingMenu(n), // region map pings (28 Oct 2026)
       {
@@ -3191,7 +3232,7 @@ const RegionMap = ({ startId }: { startId: string }) => {
             character_eve_ids: list.map(c => c.eve_id),
             add_to_beginning: false,
             clear_other_waypoints: true,
-            destination_id: id,
+            destination_id: dockDest(id),
           },
         });
         flashMe(`Destination set in EVE: ${sysName(id)} (${list.map(c => c.name).join(', ')})`, 2500);
@@ -3792,7 +3833,13 @@ const RegionMap = ({ startId }: { startId: string }) => {
         )}
         style={style ?? trueSecStyle(n.sec)}
         transform={`translate(${n.x - bw / 2},${n.y - bh / 2})`}
-        data-al-tip={tip + assetsTip}
+        data-al-tip={
+          tip +
+          assetsTip +
+          (avoidSet.has(n.id) ? '\n<o>Your route avoids this system</o>' : '') +
+          (wpNo.has(n.id) ? `\n<o>Waypoint ${wpNo.get(n.id)} of your route</o>` : '') +
+          (wpEnd === n.id ? '\n<o>Destination of your route</o>' : '')
+        }
         data-al-pingbox={pinged ? n.id : undefined}
         onContextMenu={e =>
           wh
@@ -3838,6 +3885,10 @@ const RegionMap = ({ startId }: { startId: string }) => {
           />
         )}
         <rect className={classes.Box} width={bw} height={bh} rx={5} />
+        {/* 8 Dec 2026: on the avoid list: a big no-entry sign on the system (was: yellow dashes) */}
+        {avoidSet.has(n.id) && <NoEntrySign w={bw} h={bh} />}
+        {wpNo.has(n.id) && <WaypointSign w={bw} h={bh} n={wpNo.get(n.id)!} />}
+        {wpEnd === n.id && !wpNo.has(n.id) && <WaypointSign w={bw} h={bh} n="D" />}
         {/* bug 98: on the route — red / blue border inside the box edge, like the region boxes */}
         {onRoute && (
           <rect
@@ -3920,7 +3971,10 @@ const RegionMap = ({ startId }: { startId: string }) => {
       <div
         ref={ctrlRef}
         className={clsx(classes.Controls, 'fixed z-[50] pointer-events-none flex flex-col items-start gap-2')}
-        style={{ left: `calc(3.5rem + 8px + ${routeDest || (rsOpen && !rsPos) ? STRIP_W + 8 : 0}px)`, top: routeTop }}
+        style={{
+          left: `calc(3.5rem + 8px + ${routeDest || (rsOpen && !rsPos) ? (routeDest ? stripW : STRIP_W) + 8 : 0}px)`,
+          top: routeTop,
+        }}
         onPointerDown={e => e.stopPropagation()}
       >
         {data && quickLinks.length > 0 && (
@@ -3931,8 +3985,8 @@ const RegionMap = ({ startId }: { startId: string }) => {
               quickPos
                 ? {
                     position: 'fixed',
-                    left: clampQuick(quickPos.x, quickPos.y).x,
-                    top: clampQuick(quickPos.x, quickPos.y).y,
+                    left: clampQuick(quickPos.x, quickPos.y, quickSize.w, quickSize.h).x,
+                    top: clampQuick(quickPos.x, quickPos.y, quickSize.w, quickSize.h).y,
                   }
                 : undefined
             }
@@ -4014,15 +4068,19 @@ const RegionMap = ({ startId }: { startId: string }) => {
         >
           {/* line 1: Back + the map controls (18 Oct 2026) */}
           {/* the same filled green and button look as the wormhole map's "Region map" button (AllianceRegionMapButton) */}
-          <button
-            type="button"
-            className="flex items-center gap-1.5 h-7 px-2.5 border border-green-500 bg-green-700 text-white text-[13px] font-semibold rounded hover:bg-green-600 cursor-pointer"
-            onClick={closeRegionMap}
-            data-al-tip={'Back to the wormhole map\n<g>Esc works too</g>'}
-          >
-            <i className="pi pi-arrow-left text-[12px]" />
-            <span>Back to wormhole map</span>
-          </button>
+          <span className="relative inline-flex">
+            {/* 8 Dec 2026: "Sounds": at the same spot of the screen as on the wormhole map's top row */}
+            <AllianceSoundToggle place="same" />
+            <button
+              type="button"
+              className="flex items-center gap-1.5 h-7 px-2.5 border border-green-500 bg-green-700 text-white text-[13px] font-semibold rounded hover:bg-green-600 cursor-pointer"
+              onClick={closeRegionMap}
+              data-al-tip={'Back to the wormhole map\n<g>Esc works too</g>'}
+            >
+              <i className="pi pi-arrow-left text-[12px]" />
+              <span>Back to wormhole map</span>
+            </button>
+          </span>
           {prevRegion && (
             <WdButton
               size="small"
@@ -4845,7 +4903,12 @@ const RegionMap = ({ startId }: { startId: string }) => {
                   )}
                   style={trueSecStyle(n.sec)}
                   transform={`translate(${n.x - W / 2},${n.y - H / 2})`}
-                  data-al-tip={tip}
+                  data-al-tip={
+                    tip +
+                    (avoidSet.has(n.id) ? '\n<o>Your route avoids this system</o>' : '') +
+                    (wpNo.has(n.id) ? `\n<o>Waypoint ${wpNo.get(n.id)} of your route</o>` : '') +
+                    (wpEnd === n.id ? '\n<o>Destination of your route</o>' : '')
+                  }
                   data-al-pingbox={pinged ? n.id : undefined}
                   onContextMenu={e => openMenu(e, n)}
                   onClick={e => {
@@ -4875,6 +4938,10 @@ const RegionMap = ({ startId }: { startId: string }) => {
                     />
                   )}
                   <rect className={classes.Box} width={W} height={H} rx={5} />
+                  {/* 8 Dec 2026: on the avoid list: a big no-entry sign on the system (was: yellow dashes) */}
+                  {avoidSet.has(n.id) && <NoEntrySign w={W} h={H} />}
+                  {wpNo.has(n.id) && <WaypointSign w={W} h={H} n={wpNo.get(n.id)!} />}
+                  {wpEnd === n.id && !wpNo.has(n.id) && <WaypointSign w={W} h={H} n="D" />}
                   {/* bug 89: a faint swirl in the storm's colour behind the text (strong storm = stronger) */}
                   {sHits.length > 0 && (
                     <image
@@ -5790,7 +5857,11 @@ const RegionMap = ({ startId }: { startId: string }) => {
                 {ROUTE_TICKS.map(({ label, prop, tip }) => (
                   <label
                     key={prop}
-                    className={clsx(classes.RsTick, prop === 'avoid_1h' && classes.RsGap)}
+                    className={clsx(
+                      classes.RsTick,
+                      prop === 'avoid_1h' && classes.RsGap,
+                      prop === 'dock_at_hub' && classes.RsYellow,
+                    )}
                     data-al-tip={tip ?? RS_TIP}
                   >
                     <input

@@ -49,6 +49,7 @@ export type DetailHull = {
   own?: string | null;
   owner?: string;
   place?: string | null; // the station or structure it is in
+  place_id?: string | null; // 7 Dec 2026: its own number (right-click it for routes)
   fit?: string;
   // the same fit for the fit window: sections (hull, each rack, each bay) of rows; n = the line, v = its ISK,
   // m = the module's kind (faction / deadspace / officer / abyssal) when it has one

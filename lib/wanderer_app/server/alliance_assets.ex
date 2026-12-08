@@ -478,6 +478,8 @@ defmodule WandererApp.Server.AllianceAssets do
                owner: owner,
                # the station or structure the ship is in
                place: info.name,
+               # 7 Dec 2026: its own number, so the browser can end a route there
+               place_id: if(info.kind in ["station", "structure"], do: to_string(place)),
                volume: v,
                value: val,
                freighter: f,
@@ -714,6 +716,7 @@ defmodule WandererApp.Server.AllianceAssets do
                   own: hull.own,
                   owner: hull.owner,
                   place: hull.place,
+                  place_id: Map.get(hull, :place_id),
                   fit: hull.fit,
                   fit_rows: hull.fit_rows,
                   count: 1,
@@ -726,6 +729,8 @@ defmodule WandererApp.Server.AllianceAssets do
             character: who,
             place: Map.get(l, :name),
             kind: Map.get(l, :kind, "other"),
+            # 7 Dec 2026: the station's or structure's own number, so the browser can end a route there
+            place_id: if(Map.get(l, :kind) in ["station", "structure"], do: to_string(place)),
             system_id: sys_id && to_string(sys_id),
             system: sys_id && Map.get(sys_names, sys_id),
             inside: inside_text(word, ptype && with_own_name(Map.get(names, ptype, "Item type #{ptype}"), pname))
@@ -1365,6 +1370,7 @@ defmodule WandererApp.Server.AllianceAssets do
           own: h.own,
           owner: h.owner,
           place: h.place,
+          place_id: Map.get(h, :place_id),
           fit: h.fit,
           fit_rows: h.fit_rows,
           count: 1,

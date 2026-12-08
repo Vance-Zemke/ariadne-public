@@ -7,6 +7,7 @@ import { getSystemById } from '@/hooks/Mapper/helpers/getSystemById';
 import { runRedo, runUndo, StepDone, UndoEntry, useUndoLists } from './allianceUndoStore';
 import { isUndoRestoredPair, setUndoMapState } from './allianceUndoMap';
 import { AllianceRegionMapButton } from '../AllianceRegionMap/AllianceRegionMapButton'; // bug 24
+import { AllianceSoundToggle } from '../../AllianceSoundToggle';
 import { AvailableThemes } from '@/hooks/Mapper/mapRootProvider/types.ts';
 import { backToMyMapZoom, useMapZoomPercent, useMyMapZoom } from '../AllianceZoom/AllianceZoom';
 
@@ -139,6 +140,11 @@ export const AllianceUndoButton = () => {
   return (
     <div className="fixed top-2 left-1/2 -translate-x-1/2 z-[50] pointer-events-auto" style={{ marginLeft: -shift }}>
       <div ref={rowRef} className="relative flex">
+        {/* 8 Dec 2026: "Sounds", one system's width to the left of "Region map"; placed outside the row's own
+            width, so the row's buttons stay where they are */}
+        <span className="absolute right-full top-0 mr-[110px]">
+          <AllianceSoundToggle place="row" />
+        </span>
         <AllianceRegionMapButton /> {/* bug 24: "Region map" button, left of Undo, Alliance themes only */}
         <button
           type="button"

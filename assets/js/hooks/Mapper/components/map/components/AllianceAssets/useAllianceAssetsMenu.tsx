@@ -6,9 +6,7 @@ import clsx from 'clsx';
 import { MenuItem } from 'primereact/menuitem';
 import { PrimeIcons } from 'primereact/api';
 import { useMapRootState } from '@/hooks/Mapper/mapRootProvider';
-import { useToast } from '@/hooks/Mapper/ToastProvider';
-import { OutCommand } from '@/hooks/Mapper/types/mapHandlers';
-import { CharacterTypeRaw } from '@/hooks/Mapper/types';
+import { useAllianceRouteRows } from '@/hooks/Mapper/components/map/components/AllianceRegionMap/allianceWhRouteMenu';
 import { getSystemStaticInfo } from '@/hooks/Mapper/mapRootProvider/hooks/useLoadSystemStatic';
 import {
   AssetChar,
@@ -124,8 +122,6 @@ const row = (content: ReactNode, o: RowOpts = {}) => ({
   ),
 });
 
-const isWh = (systemId: string) => Number(systemId) >= 31000000;
-
 // bug 112: "1,250,000 m³"
 const m3 = (v: number) => `${Math.round(v).toLocaleString('en-US')} m³`;
 
@@ -211,39 +207,13 @@ export const assetsInfoItems = (
 };
 
 export const useAllianceAssetsMenu = (systemId: string | undefined, isAlliance: boolean) => {
-  const {
-    outCommand,
-    data: { characters, userCharacters },
-  } = useMapRootState();
-  const { show } = useToast();
+  const { outCommand } = useMapRootState();
   // asks the server each time a card menu opens (systemId is cleared when the menu closes)
   const wanted = useSyncExternalStore(subscribeAsked, getAsked);
   const { reply, pending, refresh } = useAllianceAssets(outCommand, isAlliance && wanted && !!systemId);
 
-  const send = useCallback(
-    (dest: string, label: string, list: CharacterTypeRaw[]) => async () => {
-      try {
-        await outCommand({
-          type: OutCommand.setAutopilotWaypoint,
-          data: {
-            character_eve_ids: list.map(c => c.eve_id),
-            add_to_beginning: false,
-            clear_other_waypoints: true,
-            destination_id: dest,
-          },
-        });
-        show({
-          severity: 'success',
-          summary: 'Destination set in EVE',
-          detail: `${label} (${list.map(c => c.name).join(', ')})`,
-          life: 3000,
-        });
-      } catch {
-        show({ severity: 'error', summary: 'Could not set the destination in EVE', life: 3000 });
-      }
-    },
-    [outCommand, show],
-  );
+  // 7 Dec 2026: a place's row opens "Show route here" / "Set route now", like everywhere else
+  const routeRows = useAllianceRouteRows(isAlliance);
 
   return useCallback((): MenuItem[] => {
     if (!isAlliance || !systemId) return [];
@@ -260,7 +230,6 @@ export const useAllianceAssetsMenu = (systemId: string | undefined, isAlliance: 
       );
     if (!reply) return readingRow;
     if (!reply.enabled) return one('Assets: not set up on this server', { dim: true });
-    const wh = isWh(systemId);
 
     const withPerm = chosenChars(reply, '');
     const noPerm = reply.characters.filter(c => !c.permission);
@@ -314,39 +283,22 @@ export const useAllianceAssetsMenu = (systemId: string | undefined, isAlliance: 
       ];
     }
 
-    // places: k-space = click to set destination in EVE (the station / structure itself, so EVE takes you to its
-    // undock); wormhole space = shown only (EVE can't set a wormhole system as destination)
-    const own = (characters ?? []).filter(
-      c => (userCharacters ?? []).includes(c.eve_id) && c.online && c.location?.solar_system_id != null,
-    );
+    // places: each opens "Show route here" / "Set route now"; the route ends at that station or structure
     const placeLabel = (p: AssetSpot) => (
       <>
         <span className={classes.Place}>{p.name}</span> — {isk(p.total)}
       </>
     );
-    const placeRows: MenuItem[] = here.places.map(p => {
-      if (wh) return row(placeLabel(p), { tip: "<g>EVE can't set a wormhole system as a destination</g>" });
-      const dest = p.kind === 'station' || p.kind === 'structure' ? p.id : systemId;
-      if (own.length === 0)
-        return row(placeLabel(p), { tip: '<g>None of your characters are online, so no destination can be set</g>' });
-      if (own.length === 1) return { ...row(placeLabel(p)), command: send(dest, p.name, own) };
-      return {
-        ...row(placeLabel(p), { arrow: true }),
-        items: [
-          { label: 'Set destination for:', disabled: true },
-          ...own.map(c => ({ label: c.name, command: send(dest, p.name, [c]) })),
-          { label: 'All of them', command: send(dest, p.name, own) },
-        ],
-      };
-    });
-    const placeHead: MenuItem = {
-      label: wh
-        ? 'Places here'
-        : own.length
-          ? 'Click a place to set it as your destination'
-          : 'Set destination: none of your characters are online',
-      disabled: true,
-    };
+    const placeRows: MenuItem[] = here.places.map(p => ({
+      ...row(placeLabel(p), { arrow: true }),
+      items: routeRows(
+        systemId,
+        (p.kind === 'station' || p.kind === 'structure') && p.name
+          ? { sys: systemId, id: String(p.id), name: p.name }
+          : null,
+      ),
+    }));
+    const placeHead: MenuItem = { label: 'Places here', disabled: true };
 
     return [
       {
@@ -364,5 +316,5 @@ export const useAllianceAssetsMenu = (systemId: string | undefined, isAlliance: 
         ],
       },
     ];
-  }, [isAlliance, wanted, systemId, reply, pending, characters, userCharacters, send, refresh]);
+  }, [isAlliance, wanted, systemId, reply, pending, routeRows, refresh]);
 };

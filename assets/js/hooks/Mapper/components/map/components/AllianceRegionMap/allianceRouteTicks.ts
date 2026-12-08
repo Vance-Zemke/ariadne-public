@@ -31,6 +31,11 @@ export const ROUTE_TICKS: { label: string; prop: keyof Omit<RoutesType, 'path_ty
   { label: 'Avoid Pochven', prop: 'avoid_pochven' },
   { label: 'Avoid Edencom systems', prop: 'avoid_edencom' },
   { label: 'Avoid Triglavian systems', prop: 'avoid_triglavian' },
+  {
+    label: 'End at trade hub station',
+    prop: 'dock_at_hub',
+    tip: 'A route ending in Jita, Amarr, Dodixie, Rens or Hek takes you to its main trade station',
+  },
 ];
 export const RS_TIP = "Changes the route straight away\n<g>Shared with Wanderer's Routes settings window</g>";
 
@@ -46,5 +51,7 @@ export const normalizeRoutesSettings = (raw: RoutesType): RoutesType => {
     avoid_imm: typeof raw.avoid_imm === 'boolean' ? raw.avoid_imm : true,
     // 3 Dec 2026: settings saved before "Include Turnur connections" existed start with it ticked
     include_turnur: typeof raw.include_turnur === 'boolean' ? raw.include_turnur : true,
+    // 7 Dec 2026: settings saved before "End at trade hub station" existed start with it ticked
+    dock_at_hub: typeof raw.dock_at_hub === 'boolean' ? raw.dock_at_hub : true,
   };
 };

@@ -11,6 +11,7 @@ import { applyMigrations, extractData } from '@/hooks/Mapper/mapRootProvider/mig
 import { LS_KEY, LS_KEY_LEGASY } from '@/hooks/Mapper/mapRootProvider/version.ts';
 import { useAllianceNebulaOnce } from '@/hooks/Mapper/mapRootProvider/hooks/useAllianceNebulaOnce.ts';
 import { normalizeRoutesSettings } from '@/hooks/Mapper/components/map/components/AllianceRegionMap/allianceRouteTicks.ts';
+import { setDockAtHub } from '@/hooks/Mapper/components/map/allianceDockDest.ts'; // Alliance Map theme
 
 const EMPTY_OBJ = {};
 
@@ -60,6 +61,7 @@ export const useMapUserSettings = ({ map_slug }: MapRootData, outCommand: OutCom
   );
   // Alliance Map: settings saved before "Avoid <1Hr" / "Avoid IMM and IMM?" existed
   const settingsRoutes = useMemo(() => normalizeRoutesSettings(settingsRoutesRaw), [settingsRoutesRaw]);
+  useEffect(() => setDockAtHub(settingsRoutes.dock_at_hub), [settingsRoutes.dock_at_hub]); // Alliance Map (7 Dec 2026)
   const [settingsRoutesBy, settingsRoutesByUpdate] = useSettingsValueAndSetter(
     mapUserSettings,
     setMapUserSettings,

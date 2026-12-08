@@ -561,14 +561,19 @@
   .rl-ddbtn.rl-fixed::after {
     display: none;
   }
+  // 8 Dec 2026: as wide as its longest row (rows were cut off), lined up on the box's right end so it stays inside the window
   .rl-ddlist {
     position: absolute;
     z-index: 5;
-    left: 0;
+    left: auto;
     right: 0;
+    min-width: 100%;
+    width: max-content;
+    max-width: calc(100vw - 32px);
     top: calc(100% + 4px);
     max-height: 320px;
     overflow-y: auto;
+    overflow-x: hidden;
     background: #0d141c;
     border: 1px solid #2c3d52;
     border-radius: 6px;
