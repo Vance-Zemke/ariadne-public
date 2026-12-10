@@ -13,6 +13,7 @@ import {
 } from '@/hooks/Mapper/components/ui-kit';
 import { pickPilotAlliance } from '@/hooks/Mapper/components/map/components/AllianceRegionMap/allianceRegionStore'; // Alliance Map theme
 import { WdCharStateWrapper } from '@/hooks/Mapper/components/characters/components/WdCharStateWrapper.tsx';
+import { useAllianceFollowedEveId } from '@/hooks/Mapper/components/map/components/AllianceRegionMap/useAllianceFollowedEveId'; // Alliance Map theme
 
 interface CharactersProps {
   data: CharacterTypeRaw[];
@@ -20,6 +21,7 @@ interface CharactersProps {
 
 export const Characters = ({ data }: CharactersProps) => {
   const [parent] = useAutoAnimate();
+  const followed = useAllianceFollowedEveId(); // Alliance Map theme: box round the followed character's portrait
 
   const {
     outCommand,
@@ -80,6 +82,13 @@ export const Characters = ({ data }: CharactersProps) => {
                 '!border-0',
               )}
             />
+            {/* Alliance Map theme (9 Dec 2026): the box sits inside the portrait, never past its edge */}
+            {followed?.id === character.eve_id && (
+              <span
+                className="absolute inset-0 rounded-[3px] pointer-events-none z-20"
+                style={{ boxShadow: `inset 0 0 0 2px ${followed.colour}` }}
+              />
+            )}
           </WdCharStateWrapper>
         </WdTooltipWrapper>
       </li>

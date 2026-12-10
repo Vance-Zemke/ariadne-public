@@ -21,6 +21,9 @@ defmodule WandererApp.Server.AllianceKspaceStats do
 
   @stats :al_kspace_stats
   @zkb :al_kspace_zkb
+  # who and what was killed, for the kill list of one system (same kills as @zkb)
+  @zkb_km :al_kspace_zkb_km
+  @list_max 40
 
   @window_ms :timer.minutes(60)
   # zKillboard asks: at most 15 requests/second per address (we stay near 8), and 6 s after "no new kill yet"
@@ -120,6 +123,130 @@ defmodule WandererApp.Server.AllianceKspaceStats do
     end
   end
 
+  # The kills of the last 60 minutes in these systems, newest first (at most @list_max), in the shape of
+  # Wanderer's own kill rows. Empty while the zKillboard reader is not live (the counts then come from EVE,
+  # which has no list).
+  def kills_list(system_ids) when is_list(system_ids) do
+    ids = system_ids |> Enum.map(&to_int/1) |> Enum.reject(&is_nil/1) |> MapSet.new()
+
+    if MapSet.size(ids) > 0 and zkb_live?(lookup(:zkb_status, %{})) do
+      cutoff = now_ms() - @window_ms
+
+      rows =
+        @zkb_km
+        |> :ets.select([{{:"$1", :"$2", :"$3", :"$4"}, [{:>=, :"$2", cutoff}], [{{:"$1", :"$2", :"$3", :"$4"}}]}])
+        |> Enum.filter(fn {_kid, _t, sys, _info} -> MapSet.member?(ids, sys) end)
+        |> Enum.sort_by(fn {_kid, t, _sys, _info} -> -t end)
+        |> Enum.take(@list_max)
+
+      names = names_for(rows)
+      Enum.map(rows, fn row -> kill_row(row, names) end)
+    else
+      []
+    end
+  rescue
+    _ -> []
+  end
+
+  def kills_list(system_id), do: kills_list([system_id])
+
+  defp kill_row({kid, t, sys, i}, names) do
+    nm = fn kind, id, field -> names |> Map.get({kind, id}, %{}) |> Map.get(field) end
+
+    %{
+      killmail_id: kid,
+      solar_system_id: sys,
+      kill_time: t |> DateTime.from_unix!(:millisecond) |> DateTime.to_iso8601(),
+      victim_char_id: i.v_char,
+      victim_char_name: nm.(:char, i.v_char, :name),
+      victim_corp_id: i.v_corp,
+      victim_corp_ticker: nm.(:corp, i.v_corp, :ticker),
+      victim_corp_name: nm.(:corp, i.v_corp, :name),
+      victim_alliance_id: i.v_alli,
+      victim_alliance_ticker: nm.(:alli, i.v_alli, :ticker),
+      victim_alliance_name: nm.(:alli, i.v_alli, :name),
+      victim_ship_type_id: i.v_ship,
+      victim_ship_name: nm.(:type, i.v_ship, :name),
+      final_blow_char_id: i.f_char,
+      final_blow_char_name: nm.(:char, i.f_char, :name),
+      final_blow_corp_id: i.f_corp,
+      final_blow_corp_ticker: nm.(:corp, i.f_corp, :ticker),
+      final_blow_corp_name: nm.(:corp, i.f_corp, :name),
+      final_blow_alliance_id: i.f_alli,
+      final_blow_alliance_ticker: nm.(:alli, i.f_alli, :ticker),
+      final_blow_alliance_name: nm.(:alli, i.f_alli, :name),
+      final_blow_ship_type_id: i.f_ship,
+      final_blow_ship_name: nm.(:type, i.f_ship, :name),
+      attacker_count: i.attackers,
+      total_value: i.value,
+      npc: i.npc
+    }
+  end
+
+  # names from EVE for every character, corporation, alliance and ship in the rows; each is asked once and kept
+  defp names_for(rows) do
+    keys =
+      rows
+      |> Enum.flat_map(fn {_kid, _t, _sys, i} ->
+        [
+          {:char, i.v_char},
+          {:corp, i.v_corp},
+          {:alli, i.v_alli},
+          {:type, i.v_ship},
+          {:char, i.f_char},
+          {:corp, i.f_corp},
+          {:alli, i.f_alli},
+          {:type, i.f_ship}
+        ]
+      end)
+      |> Enum.filter(fn {_kind, id} -> is_integer(id) end)
+      |> Enum.uniq()
+
+    {known, unknown} =
+      Enum.reduce(keys, {%{}, []}, fn key, {known, unknown} ->
+        case :ets.lookup(@stats, {:name, key}) do
+          [{_, v}] -> {Map.put(known, key, v), unknown}
+          _ -> {known, [key | unknown]}
+        end
+      end)
+
+    unknown
+    |> Task.async_stream(fn key -> {key, name_of(key)} end,
+      max_concurrency: 8,
+      timeout: 6_000,
+      on_timeout: :kill_task
+    )
+    |> Enum.reduce(known, fn
+      {:ok, {key, %{} = v}}, acc ->
+        :ets.insert(@stats, {{:name, key}, v})
+        Map.put(acc, key, v)
+
+      _, acc ->
+        acc
+    end)
+  end
+
+  defp name_of({kind, id}) do
+    try do
+      got =
+        case kind do
+          :char -> WandererApp.Esi.get_character_info(id)
+          :corp -> WandererApp.Esi.get_corporation_info(id)
+          :alli -> WandererApp.Esi.get_alliance_info(id)
+          :type -> WandererApp.Esi.get_type_info(id)
+        end
+
+      case got do
+        {:ok, %{"name" => name} = info} when is_binary(name) -> %{name: name, ticker: info["ticker"]}
+        _ -> nil
+      end
+    rescue
+      _ -> nil
+    catch
+      _, _ -> nil
+    end
+  end
+
   defp zkb_live?(%{ready: true, last_contact: t}) when is_integer(t),
     do: now_ms() - t < :timer.minutes(2)
 
@@ -152,6 +279,7 @@ defmodule WandererApp.Server.AllianceKspaceStats do
   def init(_opts) do
     :ets.new(@stats, [:named_table, :public, :set, read_concurrency: true])
     :ets.new(@zkb, [:named_table, :public, :set, read_concurrency: true])
+    :ets.new(@zkb_km, [:named_table, :public, :set, read_concurrency: true])
     # pings on the region map (WandererAppWeb.AllianceRegionPingsEventHandler) — this process just owns the table
     :ets.new(:al_region_pings, [:named_table, :public, :set])
     # bug 99 assets (WandererApp.Server.AllianceAssets) — small summaries + prices, memory only
@@ -255,6 +383,7 @@ defmodule WandererApp.Server.AllianceKspaceStats do
   def handle_info(:prune, state) do
     cutoff = now_ms() - @window_ms - :timer.minutes(5)
     :ets.select_delete(@zkb, [{{:_, :"$1", :_, :_}, [{:<, :"$1", cutoff}], [true]}])
+    :ets.select_delete(@zkb_km, [{{:_, :"$1", :_, :_}, [{:<, :"$1", cutoff}], [true]}])
     Process.send_after(self(), :prune, :timer.minutes(1))
     {:noreply, state}
   end
@@ -587,9 +716,30 @@ defmodule WandererApp.Server.AllianceKspaceStats do
     if is_integer(kid) and is_integer(sys) and is_integer(victim["character_id"]) and
          t > now_ms() - @window_ms - :timer.minutes(5) do
       :ets.insert(@zkb, {kid, t, sys, victim["ship_type_id"] in @pods})
+      :ets.insert(@zkb_km, {kid, t, sys, km_info(km, esi, victim)})
     end
 
     :ok
+  end
+
+  defp km_info(km, esi, victim) do
+    attackers = if is_list(esi["attackers"]), do: esi["attackers"], else: []
+    blow = Enum.find(attackers, List.first(attackers) || %{}, fn a -> a["final_blow"] == true end)
+    zkb = if is_map(km["zkb"]), do: km["zkb"], else: %{}
+
+    %{
+      v_char: victim["character_id"],
+      v_corp: victim["corporation_id"],
+      v_alli: victim["alliance_id"],
+      v_ship: victim["ship_type_id"],
+      f_char: blow["character_id"],
+      f_corp: blow["corporation_id"],
+      f_alli: blow["alliance_id"],
+      f_ship: blow["ship_type_id"],
+      attackers: length(attackers),
+      value: zkb["totalValue"],
+      npc: zkb["npc"] == true
+    }
   end
 
   def km_time(km) do

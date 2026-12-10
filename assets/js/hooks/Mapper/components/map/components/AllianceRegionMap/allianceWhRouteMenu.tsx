@@ -15,6 +15,25 @@ import type { EndStation } from '../../allianceDockDest.ts';
 import { useAllianceAvoid } from './allianceAvoid';
 import { useAllianceStops } from './allianceStops';
 
+// 10 Dec 2026, his words: "if you Rclick it it CLOSES the next layer of menu, click again it opens it. i think
+// clicking the menu option should not close it". A click (or right-click) on a menu row whose own small menu is
+// already open did nothing useful: PrimeReact closes that small menu again. On the Ariadne themes that click is
+// now ignored, so the small menu stays open. Caught on the way down (capture), before PrimeReact sees it.
+const keepSubmenuOpen = (e: MouseEvent) => {
+  if (!document.querySelector('.alliance-theme, .alliance-dark-theme')) return;
+  const t = e.target as Element | null;
+  const content = t?.closest?.('.p-contextmenu .p-menuitem-content');
+  const li = content?.parentElement;
+  if (!li || !li.classList.contains('p-menuitem-active') || !li.querySelector(':scope > .p-submenu-list')) return;
+  e.stopPropagation();
+  e.preventDefault();
+};
+if (typeof document !== 'undefined' && !(window as unknown as { __alKeepSub?: boolean }).__alKeepSub) {
+  (window as unknown as { __alKeepSub?: boolean }).__alKeepSub = true;
+  document.addEventListener('click', keepSubmenuOpen, true);
+  document.addEventListener('contextmenu', keepSubmenuOpen, true);
+}
+
 // the same two rows as on the region map's system menu: a route to this wormhole system, in parts (the wormhole
 // jumps are done by hand); the route list shows down the left side of the wormhole map
 // 7 Dec 2026: station = the route ends at that station or structure (the assets windows' right-click menu)
@@ -113,7 +132,11 @@ export const useAllianceRouteRows = (on: boolean) => {
   return useCallback(
     (systemId: string, station?: EndStation | null): MenuItem[] => {
       const rows = routeRows(systemId, station);
-      return on && !station ? [...rows, stopRow(systemId), avoidRow(systemId)] : rows;
+      // 10 Dec 2026, his order: "Set route now" first, then "Add waypoint" (when shown), then "Show route here",
+      // then "Avoid system"
+      if (rows.length !== 2) return on && !station ? [...rows, stopRow(systemId), avoidRow(systemId)] : rows;
+      const [show, set] = rows;
+      return on && !station ? [set, stopRow(systemId), show, avoidRow(systemId)] : [set, show];
     },
     [routeRows, avoidRow, stopRow, on],
   );

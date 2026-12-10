@@ -267,6 +267,9 @@ defmodule WandererAppWeb.MapSystemsEventHandler do
         _ -> :none
       end
 
+    # Alliance Map theme: a Home is set, removed or named only by a role that may lock systems
+    value = al_home_value(key_atom, value, map_id, solar_system_id, user_permissions)
+
     if can_update_system?(key_atom, user_permissions) do
       apply(WandererApp.Map.Server, method_atom, [
         map_id,
@@ -372,6 +375,23 @@ defmodule WandererAppWeb.MapSystemsEventHandler do
 
   defp can_update_system?(:locked, %{lock_system: false} = _user_permissions), do: false
   defp can_update_system?(_key, _user_permissions), do: true
+
+  # Alliance Map theme: from any other role the labels keep the Home mark and Home Name the system has now
+  defp al_home_value(:labels, value, _map_id, _solar_system_id, %{lock_system: true}), do: value
+
+  defp al_home_value(:labels, value, map_id, solar_system_id, _user_permissions) do
+    old_labels =
+      case WandererApp.Map.find_system_by_location(map_id, %{
+             solar_system_id: "#{solar_system_id}" |> String.to_integer()
+           }) do
+        %{labels: labels} -> labels
+        _ -> nil
+      end
+
+    WandererApp.Server.AllianceHome.keep(old_labels, value)
+  end
+
+  defp al_home_value(_key, value, _map_id, _solar_system_id, _user_permissions), do: value
 
   defp update_system_positions(_map_id, []), do: :ok
 

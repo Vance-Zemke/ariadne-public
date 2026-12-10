@@ -9,6 +9,7 @@
 // (A "last place opened" memory was tried first and dropped — just the list each time.)
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { noteMapBtnPos } from './allianceMapBtnPos';
 import clsx from 'clsx';
 import { useMapRootState } from '@/hooks/Mapper/mapRootProvider';
 import { AvailableThemes } from '@/hooks/Mapper/mapRootProvider/types.ts';
@@ -30,7 +31,7 @@ import { hubStartId } from './allianceHubView';
 import classes from './AllianceRegionMap.module.scss';
 
 const BTN =
-  'flex items-center gap-1.5 h-7 px-2.5 border border-green-500 bg-green-700 text-white text-[13px] font-semibold rounded hover:bg-green-600 cursor-pointer';
+  'flex items-center gap-1.5 h-7 px-2.5 border border-[#b4c5ff] bg-[#8aa7ff] text-[#0b1026] text-[13px] font-semibold rounded hover:bg-[#a3baff] cursor-pointer';
 const HEAD = 'px-[10px] pt-[6px] pb-[2px] text-[11px] font-bold uppercase tracking-wide text-stone-500';
 
 type Hit = { kind: 'chain' | 'hub' | 'region' | 'system'; id: string; name: string; sub: string };
@@ -85,6 +86,18 @@ export const AllianceRegionMapButton = () => {
   } = useMapRootState();
   const isAlliance =
     interfaceSettings.theme === AvailableThemes.alliance || interfaceSettings.theme === AvailableThemes.allianceDark;
+  // 10 Dec 2026: note where the button is on the screen, for the region map's "Back to wormhole map" button
+  const posRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const note = () => noteMapBtnPos(posRef.current?.getBoundingClientRect());
+    note();
+    const t = setInterval(note, 1000);
+    window.addEventListener('resize', note);
+    return () => {
+      clearInterval(t);
+      window.removeEventListener('resize', note);
+    };
+  }, [isAlliance]);
   const isDark = interfaceSettings.theme === AvailableThemes.allianceDark;
 
   // bug 59 (2 Nov 2026): pilot portrait clicked while on the wormhole map. Follow me ticked = that pilot is
@@ -309,6 +322,7 @@ export const AllianceRegionMapButton = () => {
   return (
     <span className="relative mr-16">
       <button
+        ref={posRef}
         type="button"
         onClick={onClick}
         className={BTN}

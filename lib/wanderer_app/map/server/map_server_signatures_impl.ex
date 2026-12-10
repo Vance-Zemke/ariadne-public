@@ -92,7 +92,7 @@ defmodule WandererApp.Map.Server.SignaturesImpl do
     |> Enum.filter(&(&1.eve_id in updated_ids))
     |> Enum.each(fn existing ->
       update = Enum.find(updated_sigs, &(&1.eve_id == existing.eve_id))
-      apply_update_signature(map_id, existing, update)
+      apply_update_signature(map_id, existing, keep_first_character(existing, update))
     end)
 
     # 3. Additions & restorations
@@ -112,19 +112,27 @@ defmodule WandererApp.Map.Server.SignaturesImpl do
         existing ->
           # If signature already exists, update it instead of ignoring
           # This handles the case where frontend sends existing sigs as "added"
-          apply_update_signature(map_id, existing, sig)
+          apply_update_signature(map_id, existing, keep_first_character(existing, sig))
       end
     end)
 
     # 4. Activity tracking
-    if added_ids != [] do
+    # Alliance Map theme: a signature counts once, for the character who first added it.
+    # One that is put back, or sent again while the system still has it, is not counted again.
+    counted_ids =
+      added_params
+      |> Enum.reject(&(Map.get(&1, "al_restore") == true))
+      |> Enum.map(& &1["eve_id"])
+      |> Enum.reject(&Map.has_key?(existing_index, &1))
+
+    if counted_ids != [] do
       track_activity(
         :signatures_added,
         map_id,
         system.solar_system_id,
         user_id,
         character_id,
-        added_ids
+        counted_ids
       )
     end
 
@@ -267,6 +275,13 @@ defmodule WandererApp.Map.Server.SignaturesImpl do
     sig
     |> MapSystemSignature.destroy!()
   end
+
+  # Alliance Map theme: the character who first added a signature stays on it, whoever sends it again
+  defp keep_first_character(%{character_eve_id: first}, update)
+       when not is_nil(first) and is_map(update),
+       do: Map.delete(update, :character_eve_id)
+
+  defp keep_first_character(_existing, update), do: update
 
   defp is_active_signature_for_target?(map_id, sig) do
     case MapSystem.read_by_map_and_solar_system(%{

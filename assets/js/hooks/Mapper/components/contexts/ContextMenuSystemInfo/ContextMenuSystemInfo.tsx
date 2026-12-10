@@ -160,6 +160,23 @@ export const ContextMenuSystemInfo: React.FC<ContextMenuSystemInfoProps> = ({
     const route = routes.find(x => x.destination?.toString() === systemId);
     const stationItems = route?.stations?.length ? getStationsMenu(route.stations) : [];
 
+    const hubRows: MenuItem[] = [
+      {
+        label: !hubs.includes(systemId)
+          ? isAlliance
+            ? 'Add to Routes Window (visible to all)'
+            : 'Add Route'
+          : isAlliance
+            ? 'Remove from Routes Window (visible to all)'
+            : 'Remove Route',
+        icon: !hubs.includes(systemId) ? (
+          <MapAddIcon className="mr-1 relative left-[-2px]" />
+        ) : (
+          <MapDeleteIcon className="mr-1 relative left-[-2px]" />
+        ),
+        command: onHubToggle,
+      },
+    ];
     return [
       {
         className: classes.FastActions,
@@ -178,28 +195,12 @@ export const ContextMenuSystemInfo: React.FC<ContextMenuSystemInfoProps> = ({
 
       { separator: true },
       ...getAlRouteMenu(), // Alliance Map theme
-      ...getJumpMenu(systemId, system.system_class),
-      ...getWaypointMenu(systemId, system.system_class),
+      // Alliance Map theme (9 Dec 2026): no "Waypoint" row, the older route rows last
+      ...(isAlliance
+        ? []
+        : [...getJumpMenu(systemId, system.system_class), ...getWaypointMenu(systemId, system.system_class)]),
       ...stationItems,
-      ...(toggleHubCommand
-        ? [
-            {
-              label: !hubs.includes(systemId)
-                ? isAlliance
-                  ? 'Add to Routes Window (visible to all)'
-                  : 'Add Route'
-                : isAlliance
-                  ? 'Remove from Routes Window (visible to all)'
-                  : 'Remove Route',
-              icon: !hubs.includes(systemId) ? (
-                <MapAddIcon className="mr-1 relative left-[-2px]" />
-              ) : (
-                <MapDeleteIcon className="mr-1 relative left-[-2px]" />
-              ),
-              command: onHubToggle,
-            },
-          ]
-        : []),
+      ...(toggleHubCommand && !isAlliance ? hubRows : []),
       ...(!systemOnMap
         ? [
             {
@@ -208,6 +209,9 @@ export const ContextMenuSystemInfo: React.FC<ContextMenuSystemInfoProps> = ({
               command: onAddSystem,
             },
           ]
+        : []),
+      ...(isAlliance
+        ? [{ separator: true }, ...getJumpMenu(systemId, system.system_class), ...(toggleHubCommand ? hubRows : [])]
         : []),
     ];
   }, [

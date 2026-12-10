@@ -45,6 +45,7 @@ export type AllianceAppearance = {
   uiSize: number;
   msgSound: number;
   msgSoundVol: number;
+  regionFitMax: number;
   msgVoice: number;
   showWhArrows: number;
   whArrowSize: number;
@@ -1053,6 +1054,22 @@ export const ALLIANCE_APPEARANCE_FIELDS: AllianceAppearanceField[] = [
     def: 1,
     unit: '',
     checkbox: true,
+  },
+  // ── Region map ──
+  // 10 Dec 2026: "Show whole region" zoomed small regions in too far (its only limit was 100%). Trial slider so
+  // the largest zoom was picked by hand; a small region then gets an empty dark border round it. Huge regions never
+  // reach the limit, so they don't change. He picked 65 % (fixed for everyone; to try again: remove `fixed`, add `trial`).
+  {
+    key: 'regionFitMax',
+    group: 'Region map: trial',
+    label: 'Show whole region: largest zoom',
+    help: 'How far "Show whole region" may zoom in. Lower leaves an empty border round small regions. Big regions are not changed.',
+    min: 40,
+    max: 100,
+    step: 5,
+    def: 65,
+    unit: '%',
+    fixed: true, // 10 Dec 2026: his number, "i like 65%"
   },
   // ── Windows ──
   // 5 Dec 2026: our own controls and windows can be made smaller or bigger (a browser at 100% zoom shows them a

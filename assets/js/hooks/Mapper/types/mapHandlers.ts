@@ -262,6 +262,7 @@ export enum OutCommand {
   getStructures = 'get_structures',
   getAllStructures = 'get_all_structures', // Alliance Map theme
   getKspaceStats = 'get_kspace_stats', // Alliance Map theme: region map numbers
+  getAllianceKillsList = 'get_alliance_kills_list', // Alliance Map theme: one system's kills of the last hour
   alTheraPopulate = 'al_thera_populate', // Alliance Map theme: "Populate connections" on Thera
   getAllianceRoute = 'get_alliance_route', // Alliance Map theme: region map route strip
   getAllianceHubJumps = 'get_alliance_hub_jumps', // Alliance Map theme: trade-hub jumps on wormhole-exit cards (job M)

@@ -9,6 +9,7 @@ import clsx from 'clsx';
 import classes from './SolarSystemNodeAlliance.module.scss';
 import { PrimeIcons } from 'primereact/api';
 import { useSolarSystemNode } from '../../hooks';
+import { RoutePinIcon, useRouteEndId, useWaypointNumbers } from '../AllianceRegionMap/allianceStops'; // Alliance Map: route pins (9 Dec 2026)
 import { useAllianceKillsLastHour } from '../AllianceKills/allianceKillsLastHour'; // Alliance Map: own 1-hour kill count (job O)
 import { AllianceKillsHover } from '../AllianceKills/AllianceKillsHover'; // Alliance Map: Wanderer's kill list on hover
 import { HUB_MAX_JUMPS, useAllianceHubJumps } from '../AllianceHubs/allianceHubJumps'; // Alliance Map: trade-hub jumps (job M)
@@ -243,6 +244,11 @@ export const SolarSystemNodeAlliance = memo((props: NodeProps<MapSolarSystemType
   const nodeVars = useSolarSystemNode(props);
   const { localCounterCharacters } = useLocalCounter(nodeVars);
   const killsList = useAllianceKillsLastHour(nodeVars.solarSystemId);
+  // 9 Dec 2026: the waypoint number or "D" (destination) of the route that is shown, like on the region map
+  const wpNo = useWaypointNumbers();
+  const wpEnd = useRouteEndId();
+  const pinN: number | 'D' | null =
+    wpNo.get(String(nodeVars.solarSystemId)) ?? (wpEnd === String(nodeVars.solarSystemId) ? 'D' : null);
   const sigRow = useAllianceSigRowIs(String(nodeVars.solarSystemId)); // bug 222: the Signatures window row under the mouse leads here
   const appearance = useAllianceAppearance();
   const selPreview = useFlashOnChange(`${appearance.selCol}|${appearance.selGlow}|${appearance.selBorder}`); // every box shows the selected look for 2 s while its settings move
@@ -416,6 +422,14 @@ export const SolarSystemNodeAlliance = memo((props: NodeProps<MapSolarSystemType
                   </>
                 )}
               </span>
+              {pinN != null && (
+                <span
+                  className={classes.RoutePin}
+                  data-al-tip={pinN === 'D' ? 'Destination of your route' : `Waypoint ${pinN} of your route`}
+                >
+                  <RoutePinIcon n={pinN} />
+                </span>
+              )}
               {sHits.length > 0 && (
                 <span className={classes.StormIn} data-al-tip={stormTip(sHits)}>
                   <AllianceStormIcon type={sHits[0].storm.type} strong={sHits[0].strong} />

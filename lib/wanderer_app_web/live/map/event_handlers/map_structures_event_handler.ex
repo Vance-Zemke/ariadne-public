@@ -66,6 +66,12 @@ defmodule WandererAppWeb.MapStructuresEventHandler do
   def handle_ui_event("get_kspace_stats", %{"system_ids" => ids}, socket) when is_list(ids),
     do: {:reply, WandererApp.Server.AllianceKspaceStats.get(Enum.take(ids, 2000)), socket}
 
+  # Alliance Map theme: the kills of the last hour in these systems, for the rollover on a kills number
+  def handle_ui_event("get_alliance_kills_list", %{"system_ids" => ids}, socket) when is_list(ids),
+    do: {:reply, %{kills: WandererApp.Server.AllianceKspaceStats.kills_list(Enum.take(ids, 300))}, socket}
+
+  def handle_ui_event("get_alliance_kills_list", _event, socket), do: {:reply, %{kills: []}, socket}
+
   # Alliance Map theme: "Populate connections" on Thera — Thera and its EVE Scout exits straight away
   def handle_ui_event(
         "al_thera_populate",

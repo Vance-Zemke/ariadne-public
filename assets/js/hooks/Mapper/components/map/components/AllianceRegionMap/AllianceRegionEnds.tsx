@@ -217,7 +217,7 @@ export const AllianceRegionEnds = ({
         at,
         far,
         own,
-        half: false,
+        half: true, // 9 Dec 2026: like a gate end, so a right-click on the system itself opens the system's menu
         bubAt,
         bubBy: info.ends.bubbledBy?.[sys],
         watching,

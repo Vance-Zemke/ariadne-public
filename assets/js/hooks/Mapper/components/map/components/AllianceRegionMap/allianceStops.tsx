@@ -7,16 +7,20 @@ import { PrimeIcons } from 'primereact/api';
 import { useMapRootState } from '@/hooks/Mapper/mapRootProvider';
 import { OutCommand } from '@/hooks/Mapper/types/mapHandlers';
 import { SystemStaticInfoShort } from '@/hooks/Mapper/types/routes';
+import { AvailableThemes } from '@/hooks/Mapper/mapRootProvider/types.ts';
 import { getRouteActions, useRouteDest } from './allianceRoute';
+import classes from './AllianceRegionMap.module.scss';
 
 // the menu row for a system: only while a route is shown, as the stops last for this route only
 export const useAllianceStops = () => {
   const rd = useRouteDest();
   const hasRoute = !!rd && !rd.arrived;
+  const dark = useMapRootState().storedSettings.interfaceSettings.theme === AvailableThemes.allianceDark;
   const row = useCallback(
     (systemId: string): MenuItem => ({
       label: 'Add waypoint',
       icon: PrimeIcons.MAP_MARKER,
+      className: dark ? classes.MenuStopDark : classes.MenuStopLight,
       visible: hasRoute,
       items: [
         { label: 'In front', command: () => getRouteActions()?.stopFront(String(systemId)) },
@@ -27,7 +31,7 @@ export const useAllianceStops = () => {
         },
       ],
     }),
-    [hasRoute],
+    [hasRoute, dark],
   );
   return { row };
 };
@@ -108,6 +112,23 @@ export const useRouteEndId = () => {
   if (!rd || rd.arrived) return null;
   return rd.later?.length ? rd.later[rd.later.length - 1] : rd.dest;
 };
+
+// 9 Dec 2026: the same pin for the wormhole map, drawn in the system's top line after its name (an icon on its own)
+export const RoutePinIcon = ({ n, className }: { n: number | 'D'; className?: string }) => (
+  <svg className={className} viewBox="0 0 20 26" style={{ pointerEvents: 'none' }}>
+    <path
+      d="M 10 25 L 2.6 14.25 A 8.5 8.5 0 1 1 17.4 14.25 Z"
+      fill={n === 'D' ? '#238636' : '#1f6feb'}
+      opacity={0.9}
+      stroke="#ffffff"
+      strokeWidth={1}
+      strokeLinejoin="round"
+    />
+    <text x={10} y={10} textAnchor="middle" dominantBaseline="central" fontSize={10.6} fontWeight={700} fill="#ffffff">
+      {n}
+    </text>
+  </svg>
+);
 
 // the sign on a waypoint system of the region map (svg units of the system box): a small map pin with the waypoint's
 // number, under the system's name

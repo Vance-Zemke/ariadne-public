@@ -1340,13 +1340,13 @@
 .MenuPlanLight :global(.p-menuitem-text),
 .MenuPlanLight :global(.p-menuitem-icon),
 .MenuPlanLight :global(.p-submenu-icon) {
-  color: #1d4ed8 !important;
+  color: #0369a1 !important;
   font-weight: 700;
 }
 .MenuPlanDark :global(.p-menuitem-text),
 .MenuPlanDark :global(.p-menuitem-icon),
 .MenuPlanDark :global(.p-submenu-icon) {
-  color: #60a5fa !important;
+  color: #5cc9ff !important;
   font-weight: 700;
 }
 .MenuSendLight :global(.p-menuitem-text),
@@ -1360,6 +1360,44 @@
 .MenuSendDark :global(.p-submenu-icon) {
   color: #4ade80 !important;
   font-weight: 700;
+}
+// 9 Dec 2026: "Add waypoint" cyan and "Avoid system" orange, like the two route rows above them
+// 10 Dec 2026: colours picked by hand (dark theme; the light ones are darker
+// shades): "Go to region map" + both map buttons #8aa7ff, "Set route now" #4ade80, "Add waypoint" #ffd86b,
+// "Show route here" #5cc9ff, "Avoid system" #fb5151
+.MenuRegionLight :global(.p-menuitem-text),
+.MenuRegionLight :global(.p-menuitem-icon) {
+  color: #3b5bdb !important;
+  font-weight: 700;
+}
+.MenuRegionDark :global(.p-menuitem-text),
+.MenuRegionDark :global(.p-menuitem-icon) {
+  color: #8aa7ff !important;
+  font-weight: 700;
+}
+.MenuStopLight :global(.p-menuitem-text),
+.MenuStopLight :global(.p-menuitem-icon),
+.MenuStopLight :global(.p-submenu-icon) {
+  color: #a16207 !important;
+  font-weight: 700;
+}
+.MenuStopDark :global(.p-menuitem-text),
+.MenuStopDark :global(.p-menuitem-icon),
+.MenuStopDark :global(.p-submenu-icon) {
+  color: #ffd86b !important;
+  font-weight: 700;
+}
+.MenuAvoidLight :global(.p-menuitem-text) {
+  color: #b91c1c !important;
+  font-weight: 700;
+}
+.MenuAvoidDark :global(.p-menuitem-text) {
+  color: #fb5151 !important;
+  font-weight: 700;
+}
+.MenuStopLight :global(.p-submenu-list),
+.MenuStopDark :global(.p-submenu-list) {
+  width: max-content;
 }
 // bug 126 (9 Nov 2026): "(following)" in gold in the "Plan route here" list (menu sits outside the theme box)
 .MenuFollowingLight {

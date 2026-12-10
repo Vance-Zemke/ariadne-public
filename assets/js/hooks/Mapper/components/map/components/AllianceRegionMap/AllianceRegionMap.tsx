@@ -4,6 +4,8 @@ import { dockDest, dockLastWp } from '@/hooks/Mapper/components/map/allianceDock
 // "Back to wormhole map" (or Esc). A view only: nothing here is saved or sent to the server.
 // Layouts come from the earlier EVE Dash Map (regionlayouts.json), copied into alliance-kspace.json.
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { mapBtnPos } from './allianceMapBtnPos';
 import type { CSSProperties, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from 'react';
 import { ContextMenu } from 'primereact/contextmenu';
 import { Dropdown } from 'primereact/dropdown';
@@ -14,6 +16,7 @@ import clsx from 'clsx';
 import { TooltipPosition, WdButton, WdImageSize, WdImgButton } from '@/hooks/Mapper/components/ui-kit';
 import { LAST_PILOT_KEY, STRIP_W, inKspace, routePilotOf, useAllianceRouteList } from './AllianceRouteList';
 import { AllianceRouteListHost } from './AllianceRouteListHost';
+import { AllianceKillsListTip, killsListAttrs } from '../AllianceKills/AllianceRouteKillsHover';
 import { ROUTE_TICKS, RS_TIP } from './allianceRouteTicks';
 import { fitAvoiding, FitRect, FitView } from './allianceRegionFit'; // bug 108
 import {
@@ -149,6 +152,7 @@ import { assetsInfoItems } from '../AllianceAssets/useAllianceAssetsMenu';
 import { useAllianceRouteRows } from './allianceWhRouteMenu';
 import { NoEntrySign, useAllianceAvoid } from './allianceAvoid';
 import { WaypointSign, useAllianceStops, useRouteEndId, useWaypointNumbers } from './allianceStops';
+import { AllianceJumpRangeWindow, JumpRangeSign, useAllianceJumpRange } from './allianceJumpRange';
 import { playPing } from '../../alliancePing';
 import { AllianceSoundToggle } from '../../AllianceSoundToggle';
 
@@ -639,8 +643,19 @@ export const AllianceRegionMap = () => {
   } = useMapRootState();
   useGateMarksHost(gateOut, gateChars);
   // the region map is closed: the route list (if a route is set) shows on the wormhole map
-  if (!sysId) return <AllianceRouteListHost />;
-  return <RegionMap key={sysId} startId={sysId} />;
+  if (!sysId)
+    return (
+      <>
+        <AllianceRouteListHost />
+        <AllianceKillsListTip />
+      </>
+    );
+  return (
+    <>
+      <RegionMap key={sysId} startId={sysId} />
+      <AllianceKillsListTip />
+    </>
+  );
 };
 
 const RegionMap = ({ startId }: { startId: string }) => {
@@ -1232,10 +1247,16 @@ const RegionMap = ({ startId }: { startId: string }) => {
           ? `<y>${near}</y> to ${sigTo(farName)}${left}${c.toHome ? homeChainLine(farName, chain) : ''}`
           : undefined;
       };
-      const sigLines = () => {
-        // only the signature inside this system; the one in the k-space box is in that box's hover
+      const sigLines = (farName: string) => {
+        // 10 Dec 2026: BOTH ends, each line saying which system its signature is in (his words: "it should say
+        // the sig from WH TO turner no? (at the very least mention both"); the time left once, on the last line
+        const near = sigIn(c.kId, c.otherId);
         const far = sigIn(c.otherId, c.kId);
-        return far ? `\nSig <y>${far}</y> to ${sigTo(k.name)}${left}` : '';
+        const l = [
+          ...(near ? [`In ${k.name}: Sig <y>${near}</y> to ${sigTo(farName)}`] : []),
+          ...(far ? [`In ${farName}: Sig <y>${far}</y> to ${sigTo(k.name)}`] : []),
+        ];
+        return l.length ? `\n${l.join('\n')}${left}` : '';
       };
       if (c.public && c.kId === TURNUR_ID) {
         // beside Turnur's own box: the far system of a public hole (EVE Scout), not on our map
@@ -1380,7 +1401,7 @@ const RegionMap = ({ startId }: { startId: string }) => {
           tip:
             `${name} ${secShown(sec).toFixed(1)}` +
             (rName ? `\n${rName}` : '') +
-            sigLines() +
+            sigLines(name) +
             (c.toHome ? homeChainLine(name, chain) : '') +
             more +
             (ks && rName && data?.layouts[String(ks[2])]
@@ -1404,7 +1425,7 @@ const RegionMap = ({ startId }: { startId: string }) => {
           tip:
             `${jName}\nClass ${cls}` +
             (st?.effect_name ? `, ${st.effect_name}` : '') +
-            sigLines() +
+            sigLines(jName) +
             (c.toHome ? homeChainLine(jName, chain) : '') +
             more +
             help,
@@ -1700,6 +1721,8 @@ const RegionMap = ({ startId }: { startId: string }) => {
   // 7 Dec 2026: "Avoid system": the menu row and the mark on an avoided system
   const { set: avoidSet, row: avoidRow } = useAllianceAvoid();
   const stopRow = useAllianceStops().row;
+  // 9 Dec 2026: jump range: the menu rows, the mark on every system in range and the small window
+  const jumpRange = useAllianceJumpRange(data);
   const wpNo = useWaypointNumbers();
   const wpEnd = useRouteEndId();
   const {
@@ -1964,10 +1987,20 @@ const RegionMap = ({ startId }: { startId: string }) => {
       r: cw - 8,
       b: ch - 8,
     };
+    // 9 Dec 2026: a window that sits at the right edge ("Don't cover systems" of the jump range window): the region
+    // goes in the room left of it (as a control to keep clear of, no place was left for the region at all)
+    const dock = el.querySelector('[data-al-fit-dock]')?.getBoundingClientRect();
+    if (dock && dock.width > 0) area.r = Math.max(area.l + 200, Math.min(area.r, dock.left - r.left - 10));
     const avoid: FitRect[] = [...el.querySelectorAll('[data-al-fit-avoid]')]
       .map(e => e.getBoundingClientRect())
       .filter(b => b.width > 0 && b.height > 0)
       .map(b => ({ l: b.left - r.left - 6, r: b.right - r.left + 6, t: b.top - r.top - 6, b: b.bottom - r.top + 6 }));
+    // 10 Dec 2026: the largest zoom of "Show whole region" (Appearance, Region map block)
+    const fitMax = Math.max(MIN_K, (followAp.regionFitMax ?? 100) / 100);
+    // 10 Dec 2026, his words: place the region's centre "centrally from bottom edge of addition info bar to bottom
+    // edge of screen" (it sat nearer the controls than the bottom)
+    const info = el.querySelector('[data-al-fit-info]')?.getBoundingClientRect();
+    const midY = info && info.height > 0 ? (info.bottom - r.top + ch) / 2 : undefined;
     const key = [
       cw,
       ch,
@@ -1976,9 +2009,13 @@ const RegionMap = ({ startId }: { startId: string }) => {
       bx.x1,
       bx.y1,
       nodes.length,
+      ...whCards.flatMap(c => [c.x, c.y]),
       area.l,
       area.t,
+      area.r,
       ...avoid.flatMap(a => [a.l, a.t, a.r, a.b]),
+      fitMax * 100,
+      midY ?? -1,
     ]
       .map(Math.round)
       .join('|');
@@ -1986,16 +2023,20 @@ const RegionMap = ({ startId }: { startId: string }) => {
       fitCache.current = {
         key,
         v: fitAvoiding(
-          nodes.map(n => ({ x: n.x, y: n.y })),
+          // 9 Dec 2026: the half systems count too, so none ends up under a window or off the screen
+          [...nodes, ...whCards].map(n => ({ x: n.x, y: n.y })),
           W + 30,
           H + 30,
           area,
           avoid,
           MIN_K,
+          fitMax,
+          midY,
         ),
       };
     const whole = fitCache.current.v;
-    let k = whole?.k ?? Math.max(MIN_K, Math.min(cw / (bx.x1 - bx.x0 + W + 120), ch / (bx.y1 - bx.y0 + H + 160), 1));
+    let k =
+      whole?.k ?? Math.max(MIN_K, Math.min(cw / (bx.x1 - bx.x0 + W + 120), ch / (bx.y1 - bx.y0 + H + 160), fitMax));
     if (whole && (wholeRegion || !(k < 0.4 || useCentre))) return whole;
     let cx = (bx.x0 + bx.x1) / 2;
     let cy = (bx.y0 + bx.y1) / 2;
@@ -2199,6 +2240,7 @@ const RegionMap = ({ startId }: { startId: string }) => {
     glide: boolean;
     k?: number;
     thenWhole?: boolean;
+    whole?: boolean; // 9 Dec 2026: the whole region straight away, no glide (the jump range window)
   } | null>(() =>
     // bug 127: opened from the wormhole map's search box = the system first, then the whole region (like bug 121)
     // 24 Nov 2026: the saved choice is "Centre on me" and a SYSTEM was picked: it stays on that system
@@ -2500,6 +2542,35 @@ const RegionMap = ({ startId }: { startId: string }) => {
     pendingChar.current = char ?? null;
     pendingPing.current = sys;
     setMeReq(req(false));
+  };
+  // 9 Dec 2026: from the jump range window: straight to the whole region of that system, no glide; a crosshair on
+  // the system when a system (not a region name) was clicked
+  const jumpGo = (sys: string, cross: boolean) => {
+    const info = data?.systems[sys];
+    if (!data || !info || !data.layouts[String(info[2])]) {
+      flashMe(`${sysName(sys)} has no region map`, 2500);
+      return;
+    }
+    endMyArea();
+    stopGlide();
+    const same = !hub && String(info[2]) === regionId;
+    if (!same) focusOn(sys);
+    const seq = Date.now();
+    setMeReq({ id: sys, seq, glide: false, whole: true });
+    if (!cross) return;
+    if (same) {
+      setPing({ ids: [sys], seq });
+      stayOn(sys, seq);
+    } else {
+      pendingChar.current = null;
+      pendingPing.current = sys;
+    }
+  };
+  const jumpRefit = () => {
+    const whole = fitView(false, true);
+    if (!whole) return;
+    stopGlide();
+    setView(whole);
   };
   // a pilot portrait clicked while the region map is open: Follow me ticked = follow that pilot from now on;
   // pilot in a wormhole = back to the wormhole map (the half card's zoom when there is one), else his system here
@@ -2818,8 +2889,14 @@ const RegionMap = ({ startId }: { startId: string }) => {
                 ],
               },
             ];
+    // 10 Dec 2026, his order (the same as allianceWhRouteMenu.tsx): "Set route now", "Add waypoint" (when shown),
+    // "Show route here", "Avoid system"
+    const routeRowsNow: MenuItem[] =
+      planItems.length === 2
+        ? [planItems[1], stopRow(n.id), planItems[0], avoidRow(n.id)]
+        : [...planItems, stopRow(n.id), avoidRow(n.id)];
     if (onlyTop && afterRoute) {
-      setMenuItems([...top, { separator: true }, ...planItems, stopRow(n.id), avoidRow(n.id), ...afterRoute]);
+      setMenuItems([...top, { separator: true }, ...routeRowsNow, ...afterRoute]);
       showMenu(e);
       return;
     }
@@ -2827,9 +2904,8 @@ const RegionMap = ({ startId }: { startId: string }) => {
       ...(top.length ? [...top, { separator: true }] : []),
       nameItem(n.name),
       { separator: true },
-      ...planItems,
-      stopRow(n.id),
-      avoidRow(n.id),
+      ...routeRowsNow,
+      ...jumpRange.rows(n.id),
       ...assetsMenu(n.id, n.name), // bug 99
       ...pingMenu(n), // region map pings (28 Oct 2026)
       {
@@ -3406,6 +3482,12 @@ const RegionMap = ({ startId }: { startId: string }) => {
     const f = nodes.find(n => n.id === meReq.id);
     if (!f) return; // that region isn't drawn yet
     meApplied.current = meReq.seq;
+    if (meReq.whole) {
+      const whole = fitView(false, true);
+      stopGlide();
+      if (whole) setView(whole);
+      return;
+    }
     const k = meReq.k ?? areaToK(area);
     const to: View = { k, x: el.clientWidth / 2 - f.x * k, y: el.clientHeight / 2 - f.y * k + 40 };
     if (meReq.glide) glideTo(to);
@@ -3810,6 +3892,7 @@ const RegionMap = ({ startId }: { startId: string }) => {
         <tspan
           className={clsx(classes.KillsLink, killsN > 0 && classes.KillsSome)}
           data-al-tip={`Opens zKillboard for ${n.name}\n<g>${killsN} player kills in the last hour</g>`}
+          {...killsListAttrs(killsN > 0 && stats?.kills_source === 'zkb', [[n.id, n.name]], killsN)}
           onClick={e => {
             e.stopPropagation();
             if (moved.current) return;
@@ -3837,6 +3920,7 @@ const RegionMap = ({ startId }: { startId: string }) => {
           tip +
           assetsTip +
           (avoidSet.has(n.id) ? '\n<o>Your route avoids this system</o>' : '') +
+          jumpRange.tip(n.id) +
           (wpNo.has(n.id) ? `\n<o>Waypoint ${wpNo.get(n.id)} of your route</o>` : '') +
           (wpEnd === n.id ? '\n<o>Destination of your route</o>' : '')
         }
@@ -3887,6 +3971,9 @@ const RegionMap = ({ startId }: { startId: string }) => {
         <rect className={classes.Box} width={bw} height={bh} rx={5} />
         {/* 8 Dec 2026: on the avoid list: a big no-entry sign on the system (was: yellow dashes) */}
         {avoidSet.has(n.id) && <NoEntrySign w={bw} h={bh} />}
+        {jumpRange.active && (jumpRange.originId === n.id || jumpRange.inRange.has(n.id)) && (
+          <JumpRangeSign w={bw} h={bh} origin={jumpRange.originId === n.id} />
+        )}
         {wpNo.has(n.id) && <WaypointSign w={bw} h={bh} n={wpNo.get(n.id)!} />}
         {wpEnd === n.id && !wpNo.has(n.id) && <WaypointSign w={bw} h={bh} n="D" />}
         {/* bug 98: on the route — red / blue border inside the box edge, like the region boxes */}
@@ -4071,15 +4158,27 @@ const RegionMap = ({ startId }: { startId: string }) => {
           <span className="relative inline-flex">
             {/* 8 Dec 2026: "Sounds": at the same spot of the screen as on the wormhole map's top row */}
             <AllianceSoundToggle place="same" />
-            <button
-              type="button"
-              className="flex items-center gap-1.5 h-7 px-2.5 border border-green-500 bg-green-700 text-white text-[13px] font-semibold rounded hover:bg-green-600 cursor-pointer"
-              onClick={closeRegionMap}
-              data-al-tip={'Back to the wormhole map\n<g>Esc works too</g>'}
-            >
-              <i className="pi pi-arrow-left text-[12px]" />
-              <span>Back to wormhole map</span>
-            </button>
+            {/* 10 Dec 2026: at the same spot of the screen and the same size as the wormhole map's "Region map"
+                button (drawn outside this box, which is moved with a transform and has its own size) */}
+            {createPortal(
+              <button
+                type="button"
+                className="flex items-center gap-1.5 h-7 px-2.5 border border-[#b4c5ff] bg-[#8aa7ff] text-[#0b1026] text-[13px] font-semibold rounded hover:bg-[#a3baff] cursor-pointer whitespace-nowrap"
+                style={{
+                  position: 'fixed',
+                  zIndex: 60,
+                  left: mapBtnPos()?.left ?? 'calc(50% - 300px)',
+                  top: mapBtnPos()?.top ?? 8,
+                }}
+                onClick={closeRegionMap}
+                onPointerDown={e => e.stopPropagation()}
+                data-al-tip={'Back to the wormhole map\n<g>Esc works too</g>'}
+              >
+                <i className="pi pi-arrow-left text-[12px]" />
+                <span>Back to wormhole map</span>
+              </button>,
+              document.body,
+            )}
           </span>
           {prevRegion && (
             <WdButton
@@ -4202,7 +4301,7 @@ const RegionMap = ({ startId }: { startId: string }) => {
             </span>
           </div>
           <div className="flex flex-col items-end gap-2">
-            <div className={classes.StatBox} data-al-fit-avoid>
+            <div className={classes.StatBox} data-al-fit-avoid data-al-fit-info>
               <div className={classes.StatTicks}>
                 {/* label so it is clear what these tick boxes do (19 Oct 2026) */}
                 <span
@@ -4874,6 +4973,7 @@ const RegionMap = ({ startId }: { startId: string }) => {
                 window.open(zkillUrl(n.id), '_blank', 'noopener');
               };
               const killsTip = `Opens zKillboard for ${n.name}\n<g>${killsN} player kills in the last hour</g>`;
+              const killsAttrs = killsListAttrs(killsN > 0 && stats?.kills_source === 'zkb', [[n.id, n.name]], killsN);
               const infoSpans = (parts: [string, boolean, string?][], k: StatKey) =>
                 parts.map(([t, num, cls], i) =>
                   dual && k === 'kills' && num ? (
@@ -4881,6 +4981,7 @@ const RegionMap = ({ startId }: { startId: string }) => {
                       key={i}
                       className={clsx(classes.KillsLink, killsN > 0 && classes.KillsSome)}
                       data-al-tip={killsTip}
+                      {...killsAttrs}
                       onClick={openKills}
                     >
                       {t}
@@ -4906,6 +5007,7 @@ const RegionMap = ({ startId }: { startId: string }) => {
                   data-al-tip={
                     tip +
                     (avoidSet.has(n.id) ? '\n<o>Your route avoids this system</o>' : '') +
+                    jumpRange.tip(n.id) +
                     (wpNo.has(n.id) ? `\n<o>Waypoint ${wpNo.get(n.id)} of your route</o>` : '') +
                     (wpEnd === n.id ? '\n<o>Destination of your route</o>' : '')
                   }
@@ -4940,6 +5042,9 @@ const RegionMap = ({ startId }: { startId: string }) => {
                   <rect className={classes.Box} width={W} height={H} rx={5} />
                   {/* 8 Dec 2026: on the avoid list: a big no-entry sign on the system (was: yellow dashes) */}
                   {avoidSet.has(n.id) && <NoEntrySign w={W} h={H} />}
+                  {jumpRange.active && (jumpRange.originId === n.id || jumpRange.inRange.has(n.id)) && (
+                    <JumpRangeSign w={W} h={H} origin={jumpRange.originId === n.id} />
+                  )}
                   {wpNo.has(n.id) && <WaypointSign w={W} h={H} n={wpNo.get(n.id)!} />}
                   {wpEnd === n.id && !wpNo.has(n.id) && <WaypointSign w={W} h={H} n="D" />}
                   {/* bug 89: a faint swirl in the storm's colour behind the text (strong storm = stronger) */}
@@ -5015,6 +5120,7 @@ const RegionMap = ({ startId }: { startId: string }) => {
                       <tspan
                         className={clsx(classes.KillsLink, killsN > 0 && classes.KillsSome)}
                         data-al-tip={killsTip}
+                        {...killsAttrs}
                         onClick={openKills}
                       >
                         {killsN}
@@ -5673,6 +5779,7 @@ const RegionMap = ({ startId }: { startId: string }) => {
           Blip mode: click a system
         </div>
       )}
+      <AllianceJumpRangeWindow jr={jumpRange} data={data} onGo={jumpGo} onRefit={jumpRefit} />
       {/* region map pings (28 Oct 2026): every ping on this map, any region; click one to go there */}
       {data && allRallies.length > 0 && (
         <div className={clsx(classes.PingList, 'fixed right-2 top-14 z-[50]')} onPointerDown={e => e.stopPropagation()}>

@@ -8,6 +8,96 @@ export type AllianceChangeDay = { date: string; changes: AllianceChange[] };
 
 export const ALLIANCE_CHANGELOG: AllianceChangeDay[] = [
   {
+    date: '10 Dec 2026',
+    changes: [
+      {
+        title: 'Small regions no longer fill the whole screen',
+        text: 'On the region map, Show whole region now stops zooming in at a size where the systems are easy to read. A small region gets an empty dark border round it and sits in the middle of the space under the Additional Info box. Big regions look the same as before.',
+      },
+      {
+        title: 'Wormholes stay inside the region',
+        text: 'On the region map, the half systems that show a wormhole are now placed inside the edge of the region whenever there is free room, so fewer of them end up outside it.',
+      },
+      {
+        title: 'The route band goes away behind you on the wormhole map',
+        text: 'When you fly a route through wormholes, the coloured route band on the wormhole map now ends at the system your character is in. The connections you have already flown through no longer keep the band.',
+      },
+      {
+        title: 'Both signatures on a wormhole of the region map',
+        text: 'Put the mouse on a half system on the region map: the rollover now gives the signature at both ends and says which system each one is in, for example In Turnur: Sig ABC-123, then In J123456: Sig DEF-456.',
+      },
+      {
+        title: 'Route pins no longer cover the system name',
+        text: 'On the wormhole map the green D pin and the numbered waypoint pins now hang below the top line of a system, so the full system name always shows.',
+      },
+      {
+        title: 'Destination on the route strip',
+        text: 'The last row of the route strip now says Destination for every route, also when it has no waypoints.',
+      },
+      {
+        title: 'Route menu: new order and colours',
+        text: 'In every right-click route menu Set route now comes first (green), then Add waypoint (yellow), Show route here (light blue) and Avoid system (red). Go to region map and the two buttons Region map and Back to wormhole map are blue, and the two buttons are the same size at the same place at the top of the screen.',
+      },
+      {
+        title: 'Menus stay open when you click their row',
+        text: 'A click or right-click on a menu row that has already opened its own list, such as Set route now with its characters, no longer closes that list.',
+      },
+      {
+        title: 'Jump range: easy way back',
+        text: 'In the jump range window the line above the region names now reads Regions in range from SYSTEM in REGION are: and both names can be clicked to go back there. The name in the window title does the same. Clearing the jump range puts the whole region back on screen.',
+      },
+    ],
+  },
+  {
+    date: '9 Dec 2026',
+    changes: [
+      {
+        title: 'Jump range on the region map',
+        text: 'Right-click a system on the region map, choose Show jump range from here and pick a ship class. Every low-sec and null-sec system that ship can jump to gets a violet dashed line and a violet tint, and the start system is cross-hatched. The rollover of a system in range gives the distance in light years and the jump fuel in isotopes. A window lists every system in range by region: click a region or a system to go there, the marks stay on. In the window you set the ship class, your Jump Drive Calibration and Jump Fuel Conservation levels, and Don\'t cover systems, which keeps the window at the right edge with the region beside it. The red cross clears the range.',
+      },
+      {
+        title: 'Go to region map is green',
+        text: 'In the right-click menu of a k-space system on the wormhole map, the row Go to region map is green, like the Region map button.',
+      },
+      {
+        title: 'Easier right-click on a system beside a wormhole',
+        text: 'On the region map the right-click area where a wormhole joins a system is smaller and only outside the system, so a right-click on the system itself opens the system menu. The whole-region view also keeps half systems on the screen.',
+      },
+      {
+        title: 'See who died: kill lists on the route list and the region map',
+        text: 'Put the mouse on a kills number of 1 or more, in the route list or inside a system on the region map, and a list opens beside it: every ship and pod killed there in the last hour, with the victim, the value and the time. Click a row to open that kill on zKillboard. The Total kills on route number lists the kills of the whole route. Clicking a kills number still opens the system on zKillboard.',
+      },
+      {
+        title: 'Waypoint and destination pins on the wormhole map',
+        text: 'While a route is shown or set, its destination gets a green pin with D and each waypoint a blue pin with its number, right after the system name on the wormhole map, like on the region map.',
+      },
+      {
+        title: 'The followed character is marked on the top bar',
+        text: 'While Follow character is ticked, the portrait of the character being followed has a box round it on the top bar, in the colour of the crosshair.',
+      },
+      {
+        title: 'A signature keeps the name of who scanned it',
+        text: 'The character who first added a signature stays next to it in the Signatures window. Deleting a system and bringing it back with Undo no longer puts another name on its signatures.',
+      },
+      {
+        title: 'Homes are set by Managers and Admins',
+        text: 'Only a Manager or an Admin of the map can tick Home system or change the Home Name in the Edit system window. For everyone else the tick box and the name are pale. Lock in the right-click menu of a system is shown to Managers and Admins only.',
+      },
+      {
+        title: 'A Home stays a Home',
+        text: 'A Home that is deleted from the map and added again later comes back as a Home, with its Home Name.',
+      },
+      {
+        title: 'A higher chime for a bubble on your route',
+        text: 'When the red BUBBLED on your route message comes up, a chime at twice the usual pitch plays with it. Only when Sounds is switched on.',
+      },
+      {
+        title: 'A tidier right-click menu',
+        text: 'In the right-click menu of a system, Show route here, Set route now, Add waypoint and Avoid system come first, and the older rows (Add to Routes Window, Jump From, Jump To) are at the bottom. The old Waypoint row is gone: Set route now and Add waypoint do its job. Add waypoint is cyan and Avoid system is orange.',
+      },
+    ],
+  },
+  {
     date: '8 Dec 2026',
     changes: [
       {

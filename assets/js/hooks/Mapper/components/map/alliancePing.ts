@@ -32,7 +32,8 @@ const bufferOf = (c: AudioContext, src: string) => {
 };
 
 // plays the sounds one after the other at this volume (0 to 100)
-const play = (vol: number, srcs: string[]) => {
+// rate 2 = twice the pitch (and half as long)
+const play = (vol: number, srcs: string[], rate = 1) => {
   let stopped = false;
   let node: AudioBufferSourceNode | null = null;
   const c = getCtx();
@@ -48,6 +49,7 @@ const play = (vol: number, srcs: string[]) => {
           const g = c.createGain();
           g.gain.value = Math.max(0, Math.min(1, vol / 100));
           n.buffer = buf;
+          n.playbackRate.value = rate;
           n.connect(g);
           g.connect(c.destination);
           n.onended = () => done();
@@ -85,6 +87,17 @@ export const playPing = (voice?: 'waypoint' | 'autopilot') => {
   if (voice === 'waypoint' && a.msgVoice === 1) srcs.push(VOICE_WAYPOINT_SRC);
   if (voice === 'autopilot' && a.msgVoice === 1) srcs.push(VOICE_AUTOPILOT_SRC, VOICE_WAYPOINT_SRC);
   play(a.msgSoundVol, srcs);
+};
+
+let lastBubbleAt = 0;
+/** the red "!BUBBLED! on your route" warning has come up: the chime at twice its pitch */
+export const playBubblePing = () => {
+  const a = getAllianceAppearance();
+  if (a.msgSound !== 1) return;
+  const now = Date.now();
+  if (now - lastBubbleAt < 1500) return;
+  lastBubbleAt = now;
+  play(a.msgSoundVol, [PING_SRC], 2);
 };
 
 /** the volume slider is being moved: the chime at that volume (the one before it is cut off) */

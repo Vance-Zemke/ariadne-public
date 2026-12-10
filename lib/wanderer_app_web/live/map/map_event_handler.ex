@@ -147,6 +147,7 @@ defmodule WandererAppWeb.MapEventHandler do
     "get_all_structures",
     # Alliance Map theme: numbers for the k-space region map
     "get_kspace_stats",
+    "get_alliance_kills_list",
     # Alliance Map theme: "Populate connections" on Thera (alliance_thera_fill.ex)
     "al_thera_populate",
     "get_corporation_names",

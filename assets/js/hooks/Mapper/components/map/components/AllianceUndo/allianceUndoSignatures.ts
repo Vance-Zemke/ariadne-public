@@ -92,7 +92,8 @@ const applyChanges = async (
     if (to === null) {
       toRemove.push(toSend(cur!));
     } else if (!cur) {
-      toAdd.push(toSend(to));
+      // al_restore: a signature that is put back is not counted as scanned again
+      toAdd.push({ ...toSend(to), al_restore: true });
       if (linkId(to) !== null) relink.push({ eve_id: c.eve_id, target: linkId(to) });
     } else {
       const back = toSend(to);

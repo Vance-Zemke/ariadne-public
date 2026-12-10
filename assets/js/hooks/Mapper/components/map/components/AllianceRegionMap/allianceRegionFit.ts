@@ -15,6 +15,8 @@ export const fitAvoiding = (
   area: FitRect,
   avoid: FitRect[],
   minK: number,
+  maxK = 1, // 10 Dec 2026: the largest zoom (Appearance "Show whole region: largest zoom")
+  midY?: number, // 10 Dec 2026: the height the region's middle goes to (between Additional Info and the screen bottom)
 ): FitView | null => {
   if (!pts.length) return null;
   let x0 = Infinity;
@@ -30,11 +32,11 @@ export const fitAvoiding = (
   const aw = area.r - area.l;
   const ah = area.b - area.t;
   if (aw <= 0 || ah <= 0) return null;
-  const kTop = Math.max(minK, Math.min(aw / (x1 - x0), ah / (y1 - y0), 1));
+  const kTop = Math.max(minK, Math.min(aw / (x1 - x0), ah / (y1 - y0), Math.max(minK, maxK)));
   const mx = (x0 + x1) / 2;
   const my = (y0 + y1) / 2;
   const ax = (area.l + area.r) / 2;
-  const ay = (area.t + area.b) / 2;
+  const ay = midY ?? (area.t + area.b) / 2;
   // only the controls inside the area matter
   const blocks = avoid.filter(a => a.r > area.l && a.l < area.r && a.b > area.t && a.t < area.b);
 

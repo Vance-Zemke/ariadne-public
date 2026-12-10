@@ -33,6 +33,7 @@ import { CharacterTypeRaw } from '@/hooks/Mapper/types';
 import { readShortest, useStripRoute, writeShortest } from './allianceRouteStrip';
 import { KspaceData, secKind, secShown } from './allianceKspaceData';
 import { useKspaceStats, zkillUrl } from './allianceRegionStats';
+import { killsListAttrs } from '../AllianceKills/AllianceRouteKillsHover';
 import classes from './AllianceRegionMap.module.scss';
 import { useAllianceWhRouteMenu } from './allianceWhRouteMenu';
 import { parseEnds } from '../AllianceEnds/allianceEnds';
@@ -80,6 +81,7 @@ import {
 } from './allianceRoute';
 import { AllianceAvoidList, useAvoidOnlyThisRoute } from './allianceAvoid';
 import { useLaterLegs } from './allianceStops';
+import { playBubblePing } from '../../alliancePing';
 
 const readLS = (key: string) => {
   try {
@@ -448,11 +450,7 @@ export const useAllianceRouteList = ({
     stripCrossesWh,
     stripPartsNow,
   ]);
-  // 17 Nov 2026: the wormhole map marks the connections this route goes through
   const hasDest = !!routeDest;
-  useEffect(() => {
-    setWhRoute(hasDest ? [...stripWPath, ...laterIds] : null, shortest ? 'red' : 'blue');
-  }, [hasDest, stripWPath, laterIds, shortest]);
   const stripOnIdx = partOfLoc(stripPartList, stripFrom);
   // the part the character is on and that can be sent now (not yet sent, its box not closed with the cross)
   const stripReadyIdx =
@@ -464,6 +462,13 @@ export const useAllianceRouteList = ({
       ? stripOnIdx
       : -1;
   const stripLiveAt = stripFrom != null ? stripWPath.indexOf(stripFrom) : -1;
+  // 17 Nov 2026: the wormhole map marks the connections this route goes through
+  // 10 Dec 2026: only from where the character is now. A route in parts keeps its whole path (`watchPath`), so
+  // the band stayed on the connections already flown ("the red route remains behind")
+  useEffect(() => {
+    const ahead = stripLiveAt > 0 ? stripWPath.slice(stripLiveAt) : stripWPath;
+    setWhRoute(hasDest ? [...ahead, ...laterIds] : null, shortest ? 'red' : 'blue');
+  }, [hasDest, stripWPath, stripLiveAt, laterIds, shortest]);
   // where on the route the character is (or was last seen), only once a part has been sent
   const stripAt = stripWatch ? (stripLiveAt >= 0 ? stripLiveAt : (stripWatch.at ?? -1)) : -1;
   const stripSpans = stripPartList.map(p => ({ s: stripWPath.indexOf(p.from), e: stripWPath.indexOf(p.to) }));
@@ -620,6 +625,7 @@ export const useAllianceRouteList = ({
     }
     if (fresh.length > 3) lines.push(`and ${fresh.length - 3} more, see the route list`);
     flashMe(lines.join('\n'), 8000, 'bad');
+    playBubblePing();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bubKey, bubDest, stripWPath.length]);
   // 18 Nov 2026: the signature to jump through from system a into system b: EVE Scout's for a Thera / Turnur hole,
@@ -1700,6 +1706,7 @@ export const useAllianceRouteList = ({
                   const last = i === strip.route!.path.length - 1;
                   const k = stats?.kills[id];
                   const kills = k ? k[0] + k[1] : 0;
+                  const listed = kills > 0 && stats?.kills_source === 'zkb';
                   const known = !!st && isKnownSpace(st.system_class);
                   const kind = known ? secKind(parseFloat(st.security)) : null;
                   const wp = (!last || (!!routeDest.later?.length && !routeDest.arrived)) && stripWps.includes(id);
@@ -1776,6 +1783,13 @@ export const useAllianceRouteList = ({
                             </span>
                           </span>
                         )}
+                        {/* 10 Dec 2026, his wish: "Destination" on the last row of every route, also with no waypoints
+                            (no cross here: "Clear route" removes a route with no waypoints) */}
+                        {last && i > 0 && !routeDest.later?.length && !routeDest.arrived && (
+                          <span className={classes.StripStopWrap}>
+                            <span className={classes.StripStopTag}>Destination</span>
+                          </span>
+                        )}
                         {/* change 9 (11 Nov 2026): the system the character is in now */}
                         {id === stripFrom && (
                           <span className={classes.HereMark}>
@@ -1795,11 +1809,16 @@ export const useAllianceRouteList = ({
                       </span>
                       <span
                         className={clsx(row, classes.StripKills, kills > 0 && classes.RowKillsSome)}
-                        data-al-tip={`${
-                          kills
-                            ? `Kills in the last hour: ${kills}\nships ${k![0]}, pods ${k![1]}`
-                            : 'No kills here in the last hour'
-                        }\n<g>Opens zKillboard</g>`}
+                        data-al-tip={
+                          listed
+                            ? undefined
+                            : `${
+                                kills
+                                  ? `Kills in the last hour: ${kills}\nships ${k![0]}, pods ${k![1]}`
+                                  : 'No kills here in the last hour'
+                              }\n<g>Opens zKillboard</g>`
+                        }
+                        {...killsListAttrs(listed, [[id, sysName(id)]], kills)}
                       >
                         <a
                           className={classes.StripKillsLink}
@@ -1829,6 +1848,7 @@ export const useAllianceRouteList = ({
                     const end = j === ids.length - 1;
                     const k = stats?.kills[id];
                     const kills = k ? k[0] + k[1] : 0;
+                    const listed = kills > 0 && stats?.kills_source === 'zkb';
                     const known = !!st && isKnownSpace(st.system_class);
                     const kind = known ? secKind(parseFloat(st.security)) : null;
                     const row = clsx(end && finalLeg && classes.StripDest);
@@ -1913,7 +1933,10 @@ export const useAllianceRouteList = ({
                         >
                           {st ? (known ? st.security : st.class_title) : ''}
                         </span>
-                        <span className={clsx(row, classes.StripKills, kills > 0 && classes.RowKillsSome)}>
+                        <span
+                          className={clsx(row, classes.StripKills, kills > 0 && classes.RowKillsSome)}
+                          {...killsListAttrs(listed, [[id, sysName(id)]], kills)}
+                        >
                           <a
                             className={classes.StripKillsLink}
                             href={zkillUrl(id)}
@@ -1932,11 +1955,13 @@ export const useAllianceRouteList = ({
                   // total kills on the route, like a sum at the bottom (19 Oct 2026)
                   let ships = 0;
                   let pods = 0;
+                  const withKills: [string, string][] = [];
                   for (const id of [...strip.route!.path, ...laterIds]) {
                     const k = stats?.kills[id];
                     if (k) {
                       ships += k[0];
                       pods += k[1];
+                      if (k[0] + k[1] > 0 && !withKills.some(w => w[0] === id)) withKills.push([id, sysName(id)]);
                     }
                   }
                   const total = ships + pods;
@@ -1948,6 +1973,7 @@ export const useAllianceRouteList = ({
                       <span
                         className={clsx(classes.StripTotal, classes.StripKills, total > 0 && classes.RowKillsSome)}
                         data-al-tip={`Total kills on this route, last hour: ${total}\nships ${ships}, pods ${pods}`}
+                        {...killsListAttrs(total > 0 && stats?.kills_source === 'zkb', withKills, total)}
                       >
                         {total}
                       </span>

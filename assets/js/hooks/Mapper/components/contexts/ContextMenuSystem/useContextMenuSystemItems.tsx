@@ -28,6 +28,7 @@ import { STATUS_NAMES, STATUSES } from '@/hooks/Mapper/components/map/constants'
 import { startRegionJump } from '@/hooks/Mapper/components/map/components/AllianceRegionMap/allianceRegionStore'; // Alliance Map theme
 import { useAllianceWhRouteMenu } from '@/hooks/Mapper/components/map/components/AllianceRegionMap/allianceWhRouteMenu'; // Alliance Map theme
 import { useAllianceAssetsMenu } from '@/hooks/Mapper/components/map/components/AllianceAssets/useAllianceAssetsMenu'; // Alliance Map theme — bug 99 assets
+import alRegionClasses from '@/hooks/Mapper/components/map/components/AllianceRegionMap/AllianceRegionMap.module.scss'; // Alliance Map theme
 
 export const useContextMenuSystemItems = ({
   onDeleteSystem,
@@ -92,7 +93,7 @@ export const useContextMenuSystemItems = ({
       return [];
     }
 
-    return [
+    const head: MenuItem[] = [
       {
         className: classes.FastActions,
         template: () => {
@@ -112,7 +113,16 @@ export const useContextMenuSystemItems = ({
       // Alliance Map theme: dotlan-style region map for k-space systems (18 Oct 2026)
       ...(isAlliance && !isWormholeSpace(systemStaticInfo.system_class)
         ? [
-            { label: 'Go to region map', icon: PrimeIcons.MAP, command: () => startRegionJump(systemId) },
+            {
+              label: 'Go to region map',
+              icon: PrimeIcons.MAP,
+              // 10 Dec 2026: his blue #8aa7ff, like the "Region map" button (green was "Set route now"'s colour)
+              className:
+                interfaceSettings.theme === AvailableThemes.allianceDark
+                  ? alRegionClasses.MenuRegionDark
+                  : alRegionClasses.MenuRegionLight,
+              command: () => startRegionJump(systemId),
+            },
             { separator: true },
           ]
         : []),
@@ -127,6 +137,8 @@ export const useContextMenuSystemItems = ({
             { separator: true },
           ]
         : []),
+    ];
+    const tagRows: MenuItem[] = [
       getTags(),
       // Alliance Map theme: no "Home" in the Status list (home is set in the Edit window)
       (() => {
@@ -138,7 +150,8 @@ export const useContextMenuSystemItems = ({
         };
       })(),
       ...getLabels(),
-      ...getWaypointMenu(systemId, systemStaticInfo.system_class),
+    ];
+    const oldRouteRows: MenuItem[] = [
       {
         // Alliance Map theme (7 Dec 2026): the row says what it does (Wanderer's words: Add Route / Remove Route)
         label: !hubs.includes(systemId)
@@ -156,12 +169,11 @@ export const useContextMenuSystemItems = ({
         command: onHubToggle,
       },
       ...getUserRoutes(),
-      // Alliance Map theme: a route to this system, wormhole or k-space, in parts where needed (17 Nov 2026)
-      ...getWhRouteMenu(),
-      ...getAssetsMenu(), // Alliance Map theme — bug 99 assets (5 Nov 2026: after the route rows)
-      { separator: true },
-      ...getJumpMenu(systemId, systemStaticInfo.system_class),
-      { separator: true },
+    ];
+    // Alliance Map theme: a route to this system, wormhole or k-space, in parts where needed (17 Nov 2026)
+    const ourRouteRows: MenuItem[] = [...getWhRouteMenu(), ...getAssetsMenu()];
+    const jumpRows = getJumpMenu(systemId, systemStaticInfo.system_class);
+    const rallyRows: MenuItem[] = [
       {
         command: () => onTogglePing(PingType.Rally, systemId, ping?.id, hasPing),
         disabled: !isShowPingBtn,
@@ -191,6 +203,8 @@ export const useContextMenuSystemItems = ({
           );
         },
       },
+    ];
+    const lockRows: MenuItem[] = [
       ...(system.locked && canLockSystem
         ? [
             {
@@ -200,7 +214,8 @@ export const useContextMenuSystemItems = ({
             },
           ]
         : []),
-      ...(!system.locked && canManageSystem
+      // Alliance Map theme (9 Dec 2026): Lock only for a role that may lock (the server refuses the others anyway)
+      ...(!system.locked && (isAlliance ? canLockSystem : canManageSystem)
         ? [
             {
               label: 'Lock',
@@ -209,7 +224,8 @@ export const useContextMenuSystemItems = ({
             },
           ]
         : []),
-
+    ];
+    const deleteRows: MenuItem[] = [
       ...(canDeleteSystem && !system.locked
         ? [
             { separator: true },
@@ -236,6 +252,35 @@ export const useContextMenuSystemItems = ({
           ]
         : []),
     ];
+    // Alliance Map theme (9 Dec 2026): our route rows first, the older route rows last, no "Waypoint" row (our
+    // "Set route now" and "Add waypoint" do its jobs)
+    if (isAlliance) {
+      return [
+        ...head,
+        ...(ourRouteRows.length ? [...ourRouteRows, { separator: true }] : []),
+        ...tagRows,
+        { separator: true },
+        ...rallyRows,
+        ...lockRows,
+        ...deleteRows,
+        { separator: true },
+        ...oldRouteRows,
+        ...jumpRows,
+      ];
+    }
+    return [
+      ...head,
+      ...tagRows,
+      ...getWaypointMenu(systemId, systemStaticInfo.system_class),
+      ...oldRouteRows,
+      ...ourRouteRows,
+      { separator: true },
+      ...jumpRows,
+      { separator: true },
+      ...rallyRows,
+      ...lockRows,
+      ...deleteRows,
+    ];
   }, [
     systemId,
     systems,
@@ -257,6 +302,7 @@ export const useContextMenuSystemItems = ({
     ping,
     isShowPingBtn,
     isAlliance,
+    interfaceSettings.theme,
     getAssetsMenu, // Alliance Map theme — bug 99 assets
     getWhRouteMenu, // Alliance Map theme
     outCommand, // Alliance Map theme

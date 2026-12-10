@@ -381,6 +381,24 @@ span.secBorderNeg { color: var(--eve-security-color-00) !important; fill: var(--
   padding: 0 calc(6px * var(--st)); border-radius: calc(5px * var(--st));
 }
 // the cloud: takes only one text line of room in the title row (so nothing moves) and hangs a little lower
+// 9 Dec 2026: the waypoint / destination pin after the system's name in the top line; the rest stays on the right
+// the pin is about as big as the region map's (half the box tall); it hangs down from the top line into the empty
+// space below, so the lines of the box do not move
+.RoutePin {
+  flex: none; margin-right: auto; align-self: stretch; position: relative; pointer-events: auto;
+  width: calc(34px * var(--al-box-text, 1));
+  svg { position: absolute; left: 0; top: calc(-1px * var(--al-box-text, 1)); height: calc(44px * var(--al-box-text, 1)); width: auto; }
+}
+// 10 Dec 2026: on a Home system the top line is full (bigger writing), so the pin in the line cut the J number
+// short ("the D balloon coveres the J nimber - this is VERY BAD!"). His fix: "put the D balloon back to where is
+// was and it's size, then drop it down so it doesnt cover the top line" - same place after the name, same size,
+// but it takes no room in the line and hangs one line lower
+// then: "can you drop the waypoint ballons down too please" - every pin (D and waypoints) on every system
+.AllianceNode .RoutePin {
+  width: 0;
+  svg { top: calc(24px * var(--al-box-text, 1)); }
+}
+.AllianceNode.home .RoutePin svg { top: calc(24px * var(--home-scale, 1) * var(--al-box-text, 1)); }
 .StormIn {
   position: relative; flex-shrink: 0; align-self: stretch; pointer-events: auto;
   width: calc(36px * var(--al-box-text, 1));

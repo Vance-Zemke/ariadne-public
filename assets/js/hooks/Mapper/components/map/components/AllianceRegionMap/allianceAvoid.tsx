@@ -6,6 +6,7 @@ import { MenuItem } from 'primereact/menuitem';
 import { PrimeIcons } from 'primereact/api';
 import { useMapRootState } from '@/hooks/Mapper/mapRootProvider';
 import { getSystemStaticInfo } from '@/hooks/Mapper/mapRootProvider/hooks/useLoadSystemStatic.ts';
+import { AvailableThemes } from '@/hooks/Mapper/mapRootProvider/types.ts';
 import { getRouteActions, useRouteDest } from './allianceRoute';
 import { KspaceData, kspaceDataNow, loadKspaceData } from './allianceKspaceData';
 import classes from './AllianceRegionMap.module.scss';
@@ -64,17 +65,25 @@ export const useAllianceAvoid = () => {
   // the menu row for a system: only while a route is shown, as an avoid lasts for this route only
   const rd = useRouteDest();
   const hasRoute = !!rd && !rd.arrived;
+  const dark = useMapRootState().storedSettings.interfaceSettings.theme === AvailableThemes.allianceDark;
+  const avoidClass = dark ? classes.MenuAvoidDark : classes.MenuAvoidLight;
   const row = useCallback(
     (systemId: string): MenuItem =>
       set.has(String(systemId))
-        ? { label: 'Stop avoiding system', icon: PrimeIcons.CHECK_CIRCLE, command: () => toggle(systemId) }
+        ? {
+            label: 'Stop avoiding system',
+            icon: PrimeIcons.CHECK_CIRCLE,
+            className: avoidClass,
+            command: () => toggle(systemId),
+          }
         : {
             label: 'Avoid system (this route only)',
+            className: avoidClass,
             icon: <NoEntryIcon size={15} className="p-menuitem-icon" />,
             command: () => toggle(systemId),
             visible: hasRoute,
           },
-    [set, toggle, hasRoute],
+    [set, toggle, hasRoute, avoidClass],
   );
   return { ids, set, toggle, row, clear };
 };

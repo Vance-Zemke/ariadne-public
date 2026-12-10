@@ -1,0 +1,197 @@
+// Alliance Map theme - jump range on the region map (9 Dec 2026): the menu rows and the small window
+.MenuJumpLight :global(.p-menuitem-text),
+.MenuJumpLight :global(.p-menuitem-icon) {
+  color: #7e22ce !important;
+  font-weight: 700;
+}
+.MenuJumpDark :global(.p-menuitem-text),
+.MenuJumpDark :global(.p-menuitem-icon) {
+  color: #c084fc !important;
+  font-weight: 700;
+}
+.MenuJumpLight :global(.p-submenu-list),
+.MenuJumpDark :global(.p-submenu-list) {
+  width: max-content;
+}
+.MenuJumpLight :global(.p-submenu-list) :global(.p-menuitem-text),
+.MenuJumpDark :global(.p-submenu-list) :global(.p-menuitem-text) {
+  white-space: nowrap;
+}
+.Win {
+  width: 470px;
+  max-height: 70vh;
+  display: flex;
+  flex-direction: column;
+  padding: 6px 10px 8px;
+  border: 2px solid #a855f7;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.96);
+  color: #1f2328;
+  font-size: 12px;
+  line-height: 17px;
+  font-weight: 600;
+  cursor: default;
+  box-shadow: 0 4px 16px rgba(22, 32, 44, 0.25);
+}
+:global(.alliance-dark-theme) .Win {
+  background: rgba(34, 36, 40, 0.96);
+  color: #d0d4d8;
+}
+.Head {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-weight: 800;
+  font-size: 13px;
+  margin-bottom: 4px;
+  cursor: move;
+  color: #7e22ce;
+}
+:global(.alliance-dark-theme) .Head {
+  color: #c084fc;
+}
+.Docked {
+  max-height: calc(100vh - 70px);
+}
+.Docked .Head {
+  cursor: default;
+}
+.Tick {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 3px;
+  cursor: pointer;
+}
+.Tick input {
+  accent-color: #a855f7;
+}
+.X {
+  cursor: pointer;
+  padding: 0 4px;
+  color: #d32f2f;
+  font-weight: 800;
+}
+.X:hover {
+  color: #ff5a4d;
+}
+.Row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-top: 2px;
+}
+.Label {
+  flex: none;
+  width: 170px;
+  color: #6e7781;
+}
+:global(.alliance-dark-theme) .Label {
+  color: #9aa4af;
+}
+.Select {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 1px 4px;
+  border: 1px solid #8c959f;
+  border-radius: 4px;
+  background: #ffffff;
+  color: #1f2328;
+  font-size: 12px;
+  font-weight: 600;
+}
+:global(.alliance-dark-theme) .Select {
+  background: #16202c;
+  color: #d0d4d8;
+  border-color: #57606a;
+}
+.Note {
+  margin-top: 6px;
+  color: #c2410c;
+}
+:global(.alliance-dark-theme) .Note {
+  color: #fb923c;
+}
+.List {
+  margin-top: 6px;
+  overflow-y: auto;
+  min-height: 0;
+  border-top: 1px solid rgba(110, 119, 129, 0.4);
+}
+.ListHead,
+.Sys {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding-right: 6px;
+}
+.ListHead {
+  color: #6e7781;
+  padding-top: 3px;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr auto;
+  column-gap: 0;
+}
+.ListHead span:nth-child(2) {
+  padding-right: 9px;
+}
+.ListHead span:nth-child(3) {
+  padding-left: 19px;
+}
+.SysCols {
+  column-count: 2;
+  column-gap: 18px;
+}
+.SysCols .Sys {
+  break-inside: avoid;
+}
+:global(.alliance-dark-theme) .ListHead {
+  color: #9aa4af;
+}
+.Region {
+  margin-top: 6px;
+  font-weight: 800;
+  color: #7e22ce;
+}
+:global(.alliance-dark-theme) .Region {
+  color: #c084fc;
+}
+.Regions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 12px;
+  margin-top: 2px;
+}
+.Regions .Label {
+  width: 100%;
+}
+.Regions .RegionLink {
+  font-weight: 800;
+  color: #7e22ce;
+}
+:global(.alliance-dark-theme) .Regions .RegionLink {
+  color: #c084fc;
+}
+.RegionLink {
+  cursor: pointer;
+}
+.RegionLink:hover {
+  text-decoration: underline;
+}
+.Sys {
+  padding-left: 10px;
+  cursor: pointer;
+}
+.Sys:hover {
+  background: rgba(168, 85, 247, 0.18);
+}
+.hs {
+  color: #2f7fd6;
+}
+.ls {
+  color: #d9822b;
+}
+.ns {
+  color: #e5484d;
+}

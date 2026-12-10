@@ -1,7 +1,8 @@
 import { TooltipPosition, WdButton, WdImageSize, WdImgButton } from '@/hooks/Mapper/components/ui-kit';
 import { getSystemById } from '@/hooks/Mapper/helpers';
 import { useMapRootState } from '@/hooks/Mapper/mapRootProvider';
-import { useMapGetOption } from '@/hooks/Mapper/mapRootProvider/hooks/api';
+import { useMapCheckPermissions, useMapGetOption } from '@/hooks/Mapper/mapRootProvider/hooks/api';
+import { UserPermission } from '@/hooks/Mapper/types/permissions.ts'; // Alliance Map theme
 import { getSystemStaticInfo } from '@/hooks/Mapper/mapRootProvider/hooks/useLoadSystemStatic';
 import { OutCommand } from '@/hooks/Mapper/types';
 import { LabelsManager } from '@/hooks/Mapper/utils/labelsManager.ts';
@@ -55,6 +56,8 @@ export const SystemSettingsDialog = ({ systemId, visible, setVisible }: SystemSe
   } = useMapRootState();
   const isAlliance =
     interfaceSettings.theme === AvailableThemes.alliance || interfaceSettings.theme === AvailableThemes.allianceDark;
+  // Alliance Map theme (9 Dec 2026): a Home is set, removed or named only by a role that may lock systems
+  const canHome = useMapCheckPermissions([UserPermission.LOCK_SYSTEM]);
   const inputRef = useRef<HTMLInputElement>();
 
   const ref = useRef({
@@ -296,28 +299,43 @@ export const SystemSettingsDialog = ({ systemId, visible, setVisible }: SystemSe
               // Alliance Map theme: home is its own marker, so a home can also have a status (Dangerous…)
               <div className="flex items-center gap-3">
                 <label
-                  className="flex items-center gap-2 cursor-pointer whitespace-nowrap"
-                  title="Marks this as a home system: bigger, rounded, home colours (Map settings → Appearance → Home system). Shared with everyone on the map. You can still give it a status like Dangerous. Several systems can be home."
+                  className={
+                    canHome
+                      ? 'flex items-center gap-2 cursor-pointer whitespace-nowrap'
+                      : 'flex items-center gap-2 cursor-not-allowed whitespace-nowrap opacity-40'
+                  }
+                  title={
+                    canHome
+                      ? 'Marks this as a home system: bigger, rounded, home colours (Map settings → Appearance → Home system). Shared with everyone on the map. You can still give it a status like Dangerous. Several systems can be home.'
+                      : 'Only Managers and Admins can change this'
+                  }
                 >
                   <input
                     type="checkbox"
                     checked={home}
+                    disabled={!canHome}
                     onChange={e => setHome(e.target.checked)}
-                    className="w-4 h-4 accent-sky-500 cursor-pointer"
+                    className={canHome ? 'w-4 h-4 accent-sky-500 cursor-pointer' : 'w-4 h-4 accent-sky-500'}
                   />
                   Home system
                 </label>
                 {/* bug 104 (7 Nov 2026): a custom word shown on the card instead of "Home". Always there (greyed
                     when Home isn't ticked) so nothing moves when the tick box changes */}
-                <span className={home ? 'whitespace-nowrap' : 'whitespace-nowrap opacity-40'}>Home Name:</span>
+                <span className={home && canHome ? 'whitespace-nowrap' : 'whitespace-nowrap opacity-40'}>
+                  Home Name:
+                </span>
                 <InputText
                   className="flex-1 min-w-0"
                   placeholder="Home"
                   value={homeName}
                   maxLength={HOME_NAME_MAX}
-                  disabled={!home}
+                  disabled={!home || !canHome}
                   autoComplete="off"
-                  title={'Set a "home name", it helps differentiate homes when multiple homes are used.'}
+                  title={
+                    canHome
+                      ? 'Set a "home name", it helps differentiate homes when multiple homes are used.'
+                      : 'Only Managers and Admins can change this'
+                  }
                   onChange={e => setHomeName(e.target.value)}
                 />
               </div>

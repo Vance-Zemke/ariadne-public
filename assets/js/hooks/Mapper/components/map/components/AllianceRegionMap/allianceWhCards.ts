@@ -18,6 +18,12 @@ const STACK = 4; // between stacked cards (plus the label room)
 const MARGIN = 6; // boxes closer than this count as in the way
 const CLEAR = 10; // a column slid off the middle keeps this far from the box's middle line (so from its gate line)
 const SLIDE_COST = 40; // slight preference for a column in the middle of its side
+// 10 Dec 2026, his words: half systems "can be on the outside edge but preferably within the current bounds of the
+// region" (the bounds = the rectangle round EVERY system shown, the neighbour regions' too). Each px² of a column
+// outside that rectangle costs this much (a system's px² under a column costs 1), at most OUT_MAX in all: a free
+// spot inside wins, a spot outside still beats covering most of a system or any gate line
+const OUT_COST = 0.5;
+const OUT_MAX = 6000;
 const LINE_COST = 8000; // covering a gate line is worse than pushing a box aside (a whole box overlap is ~6,300)
 export const MAX_STUBS = 5;
 // a box with this many cards or more gets two columns side by side (near and far), on its left or right
@@ -257,6 +263,15 @@ export const placeWhCards = (
     y1: n.y + H / 2 + MARGIN,
   });
   const placed: Rect[] = []; // card columns already placed (other boxes' cards)
+  // the region's bounds: the rectangle round every box shown
+  const bounds: Rect = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+  for (const n of base) {
+    bounds.x0 = Math.min(bounds.x0, n.x - W / 2);
+    bounds.y0 = Math.min(bounds.y0, n.y - H / 2);
+    bounds.x1 = Math.max(bounds.x1, n.x + W / 2);
+    bounds.y1 = Math.max(bounds.y1, n.y + H / 2);
+  }
+  const outside = (r: Rect) => (r.x1 - r.x0) * (r.y1 - r.y0) - overlap(r, bounds);
 
   for (const kId of [...perBox.keys()].sort()) {
     const k = byId.get(kId)!;
@@ -287,6 +302,7 @@ export const placeWhCards = (
           : { ...stackOn(side, k.x, k.y, others.length, W, H, slide), vias: undefined };
         const rect = stubbed(side) ? withStubRoom(column, side) : column;
         let score = slide ? SLIDE_COST : 0;
+        score += Math.min(OUT_MAX, outside(column) * OUT_COST);
         for (const n of base) if (n.id !== kId) score += overlap(rect, boxRect(n));
         for (const r of placed) score += overlap(rect, r) * 2;
         for (const l of lines) if (lineHits(l, rect)) score += LINE_COST;

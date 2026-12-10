@@ -402,6 +402,18 @@ defmodule WandererApp.Map.Server.SystemsImpl do
 
   defp al_expire_status(system), do: system
 
+  # Alliance Map theme: a deleted system that comes back loses its labels like before, but stays a Home
+  # (the Home mark and the Home Name are kept)
+  defp al_cleanup_labels(%{labels: labels} = system, map_opts) do
+    cleaned =
+      WandererApp.MapSystemRepo.get_filtered_labels(labels, Keyword.get(map_opts, :store_custom_labels))
+
+    system
+    |> WandererApp.MapSystemRepo.update_labels!(%{
+      labels: WandererApp.Server.AllianceHome.keep(labels, cleaned)
+    })
+  end
+
   defp track_systems_removed(map_id, user_id, character_id, removed_solar_system_ids)
        when not is_nil(user_id) and not is_nil(character_id) do
     WandererApp.User.ActivityTracker.track_map_event(:systems_removed, %{
@@ -637,7 +649,7 @@ defmodule WandererApp.Map.Server.SystemsImpl do
                 position_x: position.x,
                 position_y: position.y
               })
-              |> WandererApp.MapSystemRepo.cleanup_labels!(map_opts)
+              |> al_cleanup_labels(map_opts)
               |> WandererApp.MapSystemRepo.update_visible!(%{visible: true})
               |> WandererApp.MapSystemRepo.cleanup_tags!()
               |> WandererApp.MapSystemRepo.cleanup_temporary_name!()
@@ -875,7 +887,7 @@ defmodule WandererApp.Map.Server.SystemsImpl do
               existing_system
               |> al_expire_status()
               |> WandererApp.MapSystemRepo.update_position!(%{position_x: x, position_y: y})
-              |> WandererApp.MapSystemRepo.cleanup_labels!(map_opts)
+              |> al_cleanup_labels(map_opts)
               |> WandererApp.MapSystemRepo.cleanup_tags!()
               |> WandererApp.MapSystemRepo.cleanup_temporary_name!()
               |> WandererApp.MapSystemRepo.cleanup_linked_sig_eve_id!()
