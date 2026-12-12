@@ -82,6 +82,10 @@ export type AllianceAppearance = {
   followGap: number;
   followLegs: number;
   undoMoves: number;
+  tsRats: number;
+  tsKills: number;
+  tsJumpsZero: number;
+  tsBend: number;
 };
 export type AllianceAppearanceKey = keyof AllianceAppearance;
 
@@ -1021,7 +1025,7 @@ export const ALLIANCE_APPEARANCE_FIELDS: AllianceAppearanceField[] = [
     key: 'followGap',
     group: 'Follow character',
     label: 'Crosshair gap round the system (trial)',
-    help: "Both maps. How far the crosshair's box sits outside the system's own edge (on the region map: outside the widest Additional Info band). 0 = right on the edge.",
+    help: "Both maps. How far the crosshair's box sits outside the system's own edge (on the region map: outside the widest Extra info band). 0 = right on the edge.",
     min: 0,
     max: 20,
     step: 1,
@@ -1054,6 +1058,57 @@ export const ALLIANCE_APPEARANCE_FIELDS: AllianceAppearanceField[] = [
     def: 1,
     unit: '',
     checkbox: true,
+  },
+  // ── Region map: the target score, version 2 (12 Dec 2026). These four are the numbers at the MIDDLE of the
+  // mixer triangle on the region map (AllianceTargetMix.tsx), which replaced them as controls the same day.
+  // To try them as sliders again: remove `fixed: true`, add `trial: true` ──
+  {
+    key: 'tsRats',
+    group: 'Region map: trial',
+    label: 'Target score: rats for a full score',
+    help: 'Region map, Target score. A system with this many rats killed in the last hour starts at 100.',
+    min: 200,
+    max: 3000,
+    step: 100,
+    def: 1000,
+    unit: '',
+    fixed: true,
+  },
+  {
+    key: 'tsKills',
+    group: 'Region map: trial',
+    label: 'Target score: how much kills count',
+    help: 'Region map, Target score. 100% = a ship killed just now takes 30 off, a podded pilot 25. Older kills count less.',
+    min: 0,
+    max: 300,
+    step: 10,
+    def: 100,
+    unit: '%',
+    fixed: true,
+  },
+  {
+    key: 'tsJumpsZero',
+    group: 'Region map: trial',
+    label: 'Target score: jumps for a score of 0',
+    help: 'Region map, Target score. A system with this many jumps in the last hour scores 0.',
+    min: 50,
+    max: 1000,
+    step: 10,
+    def: 320,
+    unit: '',
+    fixed: true,
+  },
+  {
+    key: 'tsBend',
+    group: 'Region map: trial',
+    label: 'Target score: jumps curve',
+    help: 'Region map, Target score. 100% = every jump costs the same. Higher = the first jumps cost little and later ones more.',
+    min: 100,
+    max: 300,
+    step: 10,
+    def: 150,
+    unit: '%',
+    fixed: true,
   },
   // ── Region map ──
   // 10 Dec 2026: "Show whole region" zoomed small regions in too far (its only limit was 100%). Trial slider so

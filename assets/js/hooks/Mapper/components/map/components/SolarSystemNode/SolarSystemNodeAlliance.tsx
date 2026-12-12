@@ -1,6 +1,6 @@
 // Alliance Map theme — system box styled like a private EVE Dashboard map.
 // Based on Wanderer's SolarSystemNodeTheme.tsx (Wanderer, MIT licence, (c) Wanderer Industries).
-import { memo, ReactNode, useEffect, useMemo } from 'react';
+import { memo, ReactNode, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useMapRootState } from '@/hooks/Mapper/mapRootProvider'; // Alliance Map: effect hover text
 import { getSystemStaticInfo } from '@/hooks/Mapper/mapRootProvider/hooks/useLoadSystemStatic';
 import { MapSolarSystemType } from '../../map.types';
@@ -57,6 +57,13 @@ import {
 import { STRUCT_ICON_URL } from '@/hooks/Mapper/components/map/components/AllianceStructures/allianceStructIcon';
 import { markTip } from '@/hooks/Mapper/components/map/components/AllianceEnds/allianceEnds';
 import { useAllianceSigRowIs } from '@/hooks/Mapper/components/map/components/AllianceSigHover/allianceSigHover'; // Alliance Map: bug 222
+import {
+  useOverviewHere,
+  useOverviewKind,
+  overviewPinIsData,
+  overviewPinIsMarked,
+  overviewPinIsUnknown,
+} from '@/hooks/Mapper/components/map/components/AllianceOverview/allianceOverview'; // Alliance Map: "High level overview"
 import { SCOUT_TIP, useScoutSystem } from '@/hooks/Mapper/components/map/components/AllianceScout/allianceScout'; // Alliance Map: Thera filled in from EVE Scout
 import { useWantedQuiet, useWantedTip } from '@/hooks/Mapper/components/map/components/AllianceAlerts/allianceAlerts'; // Alliance Map: "My system alerts" (bug 160)
 
@@ -247,10 +254,33 @@ export const SolarSystemNodeAlliance = memo((props: NodeProps<MapSolarSystemType
   // 9 Dec 2026: the waypoint number or "D" (destination) of the route that is shown, like on the region map
   const wpNo = useWaypointNumbers();
   const wpEnd = useRouteEndId();
-  const pinN: number | 'D' | null =
-    wpNo.get(String(nodeVars.solarSystemId)) ?? (wpEnd === String(nodeVars.solarSystemId) ? 'D' : null);
+  // "High level overview" (11 Dec 2026): while a kind of site is picked, a system keeps only its top line; under it
+  // ONE list of pins, one per type of site of that kind scanned here, each with how many. The list starts inside the
+  // system and carries on over its bottom edge and below it; the blue loot total sits under the system at the right
+  // and the pins flow round it
+  const ovKind = useOverviewKind();
+  const ovOn = ovKind !== '' && nodeVars.isWormhole; // wormhole systems only; a k-space system stays as it is
+  const [ovPinText = '', ovLineText = '', ovIsk = ''] = useOverviewHere(String(nodeVars.solarSystemId)).split('\n');
+  const ovPins = ovPinText === '' ? [] : ovPinText.split('\t');
+  const pinN: number | 'D' | null = ovOn
+    ? null
+    : (wpNo.get(String(nodeVars.solarSystemId)) ?? (wpEnd === String(nodeVars.solarSystemId) ? 'D' : null));
   const sigRow = useAllianceSigRowIs(String(nodeVars.solarSystemId)); // bug 222: the Signatures window row under the mouse leads here
   const appearance = useAllianceAppearance();
+  // the total hangs just under the system's bottom edge: an empty float above it is made as tall as the way from the
+  // top of the pins to that edge (measured, in the pins' own pixels: the box is zoomed and the map is scaled)
+  const ovGapRef = useRef<HTMLSpanElement>(null);
+  useLayoutEffect(() => {
+    const gap = ovGapRef.current;
+    const pins = gap?.parentElement;
+    const box = gap?.closest(`.${classes.AllianceNode}`);
+    if (!gap || !pins || !box) return;
+    const now = parseFloat(gap.style.height) || 40;
+    const perPx = gap.getBoundingClientRect().height / now;
+    if (!(perPx > 0)) return;
+    const want = (box.getBoundingClientRect().bottom - pins.getBoundingClientRect().top) / perPx + 3;
+    gap.style.height = `${Math.max(0, Math.round(want * 10) / 10)}px`;
+  }, [ovOn, ovPinText, ovIsk, appearance, nodeVars.visible, props.data?.labels, nodeVars.status]);
   const selPreview = useFlashOnChange(`${appearance.selCol}|${appearance.selGlow}|${appearance.selBorder}`); // every box shows the selected look for 2 s while its settings move
   const {
     outCommand,
@@ -258,16 +288,20 @@ export const SolarSystemNodeAlliance = memo((props: NodeProps<MapSolarSystemType
   } = useMapRootState();
   // job M: every k-space card gets the trade-hub line (20 Oct 2026: a k-space system on the wormhole
   // map once had a hole, even if it has rolled or died since). Wormhole systems never do.
-  const hubLine = useAllianceHubJumps(String(nodeVars.solarSystemId), !nodeVars.isWormhole, outCommand);
+  const hubLineAll = useAllianceHubJumps(String(nodeVars.solarSystemId), !nodeVars.isWormhole, outCommand);
+  const hubLine = ovOn ? '' : hubLineAll;
   // bug 69 (2 Nov 2026): null-sec cards show who holds the system, "just like the region map"
   const secNum = nodeVars.isWormhole || nodeVars.classTitle == null ? NaN : parseFloat(nodeVars.classTitle);
-  const sov = useAllianceSov(nodeVars.solarSystemId, !isNaN(secNum) && secNum <= 0, outCommand);
+  const sovAll = useAllianceSov(nodeVars.solarSystemId, !isNaN(secNum) && secNum <= 0, outCommand);
+  const sov = ovOn ? null : sovAll;
   // low-sec and null-sec: jumps + rats killed in EVE's last hourly count, beside Kills
   const lowNull = !isNaN(secNum) && secNum < 0.45;
   // FC level only (4 Dec 2026); GRUNT shows the system as before
-  const busy = useAllianceKspaceNums(nodeVars.solarSystemId, lowNull && appearance.uxLevel !== 0, outCommand);
+  const busyAll = useAllianceKspaceNums(nodeVars.solarSystemId, lowNull && appearance.uxLevel !== 0, outCommand);
+  const busy = ovOn ? null : busyAll;
   // bug 89 (4 Nov 2026): metaliminal storms on k-space cards (tick box "Show storms" on the region map)
-  const sHits = useStorms(outCommand, !nodeVars.isWormhole).hitsFor(String(nodeVars.solarSystemId));
+  const sHitsAll = useStorms(outCommand, !nodeVars.isWormhole).hitsFor(String(nodeVars.solarSystemId));
+  const sHits = ovOn ? [] : sHitsAll;
   const sPills = stormPills(sHits);
   // hover on the effect square: effect name, then its bonuses at this system's strength, good ones first,
   // value green (good) / red (bad) — laid out like Wanderer's own effect tip (14 Oct 2026)
@@ -295,7 +329,8 @@ export const SolarSystemNodeAlliance = memo((props: NodeProps<MapSolarSystemType
   );
 
   // bug 160: someone's alert found this system — a mark for everyone, so nobody rolls it away ('' = no mark)
-  const wantedTip = useWantedTip(String(nodeVars.solarSystemId));
+  const wantedTipAll = useWantedTip(String(nodeVars.solarSystemId));
+  const wantedTip = ovOn ? '' : wantedTipAll;
   const wantedQuiet = useWantedQuiet(String(nodeVars.solarSystemId));
 
   // second line: Home / your custom name / region (k-space). The wormhole effect is a coloured square top right instead.
@@ -317,7 +352,7 @@ export const SolarSystemNodeAlliance = memo((props: NodeProps<MapSolarSystemType
 
   return (
     <>
-      {nodeVars.visible && (
+      {nodeVars.visible && !ovOn && (
         <div className={clsx(classes.Bookmarks, { [classes.BookmarksHome]: isHome })}>
           {nodeVars.isShattered && (
             <div className={clsx(classes.Bookmark, MARKER_BOOKMARK_BG_STYLES.shattered, '!pr-[2px]')}>
@@ -346,7 +381,7 @@ export const SolarSystemNodeAlliance = memo((props: NodeProps<MapSolarSystemType
           in one layer behind every card, so it never covers the cards next to it */}
       {/* bugs 89-91: one word per storm on the card's top edge, right side, above the storm cloud (which sits at the
           right end of the title row). Outside the card, so the card doesn't move or grow */}
-      {nodeVars.visible && isScout && (
+      {nodeVars.visible && isScout && !ovOn && (
         <div className={clsx(classes.ScoutMark, { [classes.ScoutMarkHome]: isHome })} data-al-tip={SCOUT_TIP}>
           EVE Scout
         </div>
@@ -371,6 +406,7 @@ export const SolarSystemNodeAlliance = memo((props: NodeProps<MapSolarSystemType
           appearance.simpleSec === 1 && classes.simpleSec,
           {
             [classes.home]: isHome,
+            [classes.ovOpen]: ovOn && ovPins.length > 0,
             [classes.homeStatus]: isHome && !!statusClass,
             [classes.here]: nodeVars.hasUserCharacters && appearance.hereBorder === 1,
             [classes.selected]: nodeVars.selected || selPreview,
@@ -380,6 +416,7 @@ export const SolarSystemNodeAlliance = memo((props: NodeProps<MapSolarSystemType
             [classes.scout]: isScout && nodeVars.visible,
           },
         )}
+        data-al-kspace={nodeVars.isWormhole ? undefined : '1'}
         onMouseDownCapture={e => nodeVars.dbClick(e)}
       >
         {nodeVars.visible && (
@@ -391,7 +428,7 @@ export const SolarSystemNodeAlliance = memo((props: NodeProps<MapSolarSystemType
                 style={{ backgroundImage: `url("${stormSwirlUrl(sHits[0].storm.type, sHits[0].strong)}")` }}
               />
             )}
-            {nodeVars.tag != null && nodeVars.tag !== '' && <div className={classes.Tag}>{nodeVars.tag}</div>}
+            {!ovOn && nodeVars.tag != null && nodeVars.tag !== '' && <div className={classes.Tag}>{nodeVars.tag}</div>}
             {/* bug 69: the holder's logo spans the bottom two lines, bottom left (2 Nov 2026) */}
             {sov && (
               <span className={classes.SovBig} data-al-tip={sovTip(sov.sv, sov.ow)}>
@@ -452,65 +489,94 @@ export const SolarSystemNodeAlliance = memo((props: NodeProps<MapSolarSystemType
               )}
             </div>
 
-            <div className={classes.SubRow}>
-              <span className={classes.Sub} data-al-tip={nameTip}>
-                {sub}
-              </span>
-              <span className={classes.RightBits}>
-                {nodeVars.locked && <i className={clsx(PrimeIcons.LOCK, classes.SmallIcon)} />}
-                {nodeVars.hubs.includes(nodeVars.solarSystemId) && (
-                  <i className={clsx(PrimeIcons.MAP_MARKER, classes.SmallIcon)} />
-                )}
-                <AllianceKillsHover kills={killsList} className={classes.Kills}>
-                  Kills <b className={kills > 0 ? classes.KillsBusy : classes.KillsQuiet}>{kills}</b>
-                </AllianceKillsHover>
-              </span>
-            </div>
-
-            <StructureRow
-              solarSystemId={nodeVars.solarSystemId}
-              labels={props.data?.labels}
-              hubLine={hubLine}
-              left={
-                sov ? (
-                  <span className={classes.Sov} data-al-tip={sovTip(sov.sv, sov.ow)}>
-                    {sovLabel(sov.sv, sov.ow) && <span className={classes.SovText}>{sovLabel(sov.sv, sov.ow)}</span>}
+            {ovOn ? (
+              ovPins.length > 0 && (
+                <div className={classes.OvPins} data-al-tip-rows={ovLineText}>
+                  {ovIsk !== '' && <span ref={ovGapRef} className={classes.OvIskGap} />}
+                  {ovIsk !== '' && (
+                    <span className={clsx(classes.OvUnderIsk, ovIsk.endsWith('b') && classes.OvIskB)}>{ovIsk} ISK</span>
+                  )}
+                  {ovPins.map(pin => (
+                    <span
+                      key={pin}
+                      className={clsx(classes.OvPin, classes[`OvPin_${ovKind}`], {
+                        // a thin outline on the pins worth a second look: Rampant, and sites not scanned to a name
+                        [classes.OvPinMark]: overviewPinIsMarked(pin, ovKind),
+                        [classes.OvPinUnknown]: overviewPinIsUnknown(pin),
+                        [classes.OvPin_data]:
+                          ovKind === 'explore' && overviewPinIsData(String(nodeVars.solarSystemId), pin),
+                      })}
+                    >
+                      {pin}
+                    </span>
+                  ))}
+                </div>
+              )
+            ) : (
+              <>
+                <div className={classes.SubRow}>
+                  <span className={classes.Sub} data-al-tip={nameTip}>
+                    {sub}
                   </span>
-                ) : null
-              }
-              right={
-                busy || wantedTip !== '' || localCounterCharacters.length > 0 ? (
-                  <>
-                    {/* low-sec / null-sec: jumps + rats killed in EVE's last hourly count, on the bottom line */}
-                    {busy && (
-                      <span className={classes.BusyBits}>
-                        <span className={classes.Kills} data-al-tip={'Jumps through this system in the last hour'}>
-                          J<b className={busy.j > 0 ? classes.BusyNum : classes.KillsQuiet}>{shortCount(busy.j)}</b>
-                        </span>
-                        <span className={classes.Kills} data-al-tip={'Rats killed here in the last hour'}>
-                          R<b className={busy.r > 0 ? classes.BusyNum : classes.KillsQuiet}>{shortCount(busy.r)}</b>
-                        </span>
+                  <span className={classes.RightBits}>
+                    {!ovOn && nodeVars.locked && <i className={clsx(PrimeIcons.LOCK, classes.SmallIcon)} />}
+                    {!ovOn && nodeVars.hubs.includes(nodeVars.solarSystemId) && (
+                      <i className={clsx(PrimeIcons.MAP_MARKER, classes.SmallIcon)} />
+                    )}
+                    <AllianceKillsHover kills={killsList} className={classes.Kills}>
+                      Kills <b className={kills > 0 ? classes.KillsBusy : classes.KillsQuiet}>{kills}</b>
+                    </AllianceKillsHover>
+                  </span>
+                </div>
+
+                <StructureRow
+                  solarSystemId={nodeVars.solarSystemId}
+                  labels={props.data?.labels}
+                  hubLine={hubLine}
+                  left={
+                    sov ? (
+                      <span className={classes.Sov} data-al-tip={sovTip(sov.sv, sov.ow)}>
+                        {sovLabel(sov.sv, sov.ow) && (
+                          <span className={classes.SovText}>{sovLabel(sov.sv, sov.ow)}</span>
+                        )}
                       </span>
-                    )}
-                    {/* bug 160: the word sits in the bottom line, right, inside the box (keeps off the connections) */}
-                    {wantedTip !== '' && (
-                      <span
-                        className={clsx(classes.Wanted, wantedQuiet && classes.WantedQuiet)}
-                        data-al-tip={wantedTip}
-                      >
-                        WANTED
-                      </span>
-                    )}
-                    {localCounterCharacters.length > 0 && (
-                      <LocalCounter
-                        hasUserCharacters={nodeVars.hasUserCharacters}
-                        localCounterCharacters={localCounterCharacters}
-                      />
-                    )}
-                  </>
-                ) : null
-              }
-            />
+                    ) : null
+                  }
+                  right={
+                    busy || wantedTip !== '' || localCounterCharacters.length > 0 ? (
+                      <>
+                        {/* low-sec / null-sec: jumps + rats killed in EVE's last hourly count, on the bottom line */}
+                        {busy && (
+                          <span className={classes.BusyBits}>
+                            <span className={classes.Kills} data-al-tip={'Jumps through this system in the last hour'}>
+                              J<b className={busy.j > 0 ? classes.BusyNum : classes.KillsQuiet}>{shortCount(busy.j)}</b>
+                            </span>
+                            <span className={classes.Kills} data-al-tip={'Rats killed here in the last hour'}>
+                              R<b className={busy.r > 0 ? classes.BusyNum : classes.KillsQuiet}>{shortCount(busy.r)}</b>
+                            </span>
+                          </span>
+                        )}
+                        {/* bug 160: the word sits in the bottom line, right, inside the box (keeps off the connections) */}
+                        {wantedTip !== '' && (
+                          <span
+                            className={clsx(classes.Wanted, wantedQuiet && classes.WantedQuiet)}
+                            data-al-tip={wantedTip}
+                          >
+                            WANTED
+                          </span>
+                        )}
+                        {localCounterCharacters.length > 0 && (
+                          <LocalCounter
+                            hasUserCharacters={nodeVars.hasUserCharacters}
+                            localCounterCharacters={localCounterCharacters}
+                          />
+                        )}
+                      </>
+                    ) : null
+                  }
+                />
+              </>
+            )}
           </>
         )}
         {sigRow && <div className={classes.SigRowWash} />}
@@ -518,12 +584,12 @@ export const SolarSystemNodeAlliance = memo((props: NodeProps<MapSolarSystemType
 
       {nodeVars.visible && (
         <>
-          {nodeVars.unsplashedLeft.length > 0 && (
+          {!ovOn && nodeVars.unsplashedLeft.length > 0 && (
             <div className={classes.Unsplashed}>
               <UnsplashedSignatureColumn signatures={nodeVars.unsplashedLeft} wormholesData={nodeVars.wormholesData} />
             </div>
           )}
-          {nodeVars.unsplashedRight.length > 0 && (
+          {!ovOn && nodeVars.unsplashedRight.length > 0 && (
             <div className={clsx(classes.Unsplashed, classes['Unsplashed--right'])}>
               <UnsplashedSignatureColumn signatures={nodeVars.unsplashedRight} wormholesData={nodeVars.wormholesData} />
             </div>

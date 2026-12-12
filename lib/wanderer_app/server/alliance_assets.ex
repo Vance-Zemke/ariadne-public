@@ -1584,6 +1584,17 @@ defmodule WandererApp.Server.AllianceAssets do
   # ---------------------------------------------------------------------------------------------------------
   # prices + ship names
 
+  # EVE's average price of some item types (type id => ISK for one unit), from the shared list below; an empty
+  # map when EVE gave no list
+  def type_prices(ids) when is_list(ids) do
+    case prices() do
+      {:ok, map} -> Map.new(ids, fn id -> {id, Map.get(map, id, 0.0)} end)
+      _ -> %{}
+    end
+  rescue
+    _ -> %{}
+  end
+
   # EVE's average price for every item type, one shared list (about 1 MB), reused for an hour
   defp prices do
     case :ets.lookup(@table, :prices) do

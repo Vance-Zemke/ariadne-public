@@ -96,7 +96,7 @@ const long = (ms: number) => {
 const hhmm = (ms: number) => new Date(ms).toISOString().slice(11, 16);
 
 export const SKYHOOK_OPEN = '#16a34a'; // green = open now
-export const SKYHOOK_SOON = '#2563eb'; // blue = opens soon
+export const SKYHOOK_SOON = '#0b3a1e'; // dim green = opens soon (12 Dec 2026, was blue; then much dimmer)
 
 /** What the system shows: the most urgent Skyhook (open = time left, else time until it opens), "+N" for more. */
 export const skyhookInfo = (hooks: Skyhook[], now: number) => {

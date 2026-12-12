@@ -74,8 +74,17 @@ export const setRegionPilotPick = (fn: PilotPick | null) => {
 export const setWhPilotPick = (fn: PilotPick | null) => {
   pickOnWh = fn;
 };
+// told about every click on a portrait (the "High level overview" ends then)
+const pilotClickSubs = new Set<() => void>();
+export const onPilotClick = (fn: () => void) => {
+  pilotClickSubs.add(fn);
+  return () => {
+    pilotClickSubs.delete(fn);
+  };
+};
 // true = handled here, so Wanderer's own "centre + zoom in" is skipped
 export const pickPilotAlliance = (eveId: string, solarSystemId: string | undefined) => {
+  pilotClickSubs.forEach(f => f());
   if (!solarSystemId) return false;
   const h = current ? pickInRegion : pickOnWh;
   if (!h) return false;

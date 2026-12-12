@@ -344,6 +344,13 @@
 .StatBig.Zero {
   fill: #8c959f;
 }
+// four choices: the four numbers share the second line
+.StatBig.StatQuad {
+  font-size: 14px;
+}
+.StatQuad .StatWord {
+  font-size: 10px;
+}
 :global(.alliance-dark-theme) .StatBig.Zero {
   fill: #6e7781;
 }
@@ -362,16 +369,25 @@
 .KillsLink:hover {
   text-decoration-thickness: 2px;
 }
-// friends (our tracked pilots) in the system: gold number, names on hover — shown whatever option is chosen
-.Friends {
-  font-size: 15px;
-  font-weight: 700;
-  fill: #b7791f;
+// friends (the map's tracked characters) in the system: a filled mark with the icon and how many, names on
+// hover; its own tick box beside the Additional Info choices switches it
+.FriendsMark {
   pointer-events: all;
   cursor: default;
 }
-:global(.alliance-dark-theme) .Friends {
-  fill: #fbbf24;
+.FriendsSep {
+  align-self: stretch;
+  width: 1px;
+  margin: 0 2px;
+  background: #c4cad1;
+}
+:global(.alliance-dark-theme) .FriendsSep {
+  background: #3a424b;
+}
+.Friends {
+  font-size: 13px;
+  font-weight: 700;
+  fill: #16202c;
 }
 .FriendsIcon {
   font-family: 'primeicons';
@@ -2020,10 +2036,10 @@
   fill: #4ade80;
 }
 .SkySoon {
-  fill: #1d4ed8;
+  fill: #14532d;
 }
 :global(.alliance-dark-theme) .SkySoon {
-  fill: #60a5fa;
+  fill: #4d9e6a;
 }
 .IskM {
   fill: #15803d;

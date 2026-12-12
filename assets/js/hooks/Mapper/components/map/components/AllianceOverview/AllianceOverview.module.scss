@@ -1,0 +1,149 @@
+// Alliance Map theme - "High level overview" (11 Dec 2026): the menu row's own list and the small window
+.OvMenu :global(.p-submenu-list) {
+  width: max-content;
+}
+.OvMenu :global(.p-submenu-list) :global(.p-menuitem-text) {
+  white-space: nowrap;
+}
+.Win {
+  position: fixed;
+  z-index: 999;
+  width: 300px;
+  max-height: 70vh;
+  display: flex;
+  flex-direction: column;
+  padding: 6px 10px 8px;
+  border: 2px solid #22b8cf;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.96);
+  color: #1f2328;
+  font-size: 12px;
+  line-height: 17px;
+  font-weight: 600;
+  cursor: default;
+  box-shadow: 0 4px 16px rgba(22, 32, 44, 0.25);
+}
+// the bar that says the high level overview is on: under the wormhole map's row of buttons, the cross switches it off
+.BannerWrap {
+  position: fixed;
+  z-index: 999;
+  left: 50%;
+  transform: translateX(-50%);
+}
+// under the box, outside it: small grey words, left-aligned with the box
+.BannerWarn {
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  color: #6e7781;
+  text-align: left;
+  white-space: nowrap;
+  text-shadow: 0 0 3px #ffffff;
+}
+.Dark .BannerWarn {
+  color: #a8a29e;
+  text-shadow: 0 0 3px #16202c, 0 0 3px #16202c;
+}
+.Banner {
+  padding: 8px 20px;
+  border: 2px solid #8b949e;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.96);
+  color: #1f2328;
+  font-size: 26px;
+  line-height: 36px;
+  font-weight: 700;
+  white-space: nowrap;
+  box-shadow: 0 4px 16px rgba(22, 32, 44, 0.25);
+}
+.BannerRow {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+}
+// small grey words under the row, left-aligned
+.BannerNote {
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  color: #6e7781;
+  text-align: left;
+}
+.Dark .BannerNote {
+  color: #a8a29e;
+}
+.BannerX {
+  font-size: 30px;
+  line-height: 30px;
+}
+// the list of kinds inside the bar: picking one switches the overview to it
+.Pick {
+  padding: 2px 44px 2px 12px;
+  border: 1px solid #8b949e;
+  border-radius: 6px;
+  background-color: #ffffff;
+  color: #1f2328;
+  font-size: 26px;
+  line-height: 36px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.Dark .Pick {
+  background-color: #16202c;
+  color: #d0d4d8;
+}
+.Dark .Banner {
+  background: rgba(34, 36, 40, 0.96);
+  color: #d0d4d8;
+}
+.Win.Dark {
+  background: rgba(34, 36, 40, 0.96);
+  color: #d0d4d8;
+}
+.Head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 4px;
+  font-size: 13px;
+  cursor: move;
+  user-select: none;
+}
+.X {
+  flex: none;
+  border: 0;
+  background: transparent;
+  color: #e03131;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 15px;
+  cursor: pointer;
+}
+.Dark .X {
+  color: #ff6b6b;
+}
+.Body {
+  overflow-y: auto;
+  text-align: left;
+}
+.Sys {
+  margin-top: 4px;
+  color: #0b7285;
+  cursor: pointer;
+}
+.Sys:hover {
+  text-decoration: underline;
+}
+.Dark .Sys {
+  color: #66d9e8;
+}
+.Line {
+  padding-left: 12px;
+  font-weight: 500;
+}
+.Empty {
+  font-weight: 500;
+}

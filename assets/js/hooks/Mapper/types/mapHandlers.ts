@@ -271,6 +271,7 @@ export enum OutCommand {
   getAllianceStorms = 'get_alliance_storms', // Alliance Map theme: metaliminal storms (bug 89)
   getAllianceSkyhooks = 'get_alliance_skyhooks', // Alliance Map theme: raidable Skyhooks (bug 172)
   getAllianceWhEnds = 'get_alliance_wh_ends', // Alliance Map theme: arrow heads on wormhole lines (bug 187)
+  getAllianceOverview = 'get_alliance_overview', // Alliance Map theme: "High level overview", the scanned sites of the map
   getAllianceAssets = 'get_alliance_assets', // Alliance Map theme: your characters' assets (bug 99)
   refreshAllianceAssets = 'refresh_alliance_assets', // Alliance Map theme: "Refresh assets" (bug 99)
   getAllianceAssetsDetail = 'get_alliance_assets_detail', // Alliance Map theme: assets "Details" window (bug 112)

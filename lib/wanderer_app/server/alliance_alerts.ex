@@ -10,11 +10,20 @@ defmodule WandererApp.Server.AllianceAlerts do
   #                                                             (at most n jumps by stargates, the shortest way;
   #                                                             s = the smallest ship size every wormhole connection
   #                                                             of the route from Home must allow, 0 = any)
+  #   "sig"    - a signature in a system of the chain    data: %{"sig" => a part of the signature's name or group,
+  #                                                             "class" => "any" (any wormhole system) | "C5" |
+  #                                                             "kspace", "effect" => "any" | "none" | name,
+  #                                                             "hops" => 1..10 (always there)}.
+  #                                                             One message per signature:
+  #                                                             {{:alert_site, alert id, system, code}, ms} remembers
+  #                                                             every one that was told (or was there at the first look)
   # plus, when the person wrote one, "note" => their own few words about why they want it (not part of what fits),
   # plus, when asked for, "life" => 1 | 2: every connection of the route from Home must have more than an hour /
   # more than four hours left, and "off" => true: the person switched the alert off (it stays in their list),
   # plus, when asked for, "mass" => 1 | 2: every connection of the route must be fresh or half / fresh,
   # plus, when asked for, "hops" => 1..10: the system must be at most that many connections from the Home,
+  # plus "mark" => true | false: whether the system found gets the mark everyone sees (not said: a signature alert
+  # does not mark, every other kind does),
   # plus "home" => solar system id | nil: the Home whose chain is watched (nil = every Home of the map).
   #
   # A Home itself counts as found only when ANOTHER Home's chain reaches it (two home chains have joined).
@@ -58,6 +67,8 @@ defmodule WandererApp.Server.AllianceAlerts do
   @max_found 8
   @max_note 80
   @max_hops 10
+  @max_sig 40
+  @max_sites 10
   # Wanderer's time states of a connection, shortest first (7 = about to go, 1 = an hour or less, 2 = four hours or
   # less ...); a connection with no time state, and a stargate, rank above them all
   @life_rank %{7 => 0, 1 => 1, 2 => 2, 3 => 3, 4 => 4, 5 => 5, 6 => 6}
@@ -164,13 +175,13 @@ defmodule WandererApp.Server.AllianceAlerts do
     replace = replace_ids(params)
 
     with {:ok, kind, data} <- clean(params),
-         data = data |> with_size(params) |> with_life(params) |> with_mass(params) |> with_hops(params) |> with_note(params) |> with_times(params),
+         data = data |> with_size(params) |> with_life(params) |> with_mass(params) |> with_hops(params) |> with_note(params) |> with_times(params) |> with_mark(params),
          :ok <- times_differ(params),
          :ok <- not_own_home(kind, data),
          existing = user_id |> mine(map_id) |> Enum.reject(&(&1.id in replace)),
          :ok <- if(length(existing) < @max_alerts, do: :ok, else: {:error, "You can have #{@max_alerts} alerts on a map."}),
          :ok <- one_per_system(existing, kind, data),
-         :ok <- if(Enum.any?(existing, &(&1.kind == kind and Map.drop(&1.data, ["note", "off"]) == Map.drop(data, ["note", "off"]))), do: {:error, "You already have this alert."}, else: :ok),
+         :ok <- if(Enum.any?(existing, &(&1.kind == kind and Map.drop(&1.data, ["note", "off", "mark"]) == Map.drop(data, ["note", "off", "mark"]))), do: {:error, "You already have this alert."}, else: :ok),
          :ok <- ensure_tables(),
          {:ok, user} <- Ecto.UUID.dump(user_id),
          {:ok, map} <- Ecto.UUID.dump(map_id),
@@ -343,6 +354,15 @@ defmodule WandererApp.Server.AllianceAlerts do
   @doc "Called by the map server whenever a system or a connection was added or removed. Never raises, never waits."
   def touch(map_id, character_id \\ nil), do: look_soon(map_id, character_id: character_id)
 
+  @doc "Called when the signatures of a system changed. Looks only when somebody has a signature alert on this map."
+  def touch_sigs(map_id, character_id \\ nil) do
+    if map_id |> alerts_for() |> Enum.any?(&(&1.kind == "sig" and &1.data["off"] != true)),
+      do: look_soon(map_id, character_id: character_id),
+      else: :ok
+  rescue
+    _ -> :ok
+  end
+
   defp look_soon(map_id, opts) do
     stamp = System.unique_integer()
     # a fresh alert must not be lost when another change comes right after it
@@ -394,11 +414,12 @@ defmodule WandererApp.Server.AllianceAlerts do
       WandererApp.Map.Server.Impl.broadcast!(map_id, :alliance_region_pings, %{wanted: marks, now: now()})
     end
 
+    {site_finds, other_finds} = Enum.split_with(found, fn {_key, extra} -> match?({:sigs, _}, extra) end)
+
     new =
-      found
-      |> Enum.filter(fn {{alert_id, _sys} = key, _} ->
+      Enum.filter(other_finds, fn {{alert_id, _sys} = key, _} ->
         not MapSet.member?(had, key) and (prev != :none or alert_id in fresh) and not sent_lately?(key)
-      end)
+      end) ++ new_sites(site_finds, prev != :none, fresh)
 
     if new != [], do: send_all(map_id, new, alerts, chain, Keyword.get(opts, :character_id))
 
@@ -409,6 +430,24 @@ defmodule WandererApp.Server.AllianceAlerts do
     e ->
       Logger.error("[AllianceAlerts] look failed: #{inspect(e, limit: 8)}")
       :ok
+  end
+
+  # A signature alert tells each signature once: one that was told, or was there at the first look after a server
+  # start, is never told again, also when it is taken out and put in again.
+  defp new_sites(site_finds, started?, fresh) do
+    t = now()
+
+    Enum.flat_map(site_finds, fn {{alert_id, sys} = key, {:sigs, sites}} ->
+      unsent = Enum.filter(sites, fn {code, _name} -> lookup({:alert_site, alert_id, sys, code}) == :none end)
+      Enum.each(unsent, fn {code, _name} -> insert({{:alert_site, alert_id, sys, code}, t}) end)
+
+      if unsent != [] and (started? or alert_id in fresh) do
+        insert({{:alert_sent, alert_id, sys}, t})
+        [{key, {:sigs, unsent}}]
+      else
+        []
+      end
+    end)
   end
 
   # Is the alert inside its own active times? "from" / "to" = minutes from 00:00 in EVE time (to before from = the
@@ -475,7 +514,7 @@ defmodule WandererApp.Server.AllianceAlerts do
     chain = chain(map_id)
     home_ids = Enum.map(chain.homes, &elem(&1, 0))
 
-    hubs = hubs_of(alerts)
+    hubs = alerts |> hubs_of() |> Map.put(:sigs, sigs_of(chain, alerts))
 
     found =
       for alert <- alerts,
@@ -500,6 +539,41 @@ defmodule WandererApp.Server.AllianceAlerts do
     |> Enum.uniq()
     |> Map.new(fn {id, jumps} = key -> {key, near(id, jumps)} end)
   end
+
+  # %{system => [{signature code, its name, its group}]}: every signature in the chain's systems, read only when one
+  # of the alerts is about signatures
+  defp sigs_of(chain, alerts) do
+    if Enum.any?(alerts, &(&1.kind == "sig")) do
+      solar_of = Map.new(chain.sys, fn {solar, system} -> {system.id, solar} end)
+
+      solar_of
+      |> Map.keys()
+      |> WandererApp.Api.MapSystemSignature.by_system_ids!()
+      |> Enum.filter(&(&1.deleted != true and is_binary(&1.eve_id)))
+      |> Enum.group_by(&Map.get(solar_of, &1.system_id), &{&1.eve_id, &1.name || "", &1.group || ""})
+    else
+      %{}
+    end
+  rescue
+    e ->
+      Logger.error("[AllianceAlerts] signatures not read: #{inspect(e, limit: 5)}")
+      %{}
+  end
+
+  # the signatures whose name or group holds the typed text (capital letters do not matter): [{code, what it is}]
+  defp sig_hits(sigs, text) when is_binary(text) do
+    key = String.downcase(text)
+
+    sigs
+    |> Enum.filter(fn {_code, name, group} ->
+      String.contains?(String.downcase(name), key) or String.contains?(String.downcase(group), key)
+    end)
+    |> Enum.sort()
+    |> Enum.take(@max_sites)
+    |> Enum.map(fn {code, name, group} -> {code, String.slice(if(name != "", do: name, else: group), 0, 60)} end)
+  end
+
+  defp sig_hits(_sigs, _text), do: []
 
   defp starts(%{data: %{"home" => home}}, home_ids) when is_integer(home),
     do: if(home in home_ids, do: [home], else: home_ids)
@@ -551,7 +625,23 @@ defmodule WandererApp.Server.AllianceAlerts do
     end
   end
 
+  defp fits(%{kind: "sig", data: data}, sys, hubs) do
+    with %{} = info <- info(sys),
+         true <- sig_class?(data["class"], info),
+         true <- data["effect"] in [nil, "any"] or (Map.get(info, :effect_name) || "none") == data["effect"],
+         [_ | _] = hits <- hubs |> Map.get(:sigs, %{}) |> Map.get(sys, []) |> sig_hits(data["sig"]) do
+      {:ok, {:sigs, hits}}
+    else
+      _ -> :no
+    end
+  end
+
   defp fits(_, _, _), do: :no
+
+  # "any" = any wormhole system, "kspace" = any k-space system, else that class
+  defp sig_class?("kspace", info), do: Map.get(info, :system_class) in @kspace_classes
+  defp sig_class?(class, info) when class in [nil, "any"], do: Map.get(info, :system_class) not in @kspace_classes
+  defp sig_class?(class, info), do: Map.get(info, :class_title) == class
 
   # ---------------------------------------------------------------------------------------------------------
   # the chain
@@ -816,7 +906,7 @@ defmodule WandererApp.Server.AllianceAlerts do
   defp clean(%{"kind" => "system", "name" => name} = p) when is_binary(name) do
     case by_name(name) do
       {_id, real, class} when class in @kspace_classes ->
-        {:error, "#{real} is a k-space system. Use \"K-space system is near the chain (eg Jita)\" for it."}
+        {:error, "#{real} is a k-space system. Use \"K-Space proximity\" for it."}
 
       {id, real, _class} ->
         {:ok, "system", %{"id" => id, "name" => real, "home" => home_of(p)}}
@@ -859,7 +949,43 @@ defmodule WandererApp.Server.AllianceAlerts do
     end
   end
 
+  defp clean(%{"kind" => "sig", "sig" => sig} = p) when is_binary(sig) do
+    word =
+      sig
+      |> String.replace(~r/[<>{}`*_~|\\]/, " ")
+      |> String.replace(~r/\s+/, " ")
+      |> String.trim()
+      |> String.slice(0, @max_sig)
+
+    class = if p["class"] in ["kspace" | @desc_classes], do: p["class"], else: "any"
+    effect = if is_binary(p["effect"]) and p["effect"] != "" and class != "kspace", do: p["effect"], else: "any"
+
+    hops =
+      case Integer.parse(num_text(p["hops"])) do
+        {n, ""} -> n
+        _ -> 0
+      end
+
+    exists =
+      (class in ["any", "kspace"] and effect == "any") or
+        Enum.any?(options(), fn [c, e, _dests, _n] -> (class == "any" or c == class) and (effect == "any" or e == effect) end)
+
+    cond do
+      String.length(word) < 3 -> {:error, "Type at least 3 letters of the signature's name."}
+      hops not in 1..@max_hops -> {:error, "Pick the number of wormhole connections from Home."}
+      not exists -> {:error, "No wormhole system has that class and effect."}
+      true -> {:ok, "sig", %{"sig" => word, "class" => class, "effect" => effect, "home" => home_of(p)}}
+    end
+  end
+
   defp clean(_), do: {:error, "The alert could not be saved."}
+
+  # whether the system found gets the mark everyone sees
+  defp with_mark(data, %{"mark" => mark}) when is_boolean(mark), do: Map.put(data, "mark", mark)
+  defp with_mark(data, _params), do: data
+
+  defp mark?(%{data: %{"mark" => mark}}) when is_boolean(mark), do: mark
+  defp mark?(%{kind: kind}), do: kind != "sig"
 
   # a number the window sent, as text; anything that is not a number or a text counts as nothing
   defp num_text(v) when is_integer(v) or is_binary(v), do: "#{v}"
@@ -1029,6 +1155,21 @@ defmodule WandererApp.Server.AllianceAlerts do
   defp words(%{kind: "hub", data: %{"name" => name, "jumps" => jumps}}),
     do: "K-space up to #{jumps} gate #{if jumps == 1, do: "jump", else: "jumps"} from #{name}"
 
+  defp words(%{kind: "sig", data: %{"sig" => sig} = data}) do
+    where =
+      case {data["class"], data["effect"]} do
+        {"kspace", _effect} -> "a k-space system"
+        {class, effect} when class in [nil, "any"] and effect in [nil, "any"] -> "any wormhole system"
+        {class, "none"} when class in [nil, "any"] -> "a wormhole system with no effect"
+        {class, effect} when class in [nil, "any"] -> "a #{effect} system"
+        {class, effect} when effect in [nil, "any"] -> "a #{class}"
+        {class, "none"} -> "a #{class} with no effect"
+        {class, effect} -> "a #{class} #{effect}"
+      end
+
+    "Signature \"#{sig}\" in #{where}"
+  end
+
   defp words(_), do: "Alert"
 
   defp dest_word("hs"), do: "high-sec"
@@ -1055,8 +1196,16 @@ defmodule WandererApp.Server.AllianceAlerts do
     |> Enum.sort()
     |> Enum.group_by(&elem(&1, 1), &elem(&1, 0))
     |> Enum.map(fn {sys, ids} ->
-      %{sys: "#{sys}", wants: ids |> Enum.map(&by_id[&1]) |> Enum.reject(&is_nil/1) |> Enum.map(&%{by: &1.by, text: text(&1), note: note(&1), kind: &1.kind})}
+      # only the alerts whose owner wants the mark
+      wants =
+        ids
+        |> Enum.map(&by_id[&1])
+        |> Enum.reject(&(is_nil(&1) or not mark?(&1)))
+        |> Enum.map(&%{by: &1.by, text: text(&1), note: note(&1), kind: &1.kind})
+
+      %{sys: "#{sys}", wants: wants}
     end)
+    |> Enum.reject(&(&1.wants == []))
     |> Enum.sort_by(& &1.sys)
   end
 
@@ -1104,7 +1253,7 @@ defmodule WandererApp.Server.AllianceAlerts do
             [
               "**Alert:** #{text(alert)}",
               if(note(alert) != "", do: "**Info:** #{note(alert)}"),
-              "**Found:** #{sys_name(sys)}#{if extra, do: " (#{extra})", else: ""}",
+              "**Found:** #{sys_name(sys)}#{extra_text(extra)}",
               if(length(names) > 1, do: "**Chain:** #{Enum.join(names, " > ")}"),
               if(who, do: "**Found by:** #{who}")
             ]
@@ -1127,6 +1276,13 @@ defmodule WandererApp.Server.AllianceAlerts do
     end)
   end
 
+  defp extra_text(nil), do: ""
+
+  defp extra_text({:sigs, sites}),
+    do: " (" <> Enum.map_join(sites, ", ", fn {code, name} -> String.trim("#{code} #{name}") end) <> ")"
+
+  defp extra_text(text), do: " (#{text})"
+
   # finds that fitted at the last look, do not fit now, and were pinged less than an hour ago (the alert is still
   # there and switched on)
   defp pinged_and_gone(had, now_set, alerts) do
@@ -1146,7 +1302,7 @@ defmodule WandererApp.Server.AllianceAlerts do
     by_id = Map.new(alerts, &{&1.id, &1})
     home_ids = Enum.map(chain.homes, &elem(&1, 0))
     words = Map.new(chain.homes)
-    hubs = hubs_of(alerts)
+    hubs = alerts |> hubs_of() |> Map.put(:sigs, sigs_of(chain, alerts))
 
     gone
     |> Enum.flat_map(fn {alert_id, sys} ->

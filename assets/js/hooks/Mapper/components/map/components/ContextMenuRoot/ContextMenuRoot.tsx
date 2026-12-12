@@ -12,6 +12,13 @@ import { useMapRootState } from '@/hooks/Mapper/mapRootProvider';
 import { AvailableThemes } from '@/hooks/Mapper/mapRootProvider/types.ts';
 import { openAlerts } from '@/hooks/Mapper/components/map/components/AllianceAlerts/allianceAlerts';
 import { openRoll } from '@/hooks/Mapper/components/map/components/AllianceRoll/allianceRoll'; // Alliance Map theme
+// Alliance Map theme: the "High level overview" row
+import {
+  OVERVIEW_KINDS,
+  setOverviewKind,
+  useOverviewKind,
+} from '@/hooks/Mapper/components/map/components/AllianceOverview/allianceOverview';
+import ovClasses from '@/hooks/Mapper/components/map/components/AllianceOverview/AllianceOverview.module.scss';
 
 export interface ContextMenuRootProps {
   contextMenuRef: RefObject<ContextMenu>;
@@ -35,6 +42,8 @@ export const ContextMenuRoot: React.FC<ContextMenuRootProps> = ({
   } = useMapRootState();
   const isAlliance =
     interfaceSettings.theme === AvailableThemes.alliance || interfaceSettings.theme === AvailableThemes.allianceDark;
+
+  const ovKind = useOverviewKind(); // Alliance Map theme: '' = the high level overview is off
 
   const items: MenuItem[] = useMemo(() => {
     const allowPaste = checkPermissions(userPermissions, options.allowed_paste_for);
@@ -87,8 +96,36 @@ export const ContextMenuRoot: React.FC<ContextMenuRootProps> = ({
             },
           ]
         : []),
+      // Alliance Map theme: "High level overview" - pick a kind of site, every system says how many it has
+      ...(isAlliance
+        ? [
+            {
+              label: 'High level overview',
+              icon: 'pi pi-eye',
+              className: ovClasses.OvMenu,
+              items: [
+                ...OVERVIEW_KINDS.map(k => ({
+                  label: k.label,
+                  icon: ovKind === k.kind ? 'pi pi-check' : 'pi pi-circle',
+                  command: () => setOverviewKind(k.kind),
+                })),
+                ...(ovKind !== ''
+                  ? [{ label: 'Clear high level overview', icon: 'pi pi-times', command: () => setOverviewKind('') }]
+                  : []),
+              ],
+            },
+          ]
+        : []),
     ];
-  }, [userPermissions, options, onAddSystem, pasteSystemsAndConnections, onPasteSystemsAnsConnections, isAlliance]);
+  }, [
+    userPermissions,
+    options,
+    onAddSystem,
+    pasteSystemsAndConnections,
+    onPasteSystemsAnsConnections,
+    isAlliance,
+    ovKind,
+  ]);
 
   return (
     <>

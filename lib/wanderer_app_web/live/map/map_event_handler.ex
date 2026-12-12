@@ -196,6 +196,8 @@ defmodule WandererAppWeb.MapEventHandler do
     "get_alliance_skyhooks",
     # bug 187: arrow heads on wormhole lines
     "get_alliance_wh_ends",
+    # "High level overview": the scanned sites of every system
+    "get_alliance_overview",
     # bug 99: assets of your own characters (read only when asked)
     "get_alliance_assets",
     "refresh_alliance_assets",

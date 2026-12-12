@@ -52,6 +52,7 @@ defmodule WandererApp.Server.AllianceKspaceStats do
 
     esi_kills = Map.get(esi, :kills, %{})
     {sov, sov_owners} = sov_for(ids)
+    kill_ages = if zkb_live?, do: zkb_ages(ids), else: %{}
 
     kills =
       if zkb_live? do
@@ -69,6 +70,7 @@ defmodule WandererApp.Server.AllianceKspaceStats do
       jumps: pick.(Map.get(esi, :jumps, %{}), & &1),
       rats: pick.(esi_kills, fn {_s, npc, _p} -> npc end),
       kills: kills,
+      kill_ages: kill_ages,
       kills_source: if(zkb_live?, do: "zkb", else: "esi"),
       esi_kills_modified: Map.get(esi, :kills_modified),
       esi_kills_expires: Map.get(esi, :kills_expires),
@@ -268,6 +270,37 @@ defmodule WandererApp.Server.AllianceKspaceStats do
       %{},
       @zkb
     )
+  end
+
+  # Target score, version 2 (12 Dec 2026): for each asked system the kills of the last 60 minutes as
+  # [minutes ago, podded] rows, one row per pilot lost. podded 1 = the pilot's pod was killed (their ship of the
+  # same hour is not counted again), 0 = a ship was killed and its pilot got away.
+  defp zkb_ages(ids) do
+    now = now_ms()
+    cutoff = now - @window_ms
+
+    :ets.foldl(
+      fn {_kid, t, sys, info}, acc ->
+        if t >= cutoff and MapSet.member?(ids, sys) do
+          key = {sys, info[:v_char]}
+          {ships, pods} = Map.get(acc, key, {[], []})
+          age = div(now - t, 60_000)
+
+          if info[:v_ship] in @pods,
+            do: Map.put(acc, key, {ships, [age | pods]}),
+            else: Map.put(acc, key, {[age | ships], pods})
+        else
+          acc
+        end
+      end,
+      %{},
+      @zkb_km
+    )
+    |> Enum.reduce(%{}, fn {{sys, _char}, {ships, pods}}, out ->
+      free = ships |> Enum.sort() |> Enum.drop(length(pods))
+      rows = Enum.map(pods, &[&1, 1]) ++ Enum.map(free, &[&1, 0])
+      Map.update(out, to_string(sys), rows, &(rows ++ &1))
+    end)
   end
 
   # ---------------------------------------------------------------------------------------------------------

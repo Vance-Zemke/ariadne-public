@@ -42,12 +42,17 @@ const readPos = (): { x: number; y: number } | null => {
   }
 };
 
-type Kind = 'system' | 'desc' | 'hub';
+type Kind = 'system' | 'desc' | 'hub' | 'sig';
 const KINDS: { label: string; value: Kind }[] = [
-  { label: 'WH proximity alert', value: 'system' },
-  { label: 'A type of WH system', value: 'desc' },
-  { label: 'K-space system is near the chain (eg Jita)', value: 'hub' },
+  { label: 'WH proximity (eg J123456 nearer than 4 connections from home)', value: 'system' },
+  { label: 'K-Space proximity (eg Jita less than 5 jumps from chain)', value: 'hub' },
+  { label: "Signature proximity (eg 'Rampant' in C5 WR within 3 connections from home)", value: 'sig' },
+  { label: 'Wormhole Type (eg any C2 Pulsar with a HS and C3 static less than 3 from home)', value: 'desc' },
 ];
+const ANY_CLASS = 'any';
+const KSPACE_CLASS = 'kspace';
+// a signature alert starts without the mark on the system, every other kind with it
+const markStart = (k: Kind) => k !== 'sig';
 const JUMPS = Array.from({ length: ALERT_JUMPS_MAX }, (_, i) => ({
   label: `${i + 1} ${i === 0 ? 'jump' : 'jumps'}`,
   value: i + 1,
@@ -107,6 +112,34 @@ const activeWords = (d: AlertRow['data']) => {
   return d?.we ? 'Active: only at the weekend (Saturday and Sunday, EVE time)' : '';
 };
 const stopKeys = (e: React.KeyboardEvent) => e.stopPropagation();
+// An opened drop-down list starts under the left end of its own box. The list is placed by its width before it is
+// made as wide as the box, so near the right edge of the screen it landed too far right. A list wider than its box
+// is moved left only as far as it takes to stay on the screen.
+const alignPanel = () => {
+  const box = document.activeElement?.closest('.p-dropdown');
+  // the list of the drop-down that was open before can still be on the page while it closes: the newest is the last
+  const panels = document.querySelectorAll<HTMLElement>(`.p-dropdown-panel.${classes.DropPanel}`);
+  const panel = panels[panels.length - 1];
+  if (!box || !panel) return;
+  const rect = box.getBoundingClientRect();
+  panel.style.minWidth = `${rect.width}px`;
+  const room = document.documentElement.clientWidth - panel.offsetWidth - 4;
+  panel.style.left = `${Math.max(0, Math.min(rect.left, room)) + window.scrollX}px`;
+};
+// A list is put in place on every frame for a third of a second after a click or key in the window, so it is
+// already in the right place the first time it is drawn.
+let alignFrames = 0;
+const alignSoon = () => {
+  const running = alignFrames > 0;
+  alignFrames = 20;
+  if (running) return;
+  const step = () => {
+    alignPanel();
+    alignFrames -= 1;
+    if (alignFrames > 0) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+};
 
 // Takes the number as typed or as Discord pastes a mention ("<@123...>", "<@!123...>"); anything else is sent as typed.
 const discordNumberOf = (text: string) => {
@@ -148,6 +181,12 @@ export const AllianceAlertsDialog = () => {
   const [from, setFrom] = useState(ANY_TIME);
   const [to, setTo] = useState(TO_START);
   const [weekend, setWeekend] = useState(false);
+  // a signature alert: the part of the signature's name, the class and effect of the system it is in ('any' =
+  // whatever); and for every kind whether the system found gets the mark
+  const [sigText, setSigText] = useState('');
+  const [sigCls, setSigCls] = useState(ANY_CLASS);
+  const [sigEffect, setSigEffect] = useState('any');
+  const [sigMark, setSigMark] = useState(true);
   // none picked yet = the first Home's chain (with one Home on the map the row is not shown: any home chain)
   const [homePick, setHome] = useState<string | null>(null);
   const [error, setError] = useState('');
@@ -229,6 +268,20 @@ export const AllianceAlertsDialog = () => {
     [options, cls],
   );
   const fits = useMemo(() => countFits(options, cls, effect, statics), [options, cls, effect, statics]);
+  const sigClassOptions = useMemo(
+    () => [{ label: 'Any class', value: ANY_CLASS }, ...classOptions, { label: 'K-space', value: KSPACE_CLASS }],
+    [classOptions],
+  );
+  const sigEffectOptions = useMemo(() => {
+    const names =
+      sigCls === KSPACE_CLASS
+        ? []
+        : [...new Set(options.filter(o => sigCls === ANY_CLASS || o[0] === sigCls).map(o => o[1]))].sort();
+    return [
+      { label: 'Any effect', value: 'any' },
+      ...names.map(e => ({ label: e === 'none' ? 'No effect' : e, value: e })),
+    ];
+  }, [options, sigCls]);
   // the map's own colours for classes, effects and kinds of space
   const colours = useMemo(() => (isOpen ? readInfoColours(dark) : {}), [isOpen, dark]);
 
@@ -238,6 +291,14 @@ export const AllianceAlertsDialog = () => {
     setCls(c);
     setEffect('any');
     setStatics([]);
+  };
+  const pickSigClass = (c: string) => {
+    setSigCls(c);
+    if (
+      sigEffect !== 'any' &&
+      (c === KSPACE_CLASS || !options.some(o => (c === ANY_CLASS || o[0] === c) && o[1] === sigEffect))
+    )
+      setSigEffect('any');
   };
   const toggleStatic = (d: string) => setStatics(list => (list.includes(d) ? list.filter(x => x !== d) : [...list, d]));
 
@@ -275,6 +336,19 @@ export const AllianceAlertsDialog = () => {
       </span>
     ));
   const tintOption = (o?: { label?: string } | null) => <span>{o?.label ? tint(o.label) : '\u00a0'}</span>;
+  // "Alert me about:": the name of the kind as it was, its example in brackets dimmer (the list is drawn outside the
+  // window, so the colours are fixed per theme here)
+  const kindOption = (o?: { label?: string } | null) => {
+    const label = o?.label ?? '';
+    const cut = label.indexOf(' (eg');
+    if (cut < 0) return tintOption(o);
+    return (
+      <span>
+        {label.slice(0, cut)}
+        <span style={{ color: dark ? '#939ca7' : '#6b6b6b' }}>{tint(label.slice(cut))}</span>
+      </span>
+    );
+  };
 
   // replace = the ids of the person's own alerts this one takes the place of
   const send = (replace: number[]) => {
@@ -287,7 +361,9 @@ export const AllianceAlertsDialog = () => {
         ? { kind, name: picked?.name ?? name }
         : kind === 'desc'
           ? { kind, class: cls, effect, statics }
-          : { kind, name: hub, jumps };
+          : kind === 'sig'
+            ? { kind, sig: sigText, class: sigCls, effect: sigEffect }
+            : { kind, name: hub, jumps };
     outCommand<AlertStatus>({
       type: OutCommand.addAllianceAlert,
       data: {
@@ -299,6 +375,7 @@ export const AllianceAlertsDialog = () => {
         from: from === ANY_TIME ? null : Number(from),
         to: from === ANY_TIME ? null : Number(to),
         we: weekend,
+        mark: sigMark,
         note,
         by,
         home: home === EVERY_HOME ? null : home,
@@ -310,6 +387,7 @@ export const AllianceAlertsDialog = () => {
         else if (takeStatus(r)) {
           setName('');
           setNote('');
+          setSigText('');
           setEditing(null);
         } else setError(r?.error ?? 'The alert could not be saved.');
       })
@@ -389,6 +467,12 @@ export const AllianceAlertsDialog = () => {
       setEffect(d.effect ?? 'any');
       setStatics(d.statics ?? []);
     }
+    if (a.kind === 'sig') {
+      setSigText(d.sig ?? '');
+      setSigCls(d.class ?? ANY_CLASS);
+      setSigEffect(d.effect ?? 'any');
+    }
+    setSigMark(typeof d.mark === 'boolean' ? d.mark : markStart(a.kind));
     if (a.kind === 'hub') {
       setHub(d.name ?? ALERT_HUB_START);
       setJumps(d.jumps ?? ALERT_JUMPS_START);
@@ -411,8 +495,16 @@ export const AllianceAlertsDialog = () => {
     setError('');
     setName('');
     setNote('');
+    setSigText('');
   };
-  const canAdd = kind === 'system' ? name.trim() !== '' : kind === 'desc' ? fits > 0 : hub.trim() !== '';
+  const canAdd =
+    kind === 'system'
+      ? name.trim() !== ''
+      : kind === 'desc'
+        ? fits > 0
+        : kind === 'sig'
+          ? sigText.trim().length >= 3 && hops !== '0'
+          : hub.trim() !== '';
 
   // a name box with the list of found systems hanging below it (so nothing in the window moves)
   const findBox = (value: string, setValue: (v: string) => void) => (
@@ -487,7 +579,7 @@ export const AllianceAlertsDialog = () => {
           ✕
         </button>
       </div>
-      <div className={classes.Body}>
+      <div className={classes.Body} onMouseDownCapture={alignSoon} onKeyDownCapture={alignSoon}>
         <div className={classes.Row}>
           <span className={classes.Label}>Discord user number:</span>
           <input
@@ -573,8 +665,11 @@ export const AllianceAlertsDialog = () => {
             className={classes.Drop}
             value={kind}
             options={KINDS}
+            itemTemplate={kindOption}
+            valueTemplate={kindOption}
             onChange={e => {
               setKind(e.value);
+              if (editing === null) setSigMark(markStart(e.value));
               setError('');
               setAsk(null);
               setFound([]);
@@ -582,6 +677,8 @@ export const AllianceAlertsDialog = () => {
             }}
             appendTo={document.body}
             panelClassName={classes.DropPanel}
+            onShow={alignPanel}
+            scrollHeight="400px"
           />
         </div>
 
@@ -609,6 +706,8 @@ export const AllianceAlertsDialog = () => {
                   onChange={e => pickClass(e.value)}
                   appendTo={document.body}
                   panelClassName={classes.DropPanel}
+                  onShow={alignPanel}
+                  scrollHeight="400px"
                 />
                 <span className={classes.Label2}>Effect:</span>
                 <Dropdown
@@ -617,10 +716,11 @@ export const AllianceAlertsDialog = () => {
                   options={effectOptions}
                   itemTemplate={tintOption}
                   valueTemplate={tintOption}
-                  scrollHeight="340px"
                   onChange={e => setEffect(e.value)}
                   appendTo={document.body}
                   panelClassName={classes.DropPanel}
+                  onShow={alignPanel}
+                  scrollHeight="400px"
                 />
               </div>
               <div className={classes.Row}>
@@ -652,6 +752,51 @@ export const AllianceAlertsDialog = () => {
               </div>
             </>
           )}
+          {kind === 'sig' && (
+            <>
+              <div className={classes.Row}>
+                <span className={classes.Label}>Signature name contains:</span>
+                <input
+                  className={classes.Input}
+                  value={sigText}
+                  maxLength={40}
+                  onChange={e => setSigText(e.target.value)}
+                  onKeyDown={e => {
+                    stopKeys(e);
+                    if (e.key === 'Enter' && canAdd) add();
+                  }}
+                />
+              </div>
+              <div className={classes.Row}>
+                <span className={classes.Label}>Class:</span>
+                <Dropdown
+                  className={classes.DropMid}
+                  value={sigCls}
+                  options={sigClassOptions}
+                  itemTemplate={tintOption}
+                  valueTemplate={tintOption}
+                  onChange={e => pickSigClass(e.value)}
+                  appendTo={document.body}
+                  panelClassName={classes.DropPanel}
+                  onShow={alignPanel}
+                  scrollHeight="400px"
+                />
+                <span className={classes.Label2}>Effect:</span>
+                <Dropdown
+                  className={classes.Drop}
+                  value={sigEffect}
+                  options={sigEffectOptions}
+                  itemTemplate={tintOption}
+                  valueTemplate={tintOption}
+                  onChange={e => setSigEffect(e.value)}
+                  appendTo={document.body}
+                  panelClassName={classes.DropPanel}
+                  onShow={alignPanel}
+                  scrollHeight="400px"
+                />
+              </div>
+            </>
+          )}
           {kind === 'hub' && (
             <>
               <div className={classes.Row}>
@@ -668,6 +813,8 @@ export const AllianceAlertsDialog = () => {
                   onChange={e => setJumps(e.value)}
                   appendTo={document.body}
                   panelClassName={classes.DropPanel}
+                  onShow={alignPanel}
+                  scrollHeight="400px"
                 />
               </div>
             </>
@@ -688,6 +835,8 @@ export const AllianceAlertsDialog = () => {
               onChange={e => setHome(e.value)}
               appendTo={document.body}
               panelClassName={classes.DropPanel}
+              onShow={alignPanel}
+              scrollHeight="400px"
             />
           </div>
         )}
@@ -697,10 +846,13 @@ export const AllianceAlertsDialog = () => {
           <Dropdown
             className={classes.Drop}
             value={hops}
-            options={HOPS}
+            options={kind === 'sig' ? HOPS.slice(1) : HOPS}
+            placeholder="Pick a number"
             onChange={e => setHops(e.value)}
             appendTo={document.body}
             panelClassName={classes.DropPanel}
+            onShow={alignPanel}
+            scrollHeight="400px"
           />
         </div>
 
@@ -713,6 +865,8 @@ export const AllianceAlertsDialog = () => {
             onChange={e => setSize(e.value)}
             appendTo={document.body}
             panelClassName={classes.DropPanel}
+            onShow={alignPanel}
+            scrollHeight="400px"
           />
         </div>
 
@@ -725,6 +879,8 @@ export const AllianceAlertsDialog = () => {
             onChange={e => setLife(e.value)}
             appendTo={document.body}
             panelClassName={classes.DropPanel}
+            onShow={alignPanel}
+            scrollHeight="400px"
           />
         </div>
 
@@ -737,6 +893,8 @@ export const AllianceAlertsDialog = () => {
             onChange={e => setMass(e.value)}
             appendTo={document.body}
             panelClassName={classes.DropPanel}
+            onShow={alignPanel}
+            scrollHeight="400px"
           />
         </div>
 
@@ -749,6 +907,8 @@ export const AllianceAlertsDialog = () => {
             onChange={e => setFrom(e.value)}
             appendTo={document.body}
             panelClassName={classes.DropPanel}
+            onShow={alignPanel}
+            scrollHeight="400px"
           />
           <span className={clsx(classes.And, { [classes.Hidden]: from === ANY_TIME })}>and</span>
           <Dropdown
@@ -758,6 +918,8 @@ export const AllianceAlertsDialog = () => {
             onChange={e => setTo(e.value)}
             appendTo={document.body}
             panelClassName={classes.DropPanel}
+            onShow={alignPanel}
+            scrollHeight="400px"
           />
         </div>
 
@@ -777,6 +939,16 @@ export const AllianceAlertsDialog = () => {
           {
             "Adding an 'active time' filter helps cut down on adding 'wanteds' to systems when you're not online to take advantage of them :)"
           }
+        </div>
+
+        <div className={classes.Row}>
+          <span className={classes.Label}>{"Show a 'Wanted' on the system?"}</span>
+          <input
+            type="checkbox"
+            className={classes.Tick}
+            checked={sigMark}
+            onChange={e => setSigMark(e.target.checked)}
+          />
         </div>
 
         <div className={classes.Row}>

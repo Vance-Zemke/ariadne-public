@@ -17,6 +17,7 @@ import { TooltipPosition, WdButton, WdImageSize, WdImgButton } from '@/hooks/Map
 import { LAST_PILOT_KEY, STRIP_W, inKspace, routePilotOf, useAllianceRouteList } from './AllianceRouteList';
 import { AllianceRouteListHost } from './AllianceRouteListHost';
 import { AllianceKillsListTip, killsListAttrs } from '../AllianceKills/AllianceRouteKillsHover';
+import { AllianceFriendsListTip, FriendRow, friendsListAttrs } from './AllianceFriendsTip';
 import { ROUTE_TICKS, RS_TIP } from './allianceRouteTicks';
 import { fitAvoiding, FitRect, FitView } from './allianceRegionFit'; // bug 108
 import {
@@ -77,12 +78,22 @@ import { AllianceWhereText } from './AllianceWhereText';
 import { KspaceData, kspaceDataNow, loadKspaceData, secKind, secShown, HIDDEN_REGIONS } from './allianceKspaceData';
 import { useMapRootState } from '@/hooks/Mapper/mapRootProvider';
 import { AvailableThemes } from '@/hooks/Mapper/mapRootProvider/types.ts';
-import { useCommsEverywhere, withComms } from '../AllianceComms/allianceComms';
+import { commsOf, useCommsEverywhere, withComms } from '../AllianceComms/allianceComms';
+import { getShipName } from '@/hooks/Mapper/components/ui-kit/CharacterCard/CharacterCard';
 import { SECURITY_FOREGROUND_CLASSES, SOLAR_SYSTEM_CLASS_IDS } from '../../constants'; // bug 132
 import { bubbleOk } from '../AllianceEnds/allianceEnds';
 import { FOLLOW_COLOURS, useAllianceAppearance } from '../../allianceAppearance'; // bug 101: Stargate line thickness
 import { useWhSigCodes } from '../AllianceWhArrows/allianceWhArrows'; // bug 221
-import { STAT_KEYS, STAT_LABEL, StatKey, standOut, statAgeText, useKspaceStats, zkillUrl } from './allianceRegionStats';
+import {
+  STAT_KEYS,
+  STAT_LABEL,
+  StatKey,
+  standOut,
+  statAgeText,
+  targetScoreOf,
+  useKspaceStats,
+  zkillUrl,
+} from './allianceRegionStats';
 import { PingBoxShape } from './AlliancePingBox';
 import {
   assetsAgeText,
@@ -153,6 +164,8 @@ import { useAllianceRouteRows } from './allianceWhRouteMenu';
 import { NoEntrySign, useAllianceAvoid } from './allianceAvoid';
 import { WaypointSign, useAllianceStops, useRouteEndId, useWaypointNumbers } from './allianceStops';
 import { AllianceJumpRangeWindow, JumpRangeSign, useAllianceJumpRange } from './allianceJumpRange';
+import { AllianceTargetMix, useTargetMix } from './AllianceTargetMix';
+import { AllianceBandPlaces, PLACE_WORDS } from './AllianceBandPlaces';
 import { playPing } from '../../alliancePing';
 import { AllianceSoundToggle } from '../../AllianceSoundToggle';
 
@@ -339,21 +352,66 @@ const readStat = (): StatKey => {
   return STAT_KEYS.includes(v as StatKey) ? (v as StatKey) : 'kills';
 };
 // bug 83 (3 Nov 2026): up to TWO Additional Info choices at once, each with its own colour
-const STATS_KEY = 'alRegionMapStats'; // the ticked choices in the order they were ticked, e.g. "jumps,rats"
+const STATS_KEY = 'alRegionMapStats'; // the ticked choices in the order of their places on the band, e.g. "jumps,rats"
+const STATS_POS_KEY = 'alRegionMapStatsPos'; // '1' = the saved order is the order of the places
 // Skyhooks and Friends (24 Nov 2026) have no cut-off: every system that has one gets the widest band
-const NO_CUT_KEYS: StatKey[] = ['skyhooks', 'pilots'];
-const BAND_KEYS: StatKey[] = ['jumps', 'kills', 'rats', 'skyhooks', 'pilots', 'assets']; // the choices that draw a band (two can be ticked)
+const NO_CUT_KEYS: StatKey[] = ['skyhooks'];
+const BAND_KEYS: StatKey[] = ['jumps', 'kills', 'rats', 'target', 'skyhooks', 'assets']; // the choices that draw a band (two can be ticked)
+// Friends (12 Dec 2026): its own tick box beside the Additional Info choices, on unless switched off
+const FRIENDS_KEY = 'alRegionMapFriends'; // '0' = off
+const FRIENDS_FILL = '#a3e635';
+// the mark's size (radius): a system with one friend = 11.5 (23 across), the system with the most friends on
+// the map shown = 17.5 (35 across), the others in proportion between; friendsMost is set on every draw
+let friendsMost = 1;
+const friendsR = (n: number) =>
+  friendsMost > 1 ? 11.5 + (6 * (Math.min(Math.max(1, n), friendsMost) - 1)) / (friendsMost - 1) : 11.5;
+// the mark's middle on the second line; a big mark moves down (over the box's bottom edge) to keep off the name
+const friendsY = (lineY: number, n: number) => Math.max(lineY - 5, 26 + friendsR(n));
+// the mark: a filled circle with how many friends are in the system; the rollover lists them
+const friendsMark = (rows: FriendRow[], cx: number, cy: number, cls: Record<string, string>) => (
+  <g className={cls.FriendsMark} {...friendsListAttrs(rows)}>
+    <circle cx={cx} cy={cy} r={friendsR(rows.length)} fill={FRIENDS_FILL} />
+    <text
+      className={cls.Friends}
+      x={cx}
+      y={cy}
+      textAnchor="middle"
+      dominantBaseline="central"
+      style={{ fontSize: (14 * friendsR(rows.length)) / 11.5 }}
+    >
+      {rows.length}
+    </text>
+  </g>
+);
+// rough width of a row of big numbers and small words on a system's second line
+const infoWidth = (parts: [string, boolean, string?][]) =>
+  parts.reduce((t, [s, num]) => t + s.length * (num ? 10.5 : 6.5), 0);
+// where the mark's middle goes on the second line: the box's middle when it is free, else the middle of the gap
+const friendsX = (leftEnd: number, rightStart: number, w: number, r: number) =>
+  leftEnd + 3 <= w / 2 - r && rightStart - 3 >= w / 2 + r
+    ? w / 2
+    : Math.max(18, Math.min(w - 18, (leftEnd + rightStart) / 2));
+// one letter in place of the word after a number, so the middle of the second line stays free
+const SHORT_WORD: Partial<Record<StatKey, string>> = { kills: 'K', rats: 'R', jumps: 'J', target: 'T' };
 const readStats = (): StatKey[] => {
   const v = (readLS(STATS_KEY) ?? '').split(',').filter(k => STAT_KEYS.includes(k as StatKey)) as StatKey[];
   if (v.length === 1) return v;
-  if (v.length === 2 && v[0] !== v[1] && v.every(k => BAND_KEYS.includes(k))) return v;
+  // 12 Dec 2026: up to FOUR choices
+  if (v.length >= 2 && v.length <= 4 && new Set(v).size === v.length && v.every(k => BAND_KEYS.includes(k))) {
+    if (readLS(STATS_POS_KEY) === '1') return v;
+    // saved while the places still followed the order of the tick boxes: keep that look once
+    const sorted = [...v].sort((a, b) => STAT_KEYS.indexOf(a) - STAT_KEYS.indexOf(b));
+    writeLS(STATS_KEY, sorted.join(','));
+    writeLS(STATS_POS_KEY, '1');
+    return sorted;
+  }
   return [readStat()];
 };
 // the colours to pick from for the bands (purple, green, red and blue are already used on the map)
 // in rainbow order, strong and pastel mixed (3 Nov 2026); no strong red / blue / green / purple, as the
 // route border, rallies and the focus outline use those
 const BAND_COLOURS: { name: string; c: string }[] = [
-  { name: 'Red', c: '#ef4444' }, // 9 Nov 2026: Kills' starting colour (coral looked like the shortest route)
+  { name: 'Red', c: '#ef4444' }, // Kills' starting colour from 9 Nov to 12 Dec 2026
   { name: 'Coral', c: '#fb7185' },
   { name: 'Orange', c: '#f97316' },
   { name: 'Peach', c: '#fdba74' },
@@ -365,6 +423,7 @@ const BAND_COLOURS: { name: string; c: string }[] = [
   { name: 'Teal', c: '#14b8a6' },
   { name: 'Cyan', c: '#22d3ee' },
   { name: 'Sky', c: '#7dd3fc' },
+  { name: 'Blue', c: '#3b82f6' }, // 12 Dec 2026: the target score's starting colour
   { name: 'Periwinkle', c: '#a5b4fc' },
   { name: 'Lavender', c: '#d8b4fe' },
   { name: 'Pink', c: '#ec4899' },
@@ -377,8 +436,9 @@ const ASSETS_WHO_KEY = 'alRegionMapAssetsWho'; // bug 99: '' = all characters, e
 const COLOUR_DEFAULT: Partial<Record<StatKey, string>> = {
   // starting colours (3 Nov 2026)
   jumps: '#14b8a6', // teal
-  kills: '#ef4444', // red (9 Nov 2026, was coral)
+  kills: '#fb7185', // coral (12 Dec 2026; red from 9 Nov, coral before that)
   rats: '#f59e0b', // amber
+  target: '#3b82f6', // blue
   pilots: '#a3e635', // lime
   assets: '#22d3ee', // cyan (bug 99, 5 Nov 2026)
 };
@@ -458,6 +518,19 @@ const zonePath = (n: { x: number; y: number }, p: { l: number; r: number; t: num
 // the purple one (gap BAND_MAX + 10), so both show when they are on the same system; shorter arms
 const ORANGE_GAP = 21 + 16;
 const ORANGE_ARM = 30;
+// three choices: the part of a system's band each one gets (percentages of the band's own outline)
+const Y_THIRDS = [
+  'polygon(0% 0%, 50% 50%, 50% 100%, 0% 100%)', // first: left
+  'polygon(0% 0%, 100% 0%, 50% 50%)', // second: top
+  'polygon(100% 0%, 100% 100%, 50% 100%, 50% 50%)', // third: right
+];
+// four choices: an X, the same three places and the fourth at the bottom
+const X_QUARTERS = [
+  'polygon(0% 0%, 50% 50%, 0% 100%)', // first: left
+  'polygon(0% 0%, 100% 0%, 50% 50%)', // second: top
+  'polygon(100% 0%, 100% 100%, 50% 50%)', // third: right
+  'polygon(0% 100%, 50% 50%, 100% 100%)', // fourth: bottom
+];
 const BAND_MAX = 21; // bug 28 (31 Oct 2026): 1.5x thicker (was 14) — outline 1 px … 15 px (1 + 14·t), drawn as a band outside the box (doubled, 18 Oct)
 
 const LIST_GAP = 8; // route list down the left side: gap below the controls and from the edges
@@ -654,6 +727,7 @@ export const AllianceRegionMap = () => {
     <>
       <RegionMap key={sysId} startId={sysId} />
       <AllianceKillsListTip />
+      <AllianceFriendsListTip />
     </>
   );
 };
@@ -859,10 +933,15 @@ const RegionMap = ({ startId }: { startId: string }) => {
   const storms = useStorms(outCommand);
   // bug 83: up to two choices, kept in the order they were ticked (the newest last)
   const [picks, setPicks] = useState<StatKey[]>(readStats);
-  // shown in the order of the tick boxes: the first one = LEFT half of the band, the second = RIGHT half
-  const shown = STAT_KEYS.filter(k => picks.includes(k));
+  const [friendsOn, setFriendsOn] = useState(() => readLS(FRIENDS_KEY) !== '0');
+  // in the order of their places on the band: two = left, right; three = left, top, right; four = left, top,
+  // right, bottom. A newly ticked one goes last; the small square in the box swaps two of them
+  const shown = picks;
   const stat: StatKey = shown[0] ?? 'none'; // the first (or only) choice
-  const dual = shown.length === 2;
+  const dual = shown.length >= 2; // more than one choice (two, or three since 12 Dec 2026)
+  const triple = shown.length === 3;
+  const many = shown.length >= 3; // three or four
+  const quad = shown.length === 4;
   // bug 172 (15 Nov 2026): raidable Skyhooks (EVE's public list), only read while Skyhooks is ticked. Its band
   // is always the widest, green = open now, blue = opens soon (no colour to pick, no Contrast / Cutoff)
   const skyhooksOn = picks.includes('skyhooks');
@@ -888,16 +967,25 @@ const RegionMap = ({ startId }: { startId: string }) => {
       next = picks.length < 2 ? ['none'] : picks.filter(x => x !== k);
     } else {
       const band = picks.filter(x => BAND_KEYS.includes(x));
-      if (band.length >= 2) return; // two ticked already: untick one first (3 Nov 2026)
+      if (band.length >= 4) return; // four ticked already: untick one first
       next = [...band, k];
     }
     setPicks(next);
     writeLS(STATS_KEY, next.join(','));
+    writeLS(STATS_POS_KEY, '1');
     writeLS(STAT_KEY, STAT_KEYS.filter(x => next.includes(x))[0] ?? 'kills');
     if (!picks.includes(k)) {
       setCutMode('prop');
       setCutPos(0);
     }
+  };
+  // two choices change places on the band (the small square in the box)
+  const swapPicks = (a: number, b: number) => {
+    const next = [...shown];
+    [next[a], next[b]] = [next[b], next[a]];
+    setPicks(next);
+    writeLS(STATS_KEY, next.join(','));
+    writeLS(STATS_POS_KEY, '1');
   };
   // bug 83: the band colour for the first (left) and second (right) choice, remembered in this browser
   const [colourOf, setColourOfState] = useState(readColours);
@@ -1713,6 +1801,26 @@ const RegionMap = ({ startId }: { startId: string }) => {
     }
     return m;
   }, [characters, commsAll]);
+  // the most friends in one system of the map shown: that system's mark is the biggest
+  friendsMost = nodes.reduce((m, n) => Math.max(m, pilots[n.id]?.length ?? 0), 1);
+  // the same friends for the mark's rollover: ship first, then the character, then the comms name
+  const friendRows = useMemo(() => {
+    const m: Record<string, FriendRow[]> = {};
+    for (const c of characters ?? []) {
+      const sys = c.online ? c.location?.solar_system_id : null;
+      if (sys == null) continue;
+      (m[String(sys)] ||= []).push({
+        ship: c.ship?.ship_type_info?.name || 'Ship not known',
+        typeId: c.ship?.ship_type_id ?? null,
+        shipName: getShipName(c.ship?.ship_name ?? '').slice(0, 12),
+        name: c.name,
+        comms: commsOf(c.eve_id),
+        own: (userCharacters ?? []).includes(c.eve_id),
+      });
+    }
+    for (const k of Object.keys(m)) m[k].sort((x, y) => x.ship.localeCompare(y.ship) || x.name.localeCompare(y.name));
+    return m;
+  }, [characters, commsAll, userCharacters]);
 
   // the route list (16 Nov 2026): the planned route, its parts, the warning box and the sending to EVE live in
   // AllianceRouteList.tsx, so the wormhole map can show the same list. flashMe, the menu and the followed
@@ -1723,6 +1831,7 @@ const RegionMap = ({ startId }: { startId: string }) => {
   const stopRow = useAllianceStops().row;
   // 9 Dec 2026: jump range: the menu rows, the mark on every system in range and the small window
   const jumpRange = useAllianceJumpRange(data);
+  useTargetMix(); // the target score's mixer: the scores follow the marker
   const wpNo = useWaypointNumbers();
   const wpEnd = useRouteEndId();
   const {
@@ -1923,6 +2032,7 @@ const RegionMap = ({ startId }: { startId: string }) => {
     if (which === 'skyhooks') return skyhooks.bySys.has(id) ? 1 : 0; // bug 172: has one or not
     if (which === 'assets') return assetsBySys.get(id)?.total ?? 0; // bug 99
     if (!stats) return 0;
+    if (which === 'target') return targetScoreOf(stats, id);
     if (which === 'kills') {
       const k = stats.kills[id];
       return k ? k[0] + k[1] : 0;
@@ -3998,20 +4108,21 @@ const RegionMap = ({ startId }: { startId: string }) => {
           />
         )}
         <text className={clsx(classes.Name, classes.NameBig)} x={8} y={21 + TDY}>
-          {short(n.name, names.length ? 8 : 11)}
+          {short(n.name, 11)}
         </text>
-        {names.length > 0 && (
-          <text
-            className={classes.Friends}
-            x={bw - 38}
-            y={21 + TDY}
-            textAnchor="end"
-            data-al-tip={`Friends here: <b>${names.join(', ')}</b>`}
-          >
-            <tspan className={classes.FriendsIcon}>{'\ue941'}</tspan>
-            <tspan dx={3}>{names.length}</tspan>
-          </text>
-        )}
+        {friendsOn &&
+          names.length > 0 &&
+          friendsMark(
+            friendRows[n.id] ?? [],
+            friendsX(
+              8 + Math.min(left.length, 12) * 7.5,
+              h.centre ? bw - 8 : bw - 8 - (6 + String(killsN).length) * 7.3,
+              bw,
+              friendsR(names.length),
+            ),
+            friendsY((h.centre ? 45 : 41) + TDY, names.length),
+            classes,
+          )}
         <text className={classes.Sec} x={bw - 8} y={21 + TDY} textAnchor="end">
           {wh ? (h.centre ? '' : h.wh) : sec}
         </text>
@@ -4307,19 +4418,25 @@ const RegionMap = ({ startId }: { startId: string }) => {
                 <span
                   className={classes.StatLabel}
                   data-al-tip={
-                    'Extra numbers on each system\n<g>Busy systems get a coloured band</g>\n<g>Tick two and the band splits: left half, right half</g>'
+                    'Extra numbers on each system\n<g>Busy systems get a coloured band</g>\n<g>Tick up to four and the band splits between them</g>'
                   }
                 >
-                  Additional Info:
+                  Extra info:
                 </span>
-                {STAT_KEYS.map(k => (
+                <AllianceBandPlaces
+                  keys={BAND_KEYS.includes(stat) ? shown : []}
+                  colours={colours}
+                  dark={menuIfs.theme === AvailableThemes.allianceDark}
+                  onSwap={swapPicks}
+                />
+                {STAT_KEYS.filter(k => k !== 'none').map(k => (
                   <label
                     key={k}
                     className={clsx(
                       classes.Tick,
                       classes.StatChip,
                       picks.includes(k) && classes.StatChipOn,
-                      dual && !picks.includes(k) && BAND_KEYS.includes(k) && classes.ContrastOff,
+                      quad && !picks.includes(k) && BAND_KEYS.includes(k) && classes.ContrastOff,
                     )}
                     style={
                       shown.includes(k) && BAND_KEYS.includes(k)
@@ -4331,9 +4448,11 @@ const RegionMap = ({ startId }: { startId: string }) => {
                         jumps: 'Jumps in the last hour\n<g>From EVE, about once an hour</g>',
                         kills: 'Player ships and pods killed in the last hour\n<g>Live from zKillboard</g>',
                         rats: 'Rats killed in the last hour\n<g>From EVE, about once an hour</g>',
+                        target:
+                          'How likely you are to find a target here\n<g>More rats: higher. Kills and jumps: lower.</g>',
                         skyhooks:
-                          'Skyhooks you can raid now, or within about 2 hours\n<g>Green: open now. Blue: opens soon.</g>\n<g>The time shown is the time left, or the time until it opens</g>',
-                        pilots: "Where the map's tracked characters are, live",
+                          'Skyhooks you can raid now, or within about 2 hours\n<g>Green: open now. Dim green: opens soon.</g>\n<g>The time shown is the time left, or the time until it opens</g>',
+                        pilots: '',
                         assets:
                           'ISK value of your own assets in each system\n<g>Only you see them</g>\n<g>Needs "Access to character assets" ticked on the Characters page</g>',
                         sov: 'Who holds each null-sec system\n<g>From EVE, about once an hour</g>',
@@ -4344,7 +4463,7 @@ const RegionMap = ({ startId }: { startId: string }) => {
                     <input
                       type="checkbox"
                       checked={picks.includes(k)}
-                      disabled={dual && !picks.includes(k) && BAND_KEYS.includes(k)} // untick one of the two first
+                      disabled={quad && !picks.includes(k) && BAND_KEYS.includes(k)} // untick one of the four first
                       onChange={() => toggleStat(k)}
                     />
                     {STAT_LABEL[k]}
@@ -4355,7 +4474,7 @@ const RegionMap = ({ startId }: { startId: string }) => {
                         data-al-tip={
                           `Band colour for ${STAT_LABEL[k]}` +
                           (dual
-                            ? `\n<g>The ${shown.indexOf(k) === 0 ? 'left' : 'right'} half of the band round each box</g>`
+                            ? `\n<g>The ${PLACE_WORDS[shown.length]?.[shown.indexOf(k)]} of the band round each system</g>`
                             : '')
                         }
                         onClick={e => e.preventDefault()} // a click here opens the list, it doesn't untick
@@ -4403,6 +4522,22 @@ const RegionMap = ({ startId }: { startId: string }) => {
                     )}
                   </label>
                 ))}
+                <span className={classes.FriendsSep} />
+                <label
+                  className={clsx(classes.Tick, classes.StatChip, friendsOn && classes.StatChipOn)}
+                  style={friendsOn ? { borderColor: FRIENDS_FILL } : undefined}
+                  data-al-tip={"Where the map's tracked characters are, live"}
+                >
+                  <input
+                    type="checkbox"
+                    checked={friendsOn}
+                    onChange={() => {
+                      writeLS(FRIENDS_KEY, friendsOn ? '0' : '1');
+                      setFriendsOn(!friendsOn);
+                    }}
+                  />
+                  Friends
+                </label>
               </div>
               {(() => {
                 // bug 83 (3 Nov 2026): one Contrast and one Cutoff slider, as before. With two choices the
@@ -4437,6 +4572,8 @@ const RegionMap = ({ startId }: { startId: string }) => {
                     <span style={dual ? undefined : { visibility: 'hidden' }}>
                       {ends(low, high, dual ? scales[1] : sc0, 1)}
                     </span>
+                    {many && <span>{ends(low, high, scales[2], 2)}</span>}
+                    {quad && <span>{ends(low, high, scales[3], 3)}</span>}
                   </span>
                 );
                 // bug 220: one cut-off slider; while the other one is in use "Proportional" rests at far left and
@@ -4446,7 +4583,9 @@ const RegionMap = ({ startId }: { startId: string }) => {
                     className={clsx(classes.Tick, classes.ContrastBox, off && classes.ContrastOff)}
                     data-al-tip={
                       tip +
-                      (dual ? '\n<g>Two ticked: the left choice above the slider, the right one under it</g>' : '')
+                      (dual
+                        ? '\n<g>More than one ticked: the first choice above the slider, the others under it</g>'
+                        : '')
                     }
                   >
                     <span className={classes.ContrastLead}>{word}</span>
@@ -4553,6 +4692,11 @@ const RegionMap = ({ startId }: { startId: string }) => {
                   )}
                 </span>
               )}
+              {/* the target score's mixer, while Target score is ticked or a jump range is shown: to the right of
+                  the box, level with its top */}
+              {(picks.includes('target') || jumpRange.active) && (
+                <AllianceTargetMix dark={menuIfs.theme === AvailableThemes.allianceDark} />
+              )}
             </div>
           </div>
         </div>
@@ -4635,6 +4779,8 @@ const RegionMap = ({ startId }: { startId: string }) => {
               // layout editor "Additional info maxed" (9 Nov 2026): every box drawn with the widest band
               const maxed = layoutEditing && getInfoMaxed();
               // bug 83: two choices = the band split down the middle; left half = first choice, right half = second
+              // 12 Dec 2026: three choices = the band split in thirds by a Y shape (its arms run from the middle to
+              // the two top corners, its stem to the bottom middle): first = left, second = top, third = right
               return (
                 <Fragment key={`band${n.id}`}>
                   {(maxed && !scales.length ? [null] : scales).map((sc, i) => {
@@ -4660,6 +4806,19 @@ const RegionMap = ({ startId }: { startId: string }) => {
                           height={y1 - y0}
                           rx={r}
                           style={{ fill }}
+                        />
+                      );
+                    if (many)
+                      return (
+                        <rect
+                          key={sc?.k ?? i}
+                          className={classes.Band}
+                          x={x0}
+                          y={y0}
+                          width={x1 - x0}
+                          height={y1 - y0}
+                          rx={r}
+                          style={{ fill, clipPath: (quad ? X_QUARTERS : Y_THIRDS)[i] }}
                         />
                       );
                     const d =
@@ -4890,6 +5049,9 @@ const RegionMap = ({ startId }: { startId: string }) => {
                   ? assetTipLines(assetsBySys.get(n.id), assetsTitle, !!assetsWho)
                   : [
                       `Rats ${valueOf(n.id, 'rats')}`,
+                      ...(picks.includes('target') || jumpRange.active
+                        ? [`Target score ${valueOf(n.id, 'target')}`]
+                        : []),
                       `Kills ${killsN}` + (killsN ? ` (ships ${kills[0]}, pods ${kills[1]})` : ''),
                       names.length ? `Friends: <b>${names.join(', ')}</b>` : 'Friends 0',
                     ]),
@@ -4948,13 +5110,13 @@ const RegionMap = ({ startId }: { startId: string }) => {
                             true,
                             { b: classes.IskB, m: classes.IskM, '': undefined }[iskTier(valueOf(n.id, k))],
                           ],
-                          [' assets', false],
+                          [quad ? ' A' : ' assets', false],
                         ]
                       : k === 'kills'
                         ? dual
                           ? [
                               [String(killsN), true],
-                              [' kills', false],
+                              [friendsOn || many ? ' K' : ' kills', false],
                             ]
                           : [
                               [String(kills[0]), true],
@@ -4964,9 +5126,27 @@ const RegionMap = ({ startId }: { startId: string }) => {
                             ]
                         : [
                             [String(valueOf(n.id, k)), true],
-                            [` ${STAT_LABEL[k].toLowerCase()}`, false],
+                            [
+                              ` ${((friendsOn || many) && SHORT_WORD[k]) || (k === 'target' ? 'target' : STAT_LABEL[k].toLowerCase())}`,
+                              false,
+                            ],
                           ];
               const left = infoOf(stat);
+              // four choices: smaller numbers along the second line, in the order left, top, bottom, right
+              const quadRow = quad
+                ? (() => {
+                    const ks = [shown[0], shown[1], shown[3], shown[2]];
+                    const ps = ks.map(infoOf);
+                    const ws = ps.map(p => p.reduce((t, [s, num]) => t + s.length * (num ? 8.4 : 5.2), 0));
+                    const gap = Math.max(2, (W - 16 - ws.reduce((a, b) => a + b, 0)) / 3);
+                    let x = 8;
+                    return ks.map((k, i) => {
+                      const q = { k, parts: ps[i], x };
+                      x += ws[i] + gap;
+                      return q;
+                    });
+                  })()
+                : [];
               const openKills = (e: ReactMouseEvent) => {
                 e.stopPropagation();
                 if (moved.current) return;
@@ -5082,37 +5262,63 @@ const RegionMap = ({ startId }: { startId: string }) => {
                   )}
                   {/* bigger name, easier to read zoomed out (31 Oct 2026) */}
                   <text className={clsx(classes.Name, classes.NameBig)} x={8} y={21 + TDY}>
-                    {short(n.name, names.length ? 8 : 11)}
+                    {short(n.name, 11)}
                   </text>
-                  {names.length > 0 && (
-                    <text
-                      className={classes.Friends}
-                      x={W - 38}
-                      y={21 + TDY}
-                      textAnchor="end"
-                      data-al-tip={`Friends here: <b>${names.join(', ')}</b>`}
-                    >
-                      {/* the same pilots icon as on the wormhole map (PrimeIcons "pi-users"), 18 Oct 2026 */}
-                      <tspan className={classes.FriendsIcon}>{'\ue941'}</tspan>
-                      <tspan dx={3}>{names.length}</tspan>
-                    </text>
-                  )}
                   <text className={classes.Sec} x={W - 8} y={21 + TDY} textAnchor="end">
                     {sec}
                   </text>
                   {/* bug 23 (31 Oct 2026): ONE chosen info, bigger, on the left; "Kills N" small on the right */}
-                  <text className={clsx(classes.StatBig, v === 0 && classes.Zero)} x={8} y={INFO_Y}>
-                    {infoSpans(left, stat)}
-                  </text>
-                  {dual ? (
-                    // bug 83: the second choice on the right, the same size as the first
+                  {!quad && (
+                    <text className={clsx(classes.StatBig, v === 0 && classes.Zero)} x={8} y={INFO_Y}>
+                      {infoSpans(left, stat)}
+                    </text>
+                  )}
+                  {friendsOn &&
+                    names.length > 0 &&
+                    friendsMark(
+                      friendRows[n.id] ?? [],
+                      many
+                        ? W / 2
+                        : friendsX(
+                            stat === 'sov' && kind === 'ns' && stats?.sov?.[n.id] ? 100 : 8 + infoWidth(left),
+                            dual ? W - 8 - infoWidth(infoOf(shown[1])) : W - 8 - (6 + String(killsN).length) * 7.3,
+                            W,
+                            friendsR(names.length),
+                          ),
+                      many ? H + friendsR(names.length) - 5 : friendsY(INFO_Y - 1, names.length),
+                      classes,
+                    )}
+                  {triple && (
+                    // three choices: the second one in the middle of the line
                     <text
                       className={clsx(classes.StatBig, valueOf(n.id, shown[1]) === 0 && classes.Zero)}
+                      x={W / 2}
+                      y={INFO_Y}
+                      textAnchor="middle"
+                    >
+                      {infoSpans(infoOf(shown[1]), shown[1])}
+                    </text>
+                  )}
+                  {quad ? (
+                    quadRow.map(q => (
+                      <text
+                        key={q.k}
+                        className={clsx(classes.StatBig, classes.StatQuad, valueOf(n.id, q.k) === 0 && classes.Zero)}
+                        x={q.x}
+                        y={INFO_Y}
+                      >
+                        {infoSpans(q.parts, q.k)}
+                      </text>
+                    ))
+                  ) : dual ? (
+                    // bug 83: the second choice on the right, the same size as the first
+                    <text
+                      className={clsx(classes.StatBig, valueOf(n.id, shown[shown.length - 1]) === 0 && classes.Zero)}
                       x={W - 8}
                       y={INFO_Y}
                       textAnchor="end"
                     >
-                      {infoSpans(infoOf(shown[1]), shown[1])}
+                      {infoSpans(infoOf(shown[shown.length - 1]), shown[shown.length - 1])}
                     </text>
                   ) : (
                     <text className={classes.Stat} x={W - 8} y={INFO_Y} textAnchor="end">
@@ -5172,11 +5378,9 @@ const RegionMap = ({ startId }: { startId: string }) => {
                   {sHits.length > 0 &&
                     (() => {
                       const pills = stormPills(sHits);
-                      const shown = short(n.name, names.length ? 8 : 11);
+                      const shown = short(n.name, 11);
                       const nameEnd = 8 + [...shown].reduce((t, ch) => t + (/[a-z]/.test(ch) ? 9.5 : 13.5), 0);
-                      const rightStart = names.length
-                        ? W - 38 - (17 + 10 * String(names.length).length)
-                        : W - 8 - 8 * sec.length;
+                      const rightStart = W - 8 - 8 * sec.length;
                       const iw = Math.max(18, Math.min(28, rightStart - nameEnd - 6));
                       const ih = iw * (30 / 32);
                       const cx = Math.max(iw / 2 + 4, Math.min(W - iw / 2 - 4, (nameEnd + rightStart) / 2));
@@ -5779,7 +5983,7 @@ const RegionMap = ({ startId }: { startId: string }) => {
           Blip mode: click a system
         </div>
       )}
-      <AllianceJumpRangeWindow jr={jumpRange} data={data} onGo={jumpGo} onRefit={jumpRefit} />
+      <AllianceJumpRangeWindow jr={jumpRange} data={data} outCommand={outCommand} onGo={jumpGo} onRefit={jumpRefit} />
       {/* region map pings (28 Oct 2026): every ping on this map, any region; click one to go there */}
       {data && allRallies.length > 0 && (
         <div className={clsx(classes.PingList, 'fixed right-2 top-14 z-[50]')} onPointerDown={e => e.stopPropagation()}>

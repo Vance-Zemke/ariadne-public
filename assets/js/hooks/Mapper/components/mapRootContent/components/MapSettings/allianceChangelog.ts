@@ -8,6 +8,72 @@ export type AllianceChangeDay = { date: string; changes: AllianceChange[] };
 
 export const ALLIANCE_CHANGELOG: AllianceChangeDay[] = [
   {
+    date: '12 Dec 2026',
+    changes: [
+      {
+        title: 'Region map: up to four Extra info choices, and you pick where each one sits',
+        text: 'You can now tick up to four of Jumps, Kills, Rats, Target score, Skyhooks and Assets at once. The band round a system splits between them: two halves, three parts in a Y, or four parts in an X. A small square after the words Extra info is drawn the same way, with the letter of each choice in its part. Drag one part onto another, or click one and then the other, and the two swap places. Sovereignty is now called Sov, and unticking every box shows nothing. A Skyhook that opens soon has a dim green band. Kills starts coral.',
+      },
+      {
+        title: 'Region maps: 25 regions redrawn',
+        text: 'Newer hand-made layouts for 25 regions, among them Lonetrek, Deklein, Fountain, Venal, Vale of the Silent, Tenerifis and Perrigen Falls.',
+      },
+      {
+        title: 'Region map: Target score, for finding targets',
+        text: 'The box at the top of the region map (now called Extra info) has a new tick box, Target score. Every system gets a number from 0 to 100 for how likely you are to find a target there, from the last hour: rats killed push it up, player kills cut it down (older kills count less) and jumps cut it down a little. While it is ticked, a small triangle is shown with Rats, Jumps and Kills at its corners and a blue marker. Drag the marker toward a corner to make that number count more. The three percentages beside it say where the marker is, so you can pass a good setting on. Drag the triangle by its border or its numbers to move it. The jump range window lists its systems by target score, best first.',
+      },
+      {
+        title: 'Region map: Friends has its own tick box and a lime circle',
+        text: 'Friends is no longer one of the Additional Info choices, so it can be on together with two others, for example Kills and Rats. It has its own tick box at the right end of the Additional Info row. A system with friends in it shows a lime circle with how many; the system with the most friends has the biggest circle. Hold the mouse on the circle for a list: ship picture, ship type, character name with comms name, and the name of the ship. Your own characters are orange. While Friends is ticked the words after the numbers are short: K for kills, R for rats, J for jumps.',
+      },
+      {
+        title: 'Kills lists are more compact',
+        text: 'The list of kills you get when you hold the mouse on a kills number is narrower, its rows are lower and there is a thin gap between two kills. On the wormhole map, the region map and the route strip.',
+      },
+      {
+        title: 'High level overview: see what there is to do in your chain',
+        text: 'Right-click an empty bit of the wormhole map and pick High level overview, then Gas, Exploring, Combat, Mining or Ariadne Hero. Every wormhole system then shows only its top line and a small label for each type of site of that kind scanned there, with how many, for example 2 Garrison. Gas, Mining and Combat also show the ISK under the system. Hold the mouse on the labels for the full names and the ISK of each site. Ariadne Hero shows what still needs scanning.',
+      },
+      {
+        title: 'High level overview: a bar shows that it is on',
+        text: 'While the overview is on, a bar under the buttons of the wormhole map says High Level Overview mode. Its drop-down list switches to another kind and its red cross switches the overview off. The overview also ends when you press Esc, right-click a system, click a character portrait or click the Region map button.',
+      },
+      {
+        title: 'High level overview: hacking sites',
+        text: 'Under Exploring each relic and data site has a one-word label, for example Quarry or Survey. Relic sites are yellow and data sites orange, relic sites first. Sites not scanned to a name, Rampant and Collapsed D.C. have a thin light grey line and come first.',
+      },
+    ],
+  },
+  {
+    date: '11 Dec 2026',
+    changes: [
+      {
+        title: 'A new alert: Signature proximity',
+        text: 'In My system alerts (right-click empty space on the wormhole map) there is a fourth kind of alert. Type a part of a signature name, for example Rampant or Vital, or a kind of site such as Gas Site. Pick the class and effect of the system if you want, your home chain and how many wormhole connections from Home. You get one Discord ping for each matching signature that someone pastes into the Signatures window of a system that near. It can only find signatures that have been scanned and pasted.',
+      },
+      {
+        title: 'New names for the four kinds of alert',
+        text: 'In My system alerts the drop-down Alert me about now lists WH proximity, K-Space proximity, Signature proximity and Wormhole Type, each with an example after it.',
+      },
+      {
+        title: 'The Wanted sign is your choice',
+        text: 'Every alert in My system alerts now has a tick box Show a Wanted on the system. Unticked, you still get your Discord ping, but nobody sees a WANTED sign on the system. It starts ticked, except for a Signature proximity alert.',
+      },
+      {
+        title: 'Drop-down lists in My system alerts open in the right place',
+        text: 'The lists of the drop-downs in the My system alerts window now open under their own box wherever the window is on the screen, and show their rows without a scroll bar where there is room.',
+      },
+      {
+        title: 'Remove waypoint',
+        text: 'While a route is shown, right-click a system that is a waypoint of it: the menu now has Remove waypoint. The first choice under Add waypoint is now called At beginning.',
+      },
+      {
+        title: 'The Ariadne version on the top bar',
+        text: 'The top bar now says Ariadne version and the date and time of the update, in small letters at the top left. The full words are still at the top of Map settings, Appearance.',
+      },
+    ],
+  },
+  {
     date: '10 Dec 2026',
     changes: [
       {

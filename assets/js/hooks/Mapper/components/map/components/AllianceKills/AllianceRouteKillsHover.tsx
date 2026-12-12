@@ -10,10 +10,12 @@ import { TooltipPosition, WdTooltip } from '@/hooks/Mapper/components/ui-kit';
 import { sizeClass, TooltipSize } from '@/hooks/Mapper/components/ui-kit/WdTooltipWrapper/utils.ts';
 import { KillRowDetail } from '@/hooks/Mapper/components/mapInterface/widgets/WSystemKills/components/KillRowDetail.tsx';
 import { DetailedKill } from '@/hooks/Mapper/types/kills';
+import classes from './AllianceKillsList.module.scss';
 
 const KEEP_MS = 60 * 1000; // a list already fetched is shown again for a minute without asking
 const LIST_MAX = 40; // the server sends at most this many
-const ROW_H = 40;
+const ROW_H = 30; // lower than the row's own 40 (AllianceKillsList.module.scss)
+const ROW_GAP = 2; // a little room between two kills
 const HEAD_H = 22;
 const MAX_H = 480;
 
@@ -69,10 +71,10 @@ const KillsList = ({ systems, count }: { systems: string; count: number }) => {
   const one = names.size === 1;
   const rows = Math.min(kills && kills.length > 0 ? kills.length : count, LIST_MAX);
   const cut = !!kills && kills.length >= LIST_MAX && count > kills.length;
-  const height = Math.max(ROW_H, Math.min(rows * ROW_H + (cut ? HEAD_H : 0), MAX_H));
+  const height = Math.max(ROW_H, Math.min(rows * (ROW_H + ROW_GAP) - ROW_GAP + (cut ? HEAD_H : 0), MAX_H));
 
   return (
-    <div className="overflow-hidden flex w-[450px] flex-col" style={{ height: `${height}px` }}>
+    <div className="overflow-hidden flex w-[380px] flex-col" style={{ height: `${height}px` }}>
       {kills === null ? (
         <div className="px-2 py-2 text-xs text-stone-400">Loading kills</div>
       ) : kills.length === 0 ? (
@@ -86,12 +88,12 @@ const KillsList = ({ systems, count }: { systems: string; count: number }) => {
           )}
           <div className="flex-1 min-h-0 overflow-x-hidden overflow-y-auto custom-scrollbar select-none">
             {kills.map((k, i) => (
-              <div key={k.killmail_id} style={{ height: ROW_H }}>
+              <div key={k.killmail_id} className={classes.Row} style={{ height: ROW_H, marginTop: i ? ROW_GAP : 0 }}>
                 <KillRowDetail
                   killDetails={k}
                   systemName={names.get(String(k.solar_system_id)) ?? ''}
                   onlyOneSystem={one}
-                  className={clsx(i % 2 === 1 && 'bg-stone-800/50')}
+                  className="bg-stone-800/50"
                 />
               </div>
             ))}

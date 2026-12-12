@@ -1,0 +1,13 @@
+// The kills lists of both maps and the route strip: each kill row is 30 px (its own size is 40 px) with
+// 27 px pictures, without changing the row component itself.
+.Row {
+  :global(.h-10) {
+    height: 30px;
+  }
+  :global(.w-8) {
+    width: 27px;
+  }
+  :global(.h-8) {
+    height: 27px;
+  }
+}

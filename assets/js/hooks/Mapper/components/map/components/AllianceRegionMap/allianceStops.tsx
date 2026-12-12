@@ -16,22 +16,36 @@ export const useAllianceStops = () => {
   const rd = useRouteDest();
   const hasRoute = !!rd && !rd.arrived;
   const dark = useMapRootState().storedSettings.interfaceSettings.theme === AvailableThemes.allianceDark;
+  // the waypoints of the route in their order (the final destination is not one of them)
+  const stopsKey = hasRoute && rd?.later?.length ? [rd.dest, ...rd.later].slice(0, -1).join(',') : '';
   const row = useCallback(
-    (systemId: string): MenuItem => ({
-      label: 'Add waypoint',
-      icon: PrimeIcons.MAP_MARKER,
-      className: dark ? classes.MenuStopDark : classes.MenuStopLight,
-      visible: hasRoute,
-      items: [
-        { label: 'In front', command: () => getRouteActions()?.stopFront(String(systemId)) },
-        { label: 'At end', command: () => getRouteActions()?.stopEnd(String(systemId)) },
-        {
-          label: 'Add waypoint (most efficient journey)',
-          command: () => getRouteActions()?.stopBest(String(systemId)),
-        },
-      ],
-    }),
-    [hasRoute, dark],
+    (systemId: string): MenuItem => {
+      const at = stopsKey ? stopsKey.split(',').indexOf(String(systemId)) : -1;
+      // a system that is a waypoint already: the row takes it off the route again
+      if (at >= 0)
+        return {
+          label: 'Remove waypoint',
+          icon: PrimeIcons.MAP_MARKER,
+          className: dark ? classes.MenuStopDark : classes.MenuStopLight,
+          visible: hasRoute,
+          command: () => getRouteActions()?.dropStop(at),
+        };
+      return {
+        label: 'Add waypoint',
+        icon: PrimeIcons.MAP_MARKER,
+        className: dark ? classes.MenuStopDark : classes.MenuStopLight,
+        visible: hasRoute,
+        items: [
+          { label: 'At beginning', command: () => getRouteActions()?.stopFront(String(systemId)) },
+          { label: 'At end', command: () => getRouteActions()?.stopEnd(String(systemId)) },
+          {
+            label: 'Add waypoint (most efficient journey)',
+            command: () => getRouteActions()?.stopBest(String(systemId)),
+          },
+        ],
+      };
+    },
+    [hasRoute, dark, stopsKey],
   );
   return { row };
 };

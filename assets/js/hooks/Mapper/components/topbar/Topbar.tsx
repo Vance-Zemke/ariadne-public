@@ -5,6 +5,7 @@ import clsx from 'clsx';
 import { useMemo } from 'react';
 import { Characters } from '../characters/Characters';
 import { AllianceFollowMe } from '../map/components/AllianceRegionMap/AllianceFollowMe'; // Alliance Map theme
+import { AllianceVersionTag } from '../map/AllianceVersionTag'; // Alliance Map theme
 
 const Topbar = ({ children }: WithChildren) => {
   const {
@@ -23,6 +24,7 @@ const Topbar = ({ children }: WithChildren) => {
         'bg-opacity-70 bg-neutral-900',
       )}
     >
+      <AllianceVersionTag /> {/* Alliance Map theme: the Ariadne version, small, at the top left */}
       <span className="flex-1"></span>
       <span className="mr-2"></span>
       <AllianceFollowMe /> {/* Alliance Map theme (bug 63): Follow me on the wormhole map */}

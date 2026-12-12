@@ -17,9 +17,20 @@ import { fmtSince } from '../AllianceEnds/AllianceConnectionEnds';
 import { fmtAge } from '@/hooks/Mapper/components/map/allianceNoteAge';
 import { flagLeft } from '@/hooks/Mapper/components/map/components/AllianceFlags/allianceFlags';
 
-export type AllianceTipRows = { head?: string; rows: { name: string; value: string; good: boolean }[] };
+// tone = the value in an ISK colour ('im' millions green, 'ib' billions cyan) in place of good / bad;
+// mid = middle cells between name and value, split by a tab (colour marks allowed): label, number, label, number ...
+// each cell is a column of its own, so the labels' colons and the numbers line up down the rows
+// key = what each colour means (a small square + words), shown under the head; swatch = a colour square before a name
+export type AllianceTipRows = {
+  head?: string;
+  key?: { colour: string; text: string }[];
+  compact?: boolean; // a tight list of names: rows close together, every cell starts at the left
+  rows: { name: string; value: string; good: boolean; tone?: 'im' | 'ib' | 'g'; mid?: string; swatch?: string }[];
+};
 
 type TipContent = { text?: string; rows?: AllianceTipRows };
+// how many middle cells the fullest row has
+const midCells = (rows: AllianceTipRows) => Math.max(0, ...rows.rows.map(r => (r.mid ? r.mid.split('\t').length : 0)));
 type Tip = TipContent & { x: number; y: number; dark: boolean };
 
 const STASH = 'data-al-title';
@@ -243,17 +254,45 @@ export const AllianceTips = () => {
         tip.dark && classes.Dark,
         // bug 99: the assets hover (yellow place names) is wider, so a station name + value fits on one line
         tip.text?.includes('<y>') && classes.Wide,
+        tip.rows?.rows.some(r => r.mid) && classes.WideRows,
       )}
       style={style}
     >
       {tip.rows ? (
         <>
           {tip.rows.head && <div className={classes.Head}>{tip.rows.head}</div>}
-          <div className={classes.Rows}>
-            {tip.rows.rows.map(r => (
-              <div key={r.name} className={classes.Row}>
-                <span>{r.name}</span>
-                <span className={clsx(classes.Val, r.good ? classes.Good : classes.Bad)}>{r.value}</span>
+          {tip.rows.key && (
+            <div className={classes.Key}>
+              {tip.rows.key.map(k => (
+                <span key={k.text}>
+                  <span className={classes.Swatch} style={{ background: k.colour }} />
+                  {k.text}
+                </span>
+              ))}
+            </div>
+          )}
+          <div
+            className={clsx(classes.Rows, midCells(tip.rows) > 0 && classes.Rows3, tip.rows.compact && classes.Compact)}
+            style={
+              midCells(tip.rows) > 0
+                ? { gridTemplateColumns: `auto repeat(${midCells(tip.rows)}, auto) auto` }
+                : undefined
+            }
+          >
+            {tip.rows.rows.map((r, ri) => (
+              <div key={ri} className={classes.Row}>
+                <span>
+                  {r.swatch && <span className={classes.Swatch} style={{ background: r.swatch }} />}
+                  {r.name}
+                </span>
+                {Array.from({ length: midCells(tip.rows!) }, (_, i) => (
+                  <span key={i} className={clsx(classes.Mid, i % 2 === 0 ? classes.MidLabel : classes.MidValue)}>
+                    {colourText((r.mid ?? '').split('\t')[i] ?? '')}
+                  </span>
+                ))}
+                <span className={clsx(classes.Val, r.tone ? MARK_CLASS[r.tone] : r.good ? classes.Good : classes.Bad)}>
+                  {r.value}
+                </span>
               </div>
             ))}
           </div>

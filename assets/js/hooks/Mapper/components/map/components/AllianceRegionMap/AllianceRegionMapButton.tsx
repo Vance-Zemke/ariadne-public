@@ -29,6 +29,7 @@ import {
 import { THERA_ID, TURNUR_ID, hubName } from './allianceRegionPublic';
 import { hubStartId } from './allianceHubView';
 import classes from './AllianceRegionMap.module.scss';
+import { setOverviewKind } from '../AllianceOverview/allianceOverview';
 
 const BTN =
   'flex items-center gap-1.5 h-7 px-2.5 border border-[#b4c5ff] bg-[#8aa7ff] text-[#0b1026] text-[13px] font-semibold rounded hover:bg-[#a3baff] cursor-pointer';
@@ -140,6 +141,7 @@ export const AllianceRegionMapButton = () => {
   };
 
   const onClick = async () => {
+    setOverviewKind(''); // the "High level overview" ends as soon as the button is clicked
     if (searchOn) {
       closeSearch();
       return;

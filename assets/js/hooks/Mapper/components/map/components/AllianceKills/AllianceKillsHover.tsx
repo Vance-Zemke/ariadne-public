@@ -4,13 +4,15 @@
 import { WithChildren } from '@/hooks/Mapper/types/common.ts';
 import { WdTooltipWrapper } from '@/hooks/Mapper/components/ui-kit/WdTooltipWrapper';
 import { TooltipSize } from '@/hooks/Mapper/components/ui-kit/WdTooltipWrapper/utils.ts';
-import {
-  KILLS_ROW_HEIGHT,
-  SystemKillsList,
-} from '@/hooks/Mapper/components/mapInterface/widgets/WSystemKills/SystemKillsList';
+import { KillRowDetail } from '@/hooks/Mapper/components/mapInterface/widgets/WSystemKills/components/KillRowDetail.tsx';
+import classes from './AllianceKillsList.module.scss';
 import { DetailedKill } from '@/hooks/Mapper/types/kills';
 
 const QUIET_TIP = 'Kills here in the last hour';
+// the same compact rows as the region map's kills list: lower rows, a little room between two kills
+const ROW_H = 30;
+const ROW_GAP = 2;
+const MAX_H = 480;
 
 type Props = { kills: DetailedKill[] | null; className?: string } & WithChildren;
 
@@ -23,19 +25,22 @@ export const AllianceKillsHover = ({ kills, className, children }: Props) => {
       </span>
     );
   }
-  // same sizes as Wanderer's KillsCounter
-  const height = Math.max(40, Math.min(kills.length * KILLS_ROW_HEIGHT + 10, 500));
+  const height = Math.min(kills.length * (ROW_H + ROW_GAP) - ROW_GAP, MAX_H);
   return (
     <WdTooltipWrapper
       content={
-        <div className="overflow-hidden flex w-[450px] flex-col" style={{ height: `${height}px` }}>
-          <div className="flex-1 h-full">
-            <SystemKillsList kills={kills} onlyOneSystem timeRange={1} />
+        <div className="overflow-hidden flex w-[380px] flex-col" style={{ height: `${height}px` }}>
+          <div className="flex-1 min-h-0 overflow-x-hidden overflow-y-auto custom-scrollbar select-none">
+            {kills.map((k, i) => (
+              <div key={k.killmail_id} className={classes.Row} style={{ height: ROW_H, marginTop: i ? ROW_GAP : 0 }}>
+                <KillRowDetail killDetails={k} systemName="" onlyOneSystem className="bg-stone-800/50" />
+              </div>
+            ))}
           </div>
         </div>
       }
       className={className}
-      tooltipClassName="!px-0"
+      tooltipClassName="!px-0 !py-0"
       size={TooltipSize.lg}
       interactive
       smallPaddings

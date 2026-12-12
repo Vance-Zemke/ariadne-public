@@ -11,6 +11,9 @@ import { useMapRootState } from '@/hooks/Mapper/mapRootProvider';
 import { AvailableThemes } from '@/hooks/Mapper/mapRootProvider/types.ts';
 import { JUMP_SHIP_GROUPS } from '@/hooks/Mapper/components/mapRootContent/components/JumpPlanner/constants.ts';
 import { HIDDEN_REGIONS, KspaceData, secKind, secShown } from './allianceKspaceData';
+import { OutCommandHandler } from '@/hooks/Mapper/types/mapHandlers';
+import { getTargetMix, subscribeTargetMix, targetScoreOf, useKspaceStats } from './allianceRegionStats';
+import { useAllianceAppearance } from '../../allianceAppearance';
 import classes from './AllianceJumpRange.module.scss';
 
 /** ship class -> range in light years with Jump Drive Calibration at level 0, and the isotopes used per light
@@ -366,7 +369,7 @@ const readWinPos = (): { x: number; y: number } | null => {
     return null;
   }
 };
-const WIN_W = 470;
+const WIN_W = 540;
 const clampWin = (x: number, y: number) => ({
   x: Math.round(Math.max(0, Math.min(x, window.innerWidth - WIN_W))),
   y: Math.round(Math.max(0, Math.min(y, window.innerHeight - 60))),
@@ -375,11 +378,13 @@ const clampWin = (x: number, y: number) => ({
 export const AllianceJumpRangeWindow = ({
   jr,
   data,
+  outCommand,
   onGo,
   onRefit,
 }: {
   jr: JumpRangeResult;
   data: KspaceData | null;
+  outCommand: OutCommandHandler;
   /** cross: a crosshair on that system (a system was clicked, not a region name) */
   onGo: (systemId: string, cross: boolean) => void;
   /** the whole region again, clear of the window */
@@ -424,23 +429,29 @@ export const AllianceJumpRangeWindow = ({
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);
   };
-  // every system in range, grouped by region: the region with the nearest system first, nearest system first
+  // the last hour's rats, kills and jumps of every system in range, for the target score
+  const rangeIds = useMemo(() => [...jr.inRange.keys()].sort(), [jr.inRange]);
+  const stats = useKspaceStats(outCommand, rangeIds);
+  const scoreSet = useAllianceAppearance(); // the target score's numbers: the list follows them
+  const scoreMix = useSyncExternalStore(subscribeTargetMix, getTargetMix); // and the mixer's marker
+  // every system in range, grouped by region, the best target score first (then the nearest); the region with
+  // the best system first
   const groups = useMemo(() => {
     if (!data) return [];
-    const by = new Map<number, { id: string; name: string; sec: number; ly: number }[]>();
+    const by = new Map<number, { id: string; name: string; sec: number; ly: number; score: number }[]>();
     jr.inRange.forEach((ly, id) => {
       const s = data.systems[id];
       if (!s) return;
       if (!by.has(s[2])) by.set(s[2], []);
-      by.get(s[2])!.push({ id, name: s[0], sec: s[1], ly });
+      by.get(s[2])!.push({ id, name: s[0], sec: s[1], ly, score: targetScoreOf(stats, id) });
     });
     return [...by.entries()]
       .map(([region, list]) => ({
         region: data.regions[String(region)] ?? String(region),
-        list: list.sort((a, b) => a.ly - b.ly),
+        list: list.sort((a, b) => b.score - a.score || a.ly - b.ly),
       }))
-      .sort((a, b) => a.list[0].ly - b.list[0].ly);
-  }, [data, jr.inRange]);
+      .sort((a, b) => b.list[0].score - a.list[0].score || a.list[0].ly - b.list[0].ly);
+  }, [data, jr.inRange, stats, scoreSet, scoreMix]);
   if (!jr.active) return null;
   const fromInfo = jr.originId ? data?.systems[jr.originId] : undefined;
   const fromRegion = fromInfo ? (data?.regions[String(fromInfo[2])] ?? '') : '';
@@ -594,9 +605,15 @@ export const AllianceJumpRangeWindow = ({
           <div className={classes.List}>
             <div className={classes.ListHead}>
               <span>System</span>
-              <span>Light years</span>
+              <span className={classes.Nums}>
+                <span>Target score</span>
+                <span>Light years</span>
+              </span>
               <span>System</span>
-              <span>Light years</span>
+              <span className={classes.Nums}>
+                <span>Target score</span>
+                <span>Light years</span>
+              </span>
             </div>
             {groups.map(g => (
               <div key={g.region}>
@@ -609,7 +626,10 @@ export const AllianceJumpRangeWindow = ({
                       <span>
                         {s.name} <span className={classes[secKind(s.sec)]}>{secShown(s.sec).toFixed(1)}</span>
                       </span>
-                      <span>{s.ly.toFixed(2)}</span>
+                      <span className={classes.Nums}>
+                        <span>{s.score}</span>
+                        <span>{s.ly.toFixed(2)}</span>
+                      </span>
                     </div>
                   ))}
                 </div>

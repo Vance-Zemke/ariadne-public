@@ -1,7 +1,7 @@
 /* Alliance Map theme — "My system alerts" window (portaled to the page, so its colours are fixed per theme here) */
 .Box {
   position: fixed;
-  width: calc(760px * var(--al-ui-zoom, 1));
+  width: calc(880px * var(--al-ui-zoom, 1));
   z-index: 999;
   border-radius: 6px;
   font-size: 13px;
@@ -97,6 +97,10 @@
 }
 .DropSmall {
   width: 104px;
+  flex: none;
+}
+.DropMid {
+  width: 140px;
   flex: none;
 }
 .Section {

@@ -211,6 +211,44 @@ defmodule WandererAppWeb.AllianceRegionPingsEventHandler do
       {:reply, %{ends: [], error: true}, socket}
   end
 
+  # "High level overview": every signature on this map - s = the system it is in, g = its group ("Gas Site",
+  # "Relic Site", "Wormhole" ...), n = its name ("" when it is not scanned that far), t = a wormhole's type
+  # ("" when not known), l = true when the system a wormhole leads to is known (a read); gas = EVE's average
+  # price of one unit of each of the nine fullerite gases and the eight ores of wormhole ore sites (item type
+  # id => ISK), renewed every hour
+  def handle_ui_event("get_alliance_overview", _body, %{assigns: %{map_id: map_id}} = socket) do
+    {:ok, systems} = WandererApp.Map.list_systems(map_id)
+    solar_of = Map.new(systems, &{&1.id, &1.solar_system_id})
+
+    sites =
+      solar_of
+      |> Map.keys()
+      |> WandererApp.Api.MapSystemSignature.by_system_ids!()
+      |> Enum.filter(fn sig -> sig.deleted != true end)
+      |> Enum.map(
+        &%{
+          s: Map.get(solar_of, &1.system_id),
+          g: &1.group || "",
+          n: &1.name || "",
+          t: &1.type || "",
+          l: not is_nil(&1.linked_system_id)
+        }
+      )
+      |> Enum.reject(&is_nil(&1.s))
+
+    gas =
+      WandererApp.Server.AllianceAssets.type_prices(
+        [30370, 30371, 30372, 30373, 30374, 30375, 30376, 30377, 30378] ++
+          [46676, 46678, 46679, 46680, 46683, 46684, 46685, 46686]
+      )
+
+    {:reply, %{sites: sites, gas: gas}, socket}
+  rescue
+    e ->
+      Logger.error("[AllianceRegionPings] could not read the sites: #{inspect(e, limit: 5)}")
+      {:reply, %{sites: [], error: true}, socket}
+  end
+
   def handle_ui_event("get_alliance_region_pings", _body, %{assigns: %{map_id: map_id}} = socket) do
     {:reply, payload(current(map_id)), socket}
   rescue

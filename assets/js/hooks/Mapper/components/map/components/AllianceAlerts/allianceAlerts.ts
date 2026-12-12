@@ -33,7 +33,7 @@ export const closeAlerts = () => open.set(false);
 export const useAlertsOpen = () => useSyncExternalStore(open.sub, open.get);
 
 // ---- the marks ---------------------------------------------------------------------------------------------
-export type Want = { by: string; text: string; note?: string; kind?: 'system' | 'desc' | 'hub' };
+export type Want = { by: string; text: string; note?: string; kind?: 'system' | 'desc' | 'hub' | 'sig' };
 type Mark = { sys: string; wants: Want[] };
 type MarksPayload = { wanted?: Mark[] };
 
@@ -42,11 +42,12 @@ const tips = makeStore<Map<string, string>>(new Map());
 let loaded = false;
 
 const KIND_WORDS: Record<string, string> = {
-  system: 'WH proximity alert',
-  desc: 'A type of WH system',
-  hub: 'K-space system is near the chain',
+  system: 'WH proximity',
+  hub: 'K-Space proximity',
+  sig: 'Signature proximity',
+  desc: 'Wormhole Type',
 };
-const KIND_ORDER = ['system', 'desc', 'hub'];
+const KIND_ORDER = ['system', 'hub', 'sig', 'desc'];
 
 // the first letter says how the mark looks: 'q' = quiet (only "k-space system is near the chain" alerts), 'l' = loud.
 // Then the hover text: how many people want it, then per type and alert text who wants it.
@@ -113,7 +114,7 @@ export const useAlertMarksHost = (outCommand: OutCommandHandler) => {
 // ---- the window's helpers ----------------------------------------------------------------------------------
 export type AlertRow = {
   id: number;
-  kind: 'system' | 'desc' | 'hub';
+  kind: 'system' | 'desc' | 'hub' | 'sig';
   text: string;
   note?: string;
   on?: boolean;
@@ -134,6 +135,10 @@ export type AlertRow = {
     we?: boolean;
     home?: number | null;
     note?: string;
+    /** a signature alert: the part of the signature's name */
+    sig?: string;
+    /** whether the system found gets the mark (not said: a signature alert does not, every other kind does) */
+    mark?: boolean;
   };
 };
 /** a system found by the start of its name, and what kind of system it is */
@@ -173,6 +178,7 @@ const EFFECT_VARS: Record<string, string> = {
   pulsar: 'pulsar',
   magnetar: 'magnetar',
   'wolf-rayet star': 'wolfRayet',
+  'wolf-rayet': 'wolfRayet',
   'cataclysmic variable': 'cataclysmicVariable',
   'red giant': 'redGiant',
   'black hole': 'blackHole',
@@ -200,7 +206,7 @@ export const readInfoColours = (dark: boolean): Record<string, string> => {
   return out;
 };
 const INFO_WORD =
-  /(\bC(?:1[0-3]|[1-9])\b|\b[A-Z][0-9]{3}\b|\b(?:high|low|null)-sec\b(?: -?[0-9]\.[0-9])?|Wolf-Rayet Star|Cataclysmic Variable|Black Hole|Red Giant|Pulsar|Magnetar)/i;
+  /(\bC(?:1[0-3]|[1-9])\b|\b[A-Z][0-9]{3}\b|\b(?:high|low|null)-sec\b(?: -?[0-9]\.[0-9])?|Wolf-Rayet Star|Wolf-Rayet|Cataclysmic Variable|Black Hole|Red Giant|Pulsar|Magnetar)/i;
 const SEC_WORD = /^(high|low|null)-sec/i;
 const CODE_WORD = /^[A-Z][0-9]{3}$/;
 /** a text cut into pieces, each with the map's colour for what it names (none = plain text) */

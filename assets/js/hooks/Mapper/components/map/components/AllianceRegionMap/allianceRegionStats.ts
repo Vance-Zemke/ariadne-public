@@ -4,20 +4,24 @@
 // Friends = our own tracked pilots, live (EVE doesn't publish pilot counts). Called 'pilots' in the code.
 import { useEffect, useState } from 'react';
 import { OutCommand, OutCommandHandler } from '@/hooks/Mapper/types/mapHandlers';
+import { getAllianceAppearance } from '../../allianceAppearance';
 
 // 'none' = "Nothing": no busy-system bands, no number on the box's second line (18 Oct 2026)
 // 'sov' = "Sovereignty": the holder's logo + ticker instead of a number, no amber bands (bug 23, 31 Oct 2026)
 // 'assets' = your own characters' assets in ISK (bug 99, 5 Nov 2026)
-export type StatKey = 'jumps' | 'kills' | 'rats' | 'skyhooks' | 'pilots' | 'assets' | 'sov' | 'none';
-export const STAT_KEYS: StatKey[] = ['jumps', 'kills', 'rats', 'skyhooks', 'pilots', 'assets', 'sov', 'none'];
+export type StatKey = 'jumps' | 'kills' | 'rats' | 'target' | 'skyhooks' | 'pilots' | 'assets' | 'sov' | 'none';
+// 'pilots' (Friends) is not in this list since 12 Dec 2026: it has its own tick box and its own mark
+// 'none' has no tick box since 12 Dec 2026: it is what is left when every box is unticked
+export const STAT_KEYS: StatKey[] = ['jumps', 'kills', 'rats', 'target', 'skyhooks', 'assets', 'sov', 'none'];
 export const STAT_LABEL: Record<StatKey, string> = {
   jumps: 'Jumps',
   kills: 'Kills',
   rats: 'Rats',
+  target: 'Target score',
   skyhooks: 'Skyhooks', // bug 172 (15 Nov 2026): raidable Skyhooks
   pilots: 'Friends',
   assets: 'Assets',
-  sov: 'Sovereignty',
+  sov: 'Sov',
   none: 'Nothing',
 };
 
@@ -26,6 +30,9 @@ export type KspaceStats = {
   rats: Record<string, number>;
   kills: Record<string, [number, number]>; // [ships, pods]
   kills_source: 'zkb' | 'esi';
+  // target score V2: per system one row per pilot lost in the last hour, [minutes ago, 1 = podded / 0 = ship only]
+  // (only while the kills come live from zKillboard)
+  kill_ages?: Record<string, [number, number][]>;
   esi_kills_modified?: string | null;
   esi_jumps_modified?: string | null;
   // bug 23 (31 Oct 2026): who holds each system (o = "a<alliance id>" or "f<NPC faction id>", h = holding corp)
@@ -92,7 +99,7 @@ export const statAgeText = (stat: StatKey, s: KspaceStats | null): string => {
   if (stat === 'skyhooks') return 'Raidable Skyhooks from EVE, checked every 5 minutes';
   if (!s) return 'Loading…';
   if (stat === 'jumps') return eveHour(s.esi_jumps_modified);
-  if (stat === 'rats') return eveHour(s.esi_kills_modified);
+  if (stat === 'rats' || stat === 'target') return eveHour(s.esi_kills_modified);
   return s.kills_source === 'zkb'
     ? 'Live from zKillboard, last 60 min'
     : `${eveHour(s.esi_kills_modified)} — zKillboard not available`;
@@ -102,5 +109,98 @@ export const statAgeText = (stat: StatKey, s: KspaceStats | null): string => {
 //   t = (ln(1+v) / ln(1+max)) ^ contrast   → 0 … 1
 export const standOut = (v: number, max: number, contrast: number) =>
   v > 0 && max > 0 ? Math.pow(Math.log(1 + v) / Math.log(1 + max), contrast) : 0;
+
+// ── Target score: how likely targets are in a system, a number from 0 to 100, from the last hour ──
+// V1 (12 Dec 2026, first try; NOT used, kept as the record of the first algorithm):
+//   rats: 1,000 or more = 100, fewer in proportion
+//   a ship killed without its pod: 30% off each; a pod killed (with or without its ship): 25% off each, the
+//   ship of a podded pilot is not counted again (the numbers are counts, so the smaller of the two is paired)
+//   jumps: 2% off each, 50 or more = nothing left
+export const targetScoreV1 = (rats: number, ships: number, pods: number, jumps: number) => {
+  const base = Math.min(100, rats / 10);
+  const killsCut = Math.min(1, 0.3 * Math.max(0, ships - pods) + 0.25 * pods);
+  const jumpsCut = Math.min(1, 0.02 * jumps);
+  return Math.round(base * (1 - killsCut) * (1 - jumpsCut));
+};
+// V2 (12 Dec 2026, the one in use). The four numbers are trial settings (Appearance, "Region map: trial").
+//   rats: `ratsFull` or more = 100, fewer in proportion (start 1,000)
+//   kills: a ship killed whose pilot got away takes 30 off per 100, a podded pilot 25 (the server pairs a pod
+//     with its own ship by pilot); a kill just now counts in full and fades evenly to nothing at 60 minutes
+//     old (the first build of V2 faded to a quarter); all of it times `killsPct` (start 100%). Without kill times (zKillboard down) the counts are used
+//     as in V1, without fading.
+//   jumps: (jumps / `jumpsZero`) to the power `bend` off, so the first jumps cost little and later ones more
+//     (start: 320 jumps = a score of 0, bend 1.5: 50 jumps 6 off, 100 jumps 17 off, 300 jumps 90 off)
+export type TargetScoreSet = { ratsFull: number; killsPct: number; jumpsZero: number; bend: number };
+// The mixer (the triangle on the region map): three shares that add up to 1. A share of one third = the starting
+// numbers; a share of 1 (the marker in that corner) makes that number count 2.5 times as much, a share of 0 a
+// quarter as much. Kept in this browser.
+export type TargetMix = { rats: number; jumps: number; kills: number };
+const MIX_KEY = 'alRegionMapTargetMix';
+const MIX_MIDDLE: TargetMix = { rats: 1 / 3, jumps: 1 / 3, kills: 1 / 3 };
+const readMix = (): TargetMix => {
+  try {
+    const v = JSON.parse(window.localStorage.getItem(MIX_KEY) ?? 'null');
+    const ok = (x: unknown) => typeof x === 'number' && x >= 0 && x <= 1;
+    if (v && ok(v.rats) && ok(v.jumps) && ok(v.kills) && Math.abs(v.rats + v.jumps + v.kills - 1) < 0.01) return v;
+  } catch {
+    // not readable: the middle
+  }
+  return MIX_MIDDLE;
+};
+let mix: TargetMix = readMix();
+const mixSubs = new Set<() => void>();
+export const getTargetMix = () => mix;
+export const subscribeTargetMix = (f: () => void) => {
+  mixSubs.add(f);
+  return () => {
+    mixSubs.delete(f);
+  };
+};
+export const setTargetMix = (m: TargetMix) => {
+  mix = m;
+  try {
+    window.localStorage.setItem(MIX_KEY, JSON.stringify(m));
+  } catch {
+    // kept for this visit only
+  }
+  mixSubs.forEach(f => f());
+};
+const mixTimes = (share: number) => 0.25 + 2.25 * share;
+export const targetScoreSet = (): TargetScoreSet => {
+  const a = getAllianceAppearance();
+  return {
+    ratsFull: a.tsRats / mixTimes(mix.rats),
+    killsPct: a.tsKills * mixTimes(mix.kills),
+    jumpsZero: a.tsJumpsZero / mixTimes(mix.jumps),
+    bend: a.tsBend / 100,
+  };
+};
+const KILL_FADE_MIN = 60;
+export const targetScoreV2 = (
+  rats: number,
+  ages: [number, number][] | null, // [minutes ago, 1 = podded / 0 = ship only]; null = no times known
+  ships: number,
+  pods: number,
+  jumps: number,
+  p: TargetScoreSet,
+) => {
+  const base = Math.min(100, (rats / Math.max(1, p.ratsFull)) * 100);
+  const raw = ages
+    ? ages.reduce(
+        (t, [age, podded]) =>
+          t + (podded ? 0.25 : 0.3) * (1 - Math.min(Math.max(0, age), KILL_FADE_MIN) / KILL_FADE_MIN),
+        0,
+      )
+    : 0.3 * Math.max(0, ships - pods) + 0.25 * pods;
+  const killsCut = Math.min(1, (raw * p.killsPct) / 100);
+  const jumpsCut = Math.min(1, Math.pow(jumps / Math.max(1, p.jumpsZero), p.bend));
+  return Math.round(base * (1 - killsCut) * (1 - jumpsCut));
+};
+export const targetScoreOf = (s: KspaceStats | null, id: string, p: TargetScoreSet = targetScoreSet()) => {
+  if (!s) return 0;
+  const k = s.kills[id];
+  const ages = s.kills_source === 'zkb' && s.kill_ages ? (s.kill_ages[id] ?? []) : null;
+  return targetScoreV2(s.rats[id] ?? 0, ages, k?.[0] ?? 0, k?.[1] ?? 0, s.jumps[id] ?? 0, p);
+};
 
 export const zkillUrl = (systemId: string) => `https://zkillboard.com/system/${systemId}/`;

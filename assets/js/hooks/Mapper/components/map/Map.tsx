@@ -45,6 +45,7 @@ import { AllianceTips } from './components/AllianceTips/AllianceTips'; // Allian
 import { AllianceRallyRings } from './components/AllianceRally/AllianceRallyRings'; // Alliance Map theme
 import { AllianceRollAssistant } from './components/AllianceRoll/AllianceRollAssistant'; // Alliance Map theme — Roll assistant
 import { AllianceFlagDialog } from './components/AllianceFlags/AllianceFlagDialog'; // Alliance Map theme — flags on a connection
+import { AllianceOverviewWindow } from './components/AllianceOverview/AllianceOverviewWindow'; // Alliance Map theme — "High level overview"
 import { AllianceAlertsDialog } from './components/AllianceAlerts/AllianceAlertsDialog'; // Alliance Map theme — "My system alerts"
 import { AllianceWhBlips } from './components/AllianceBlips/AllianceWhBlips'; // Alliance Map theme — job S
 import { AllianceWhRegionPings } from './components/AllianceWhPings/AllianceWhRegionPings'; // Alliance Map theme — region pings
@@ -355,6 +356,7 @@ const MapComp = ({
       {edgeComponent && <AllianceRollAssistant />} {/* Alliance Map theme: Roll assistant window */}
       {edgeComponent && <AllianceFlagDialog />} {/* Alliance Map theme: "Flag connection" window */}
       {edgeComponent && <AllianceAlertsDialog />} {/* Alliance Map theme: "My system alerts" window + marks */}
+      {edgeComponent && <AllianceOverviewWindow />} {/* Alliance Map theme: "High level overview" window */}
     </>
   );
 };
