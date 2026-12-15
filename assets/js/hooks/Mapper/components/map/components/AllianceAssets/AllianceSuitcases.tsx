@@ -38,7 +38,7 @@ const SKILLS: Record<number, Skill> = {
 
 const PERM_TIP =
   'Needs skill permission\n<g>On the Characters page, add the character again ' +
-  'with "Access to character assets" ticked</g>';
+  'with "Permission to read character assets" ticked</g>';
 
 type Got = { name: string; level: number; trained: number };
 

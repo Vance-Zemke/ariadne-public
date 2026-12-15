@@ -3,6 +3,7 @@
 // A character of the person looking is orange, as in that list.
 // ONE rollover for the whole page: an element opts in with friendsListAttrs(rows).
 import { useEffect, useState } from 'react';
+import type { CSSProperties } from 'react';
 import { TooltipPosition, WdTooltip } from '@/hooks/Mapper/components/ui-kit';
 
 export type FriendRow = {
@@ -12,6 +13,10 @@ export type FriendRow = {
   name: string;
   comms: string;
   own: boolean;
+  /** the character's id and whether its ship has a cyno fitted: read from EVE, set by hand (cynoBy = who), or '' */
+  eveId?: string;
+  cyno?: 'eve' | 'hand' | '';
+  cynoBy?: string;
 };
 
 /** Attributes for an element whose rollover is the list of friends. */
@@ -21,12 +26,57 @@ export const friendsListAttrs = (rows: FriendRow[]) => ({
   'data-al-tip-rows': '', // and none from an element further out
 });
 
+/** The friends mark at a small size, for a row of a list: the lime circle with how many friends, a C round the
+ *  number when one of them has a cyno fitted (one friend alone with a cyno: just the C). Its rollover is the list. */
+export const FriendsDot = ({ rows, size = 17, style }: { rows: FriendRow[]; size?: number; style?: CSSProperties }) => {
+  const r = size / 2;
+  // a cyno ship with other friends: a C round the number; a cyno ship alone: a bold C like a number
+  const solo = rows.length === 1 && rows.some(x => x.cyno);
+  const hasC = !solo && rows.some(x => x.cyno);
+  const p = r * 0.76;
+  const dx = p * Math.cos((42 * Math.PI) / 180);
+  const dy = p * Math.sin((42 * Math.PI) / 180);
+  return (
+    <svg
+      width={size}
+      height={size}
+      style={{ verticalAlign: 'middle', margin: '-3px 0 -2px 6px', overflow: 'visible', ...style }}
+      {...friendsListAttrs(rows)}
+    >
+      <circle cx={r} cy={r} r={r} fill="#a3e635" />
+      {hasC && (
+        <path
+          d={`M ${r + dx} ${r - dy} A ${p} ${p} 0 1 0 ${r + dx} ${r + dy}`}
+          fill="none"
+          stroke="#16202c"
+          strokeWidth={r * 0.17}
+        />
+      )}
+      {
+        <text
+          x={r}
+          y={r}
+          textAnchor="middle"
+          dominantBaseline="central"
+          fill="#16202c"
+          style={{
+            fontWeight: 700,
+            fontSize: ((solo ? 19 : hasC ? (rows.length > 9 ? 9 : 13) : rows.length > 9 ? 14 : 18) * r) / 11.5,
+          }}
+        >
+          {solo ? 'C' : rows.length}
+        </text>
+      }
+    </svg>
+  );
+};
+
 const FriendsList = ({ rows }: { rows: FriendRow[] }) => (
   <div
     className="text-xs text-left"
     style={{
       display: 'grid',
-      gridTemplateColumns: 'repeat(4, auto)',
+      gridTemplateColumns: 'repeat(5, auto)',
       columnGap: 8,
       rowGap: 2,
       alignItems: 'center',
@@ -34,6 +84,25 @@ const FriendsList = ({ rows }: { rows: FriendRow[] }) => (
     }}
   >
     {rows.map((r, i) => [
+      // cyno fitted: the same look as the mark on the map, a dark C in a lime circle
+      <span
+        key={`c${i}`}
+        style={{
+          width: 16,
+          height: 16,
+          borderRadius: 8,
+          display: 'inline-flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          background: r.cyno ? '#a3e635' : 'transparent',
+          color: '#16202c',
+          fontWeight: 700,
+          fontSize: 11,
+          lineHeight: 1,
+        }}
+      >
+        {r.cyno ? 'C' : ''}
+      </span>,
       r.typeId ? (
         <img
           key={`i${i}`}
@@ -54,6 +123,7 @@ const FriendsList = ({ rows }: { rows: FriendRow[] }) => (
       </span>,
       <span key={`s${i}`} className="text-gray-400">
         {r.shipName}
+        {r.cyno === 'hand' && <span className="ml-2">C set by {r.cynoBy || 'a friend'}</span>}
       </span>,
     ])}
   </div>

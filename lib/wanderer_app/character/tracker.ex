@@ -963,16 +963,22 @@ defmodule WandererApp.Character.Tracker do
        when is_map(ship) and not is_struct(ship) do
     ship_type_id = Map.get(ship, "ship_type_id")
     ship_name = Map.get(ship, "ship_name")
+    # Alliance Map theme (fleet fuel in the jump range): the ship's own item id is kept too, so the modules
+    # fitted to the ship being flown can be found in the character's assets
+    ship_item_id = Map.get(ship, "ship_item_id")
 
     {:ok, %{ship: old_ship_type_id, ship_name: old_ship_name} = character} =
       WandererApp.Character.get_character(character_id)
 
-    ship_updated = old_ship_type_id != ship_type_id || old_ship_name != ship_name
+    ship_updated =
+      old_ship_type_id != ship_type_id || old_ship_name != ship_name ||
+        Map.get(character, :ship_item_id) != ship_item_id
 
     if ship_updated do
       character_update = %{
         ship: ship_type_id,
-        ship_name: ship_name
+        ship_name: ship_name,
+        ship_item_id: ship_item_id
       }
 
       {:ok, _character} =

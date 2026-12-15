@@ -96,6 +96,73 @@ defmodule WandererApp.Server.AllianceAssets do
   end
 
   # ---------------------------------------------------------------------------------------------------------
+  # fleet fuel in the jump range (13 Dec 2026): what the fit of a ship adds to its mass, for the cost of sending
+  # it through a covert bridge. The only fitted things that change a ship's mass while switched off are armour
+  # plates and Higgs Anchor rigs; a Strategic Cruiser's covert subsystem is listed too (it decides whether the
+  # ship can take the bridge). Type ids from EVE's static data.
+  @mass_mod_types MapSet.new([
+    11279, 11293, 11295, 11297, 11299, 11309, 11311, 11317, 11319, 11325, 11327, 11341, 11343, 11349,
+    11351, 20345, 20347, 20349, 20351, 20353, 23783, 23785, 23787, 23789, 23791, 23793, 28778, 28780,
+    28782, 28784, 28786, 31896, 31898, 31900, 31902, 31904, 31906, 31908, 31910, 31916, 31918, 34266,
+    34268, 34306, 34308, 40348, 40349, 40350, 40351, 41456, 41457, 41458, 45586, 45589, 45592, 45595
+  ])
+
+  @doc """
+  The mass changing things fitted to one ship of a character: {:ok, [type_id] | nil, read_ms} (nil = that ship
+  was not in the last read) | :pending | :no_permission | {:error, reason}. Reads the character's assets by
+  itself when there is no read yet, and again when the last read is over an hour old (the old read answers
+  until the new one is there), so nobody has to open the Assets window.
+  """
+  def ship_mass_mods(%{id: character_id} = character, ship_item_id) do
+    cond do
+      not permitted?(character) ->
+        :no_permission
+
+      true ->
+        case lookup({:sum, character_id}) do
+          {_, summary} ->
+            if now_ms() >= Map.get(summary, :next_refresh_ms, 0), do: start_read(character_id)
+            {:ok, summary |> Map.get(:mass_mods, %{}) |> Map.get(ship_item_id), Map.get(summary, :read_ms)}
+
+          nil ->
+            case :ets.lookup(@table, {:err, character_id}) do
+              [{_, reason, at}] ->
+                if now_ms() - at < @err_keep do
+                  {:error, reason}
+                else
+                  :ets.delete(@table, {:err, character_id})
+                  start_read(character_id)
+                end
+
+              _ ->
+                start_read(character_id)
+            end
+        end
+    end
+  end
+
+  # cyno fitted (13 Dec 2026): the three cyno modules (Cynosural Field Generator I, Covert Cynosural Field
+  # Generator I, Industrial Cynosural Field Generator). One counts only when it sits in a high slot.
+  @cyno_types MapSet.new([21096, 28646, 52694])
+
+  # ship item id => the mass changing types fitted to it, and a cyno module's type when one sits in a high slot
+  # (an empty list for a fitted ship without any)
+  defp mass_mods_of(items) do
+    items
+    |> Enum.filter(fn i -> is_binary(i["location_flag"]) and fitted_flag?(i["location_flag"]) end)
+    |> Enum.group_by(& &1["location_id"], &{&1["type_id"], &1["location_flag"]})
+    |> Map.new(fn {ship, fitted} ->
+      {ship,
+       for(
+         {type, flag} <- fitted,
+         MapSet.member?(@mass_mod_types, type) or
+           (MapSet.member?(@cyno_types, type) and String.starts_with?(flag, "HiSlot")),
+         do: type
+       )}
+    end)
+  end
+
+  # ---------------------------------------------------------------------------------------------------------
   # bug 113 part 2 "Fetch skill level" (7 Nov 2026): a character's freighter skill, read from EVE only when
   # the button is clicked. Needs the scope esi-skills.read_skills.v1 on the assets EVE app (config "assets_scope"),
   # so a character added before that has no permission until it is added again. Only the 5 freighter skills can be
@@ -182,6 +249,90 @@ defmodule WandererApp.Server.AllianceAssets do
   end
 
   # ---------------------------------------------------------------------------------------------------------
+  # jump fatigue (13 Dec 2026): when a character's jump fatigue runs out and when it last jumped, read from EVE
+  # for the characters whose login has the scope esi-characters.read_fatigue.v1 (on the assets EVE app, config
+  # "assets_scope"; a character added before that has no permission until it is added again). EVE keeps its own
+  # answer for 5 minutes, so one answer per character is kept that long, in memory only:
+  #   {{:fatigue, character_id}, %{expire: iso | nil, last_jump: iso | nil}, at_ms}
+  #   {{:fatigue_busy, character_id}, started_ms}
+
+  @fatigue_scope "esi-characters.read_fatigue.v1"
+  @fatigue_keep :timer.minutes(5)
+  @fatigue_busy_max :timer.seconds(30)
+
+  def can_read_fatigue?(%{scopes: scopes}) when is_binary(scopes),
+    do: scopes |> String.split(" ") |> Enum.member?(@fatigue_scope)
+
+  def can_read_fatigue?(_), do: false
+
+  @doc """
+  {:ok, %{expire: iso | nil, last_jump: iso | nil}} | :pending | :no_permission. An answer older than 5 minutes
+  starts a new read in the background and still answers until the new one is there.
+  """
+  def fatigue(%{id: character_id} = character) do
+    if can_read_fatigue?(character) do
+      case lookup({:fatigue, character_id}) do
+        {_, f, at} ->
+          if now_ms() - at >= @fatigue_keep, do: start_fatigue_read(character)
+          {:ok, f}
+
+        _ ->
+          start_fatigue_read(character)
+          :pending
+      end
+    else
+      :no_permission
+    end
+  end
+
+  def fatigue(_), do: :no_permission
+
+  defp start_fatigue_read(%{id: character_id, eve_id: eve_id, name: name}) do
+    now = now_ms()
+
+    case :ets.lookup(@table, {:fatigue_busy, character_id}) do
+      [{_, started}] when now - started < @fatigue_busy_max ->
+        :ok
+
+      _ ->
+        :ets.insert(@table, {{:fatigue_busy, character_id}, now})
+
+        Task.start(fn ->
+          try do
+            {:ok, %{access_token: token}} = WandererApp.Character.get_character(character_id)
+
+            case WandererApp.Esi.ApiClient.get_character_fatigue(eve_id,
+                   access_token: token,
+                   character_id: character_id
+                 ) do
+              {:ok, %{} = body} ->
+                f = %{
+                  expire: body["jump_fatigue_expire_date"] || body[:jump_fatigue_expire_date],
+                  last_jump: body["last_jump_date"] || body[:last_jump_date]
+                }
+
+                :ets.insert(@table, {{:fatigue, character_id}, f, now_ms()})
+
+              other ->
+                Logger.warning("[AllianceAssets] jump fatigue not read for #{name}: #{inspect(other, limit: 5)}")
+                # kept like an answer, so a read that fails is not tried again at once
+                :ets.insert(@table, {{:fatigue, character_id}, %{expire: nil, last_jump: nil, error: true}, now_ms()})
+            end
+          rescue
+            e -> Logger.warning("[AllianceAssets] jump fatigue not read for #{name}: #{Exception.message(e)}")
+          catch
+            kind, value ->
+              Logger.warning("[AllianceAssets] jump fatigue not read for #{name}: #{kind} #{inspect(value, limit: 5)}")
+          end
+
+          :ets.delete(@table, {:fatigue_busy, character_id})
+        end)
+
+        :ok
+    end
+  end
+
+  # ---------------------------------------------------------------------------------------------------------
   # reading in the background
 
   defp start_read(character_id) do
@@ -249,7 +400,9 @@ defmodule WandererApp.Server.AllianceAssets do
           "total #{round(summary.total)} ISK (#{read_at - started} ms)"
       )
 
-      {:ok, summary |> Map.merge(%{read_ms: read_at, next_refresh_ms: read_at + @hour})}
+      {:ok,
+       summary
+       |> Map.merge(%{read_ms: read_at, next_refresh_ms: read_at + @hour, mass_mods: mass_mods_of(items)})}
     else
       {:ok, _} -> {:error, :no_character}
       {:error, reason} -> {:error, reason}
@@ -549,8 +702,13 @@ defmodule WandererApp.Server.AllianceAssets do
             true -> nil
           end
 
+        # 15 Dec 2026: the item id of the ship this is fitted to or inside (the same one whose value it is part of)
+        in_ship =
+          if not MapSet.member?(counted_ids, i["item_id"]),
+            do: owning_ship(i, by_item, counted_ids, ships, 0)
+
         {type_id, qty, price * qty, place, parent && parent["type_id"], i["location_flag"], Map.get(custom, i["item_id"]),
-         parent && Map.get(custom, parent["item_id"]), ship_id, kind}
+         parent && Map.get(custom, parent["item_id"]), ship_id, kind, in_ship && in_ship["item_id"]}
       end)
 
     %{total: Enum.reduce(locations, 0, &(&1.total + &2)), locations: locations, search: search}
@@ -646,7 +804,7 @@ defmodule WandererApp.Server.AllianceAssets do
         types = for {id, n} <- names_low, q && String.contains?(n, q), into: MapSet.new(), do: id
         places = for {id, n} <- place_low, q && String.contains?(n, q), into: MapSet.new(), do: id
 
-        fn who_low, {t, _, _, place, ptype, flag, own, pname, _ship_id, its_kind} ->
+        fn who_low, {t, _, _, place, ptype, flag, own, pname, _ship_id, its_kind, _in_ship} ->
           (is_nil(kind) or (is_binary(its_kind) and (its_kind == kind or its_kind <> "s" == kind))) and
             (is_nil(q) or MapSet.member?(types, t) or (not is_nil(ptype) and MapSet.member?(types, ptype)) or
                MapSet.member?(places, place) or String.contains?(who_low, q) or
@@ -680,23 +838,29 @@ defmodule WandererApp.Server.AllianceAssets do
         end
       end
 
-      grouped =
-        Enum.reduce(owned, %{}, fn {who, _, list}, acc ->
-          who_low = String.downcase(to_string(who))
+      kept =
+        for {who, _, list} <- owned,
+            who_low = String.downcase(to_string(who)),
+            stack <- list,
+            keep?.(who_low, stack),
+            do: {who, stack}
 
-          Enum.reduce(list, acc, fn {t, qty, value, place, ptype, flag, own, pname, ship_id, _kind} = stack, acc2 ->
-            if keep?.(who_low, stack) do
-              key = {who, t, place, ptype, inside_word(flag, ptype), own, pname, ship_id}
-              Map.update(acc2, key, {qty, value}, fn {a, b} -> {a + qty, b + value} end)
-            else
-              acc2
-            end
-          end)
+      # 15 Dec 2026: the ships found. Each counts in the totals with its full value (hull, fit and cargo), so what is
+      # fitted to it or inside it, when found too, is not added a second time
+      ships_found =
+        for {_, stack} <- kept, id = elem(stack, 8), Map.has_key?(hull_of, id), into: MapSet.new(), do: id
+
+      # per row: how many, its own value, and the part of that value that still has to be added to the totals
+      grouped =
+        Enum.reduce(kept, %{}, fn {who, {t, qty, value, place, ptype, flag, own, pname, ship_id, _kind, in_ship}}, acc ->
+          key = {who, t, place, ptype, inside_word(flag, ptype), own, pname, ship_id}
+          add = if MapSet.member?(ships_found, in_ship), do: 0, else: value
+          Map.update(acc, key, {qty, value, add}, fn {a, b, c} -> {a + qty, b + value, c + add} end)
         end)
 
       rows =
         grouped
-        |> Enum.map(fn {{who, t, place, ptype, word, own, pname, ship_id}, {qty, value}} ->
+        |> Enum.map(fn {{who, t, place, ptype, word, own, pname, ship_id}, {qty, value, add}} ->
           l = Map.get(place_of, place, %{})
           sys_id = Map.get(l, :system_id)
           name = Map.get(names, t, "Item type #{t}")
@@ -706,8 +870,8 @@ defmodule WandererApp.Server.AllianceAssets do
             # an assembled ship is named like in the "Details" window: Nighthawk "its own name" / "no name"
             item: if(ship_id, do: ~s(#{name} "#{own || "no name"}"), else: with_own_name(name, own)),
             is_ship: not is_nil(ship_id),
-            # value stays the stack's own value (the hull), so the totals count everything once; the ship's full
-            # value (hull, fit and cargo) and its fit go beside it
+            # value stays the stack's own value (the hull); the ship's full value (hull, fit and cargo) and its fit
+            # go beside it
             ship:
               hull &&
                 %{
@@ -726,6 +890,8 @@ defmodule WandererApp.Server.AllianceAssets do
                 },
             qty: qty,
             value: round(value),
+            # what this row adds to the totals (not sent to the browser)
+            add: if(hull, do: round(hull.value), else: round(add)),
             character: who,
             place: Map.get(l, :name),
             kind: Map.get(l, :kind, "other"),
@@ -746,7 +912,7 @@ defmodule WandererApp.Server.AllianceAssets do
       sys_totals =
         rows
         |> Enum.group_by(& &1.system_id)
-        |> Map.new(fn {sys_id, l} -> {sys_id || "none", Enum.reduce(l, 0, &(&1.value + &2))} end)
+        |> Map.new(fn {sys_id, l} -> {sys_id || "none", Enum.reduce(l, 0, &(&1.add + &2))} end)
 
       # how many items (the "How many" column added up), also of EVERY row found
       sys_qty =
@@ -755,9 +921,9 @@ defmodule WandererApp.Server.AllianceAssets do
         |> Map.new(fn {sys_id, l} -> {sys_id || "none", Enum.reduce(l, 0, &(&1.qty + &2))} end)
 
       %{
-        rows: Enum.take(rows, @search_max),
+        rows: rows |> Enum.take(@search_max) |> Enum.map(&Map.delete(&1, :add)),
         more: max(length(rows) - @search_max, 0),
-        total: Enum.reduce(rows, 0, &(&1.value + &2)),
+        total: Enum.reduce(rows, 0, &(&1.add + &2)),
         sys_totals: sys_totals,
         total_qty: Enum.reduce(rows, 0, &(&1.qty + &2)),
         sys_qty: sys_qty
@@ -766,8 +932,9 @@ defmodule WandererApp.Server.AllianceAssets do
   end
 
   # a search stack kept from before 6 Dec 2026 has no ship id and no kind yet
-  defp with_ship_id({a, b, c, d, e, f, g, h}), do: {a, b, c, d, e, f, g, h, nil, nil}
-  defp with_ship_id({a, b, c, d, e, f, g, h, i}), do: {a, b, c, d, e, f, g, h, i, nil}
+  defp with_ship_id({a, b, c, d, e, f, g, h}), do: {a, b, c, d, e, f, g, h, nil, nil, nil}
+  defp with_ship_id({a, b, c, d, e, f, g, h, i}), do: {a, b, c, d, e, f, g, h, i, nil, nil}
+  defp with_ship_id({a, b, c, d, e, f, g, h, i, j}), do: {a, b, c, d, e, f, g, h, i, j, nil}
   defp with_ship_id(stack), do: stack
 
 

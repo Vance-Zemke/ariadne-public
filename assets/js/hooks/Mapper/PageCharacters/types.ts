@@ -62,6 +62,29 @@ export interface AlCommsSaveReply {
   name?: string;
 }
 
+// Alliance Map theme (14 Dec 2026): the "Training clones" window
+export interface AlTrainingCloneOption {
+  key: string;
+  label: string;
+  /** one or more of the implants raise an attribute */
+  training?: boolean;
+  /** the clone is in a system marked Home */
+  home?: boolean;
+}
+
+export interface AlTrainingCloneRow {
+  id: string;
+  name: string;
+  state: 'ok' | 'error';
+  picked: string;
+  options: AlTrainingCloneOption[];
+}
+
+export interface AlTrainingClonesReply {
+  ok: boolean;
+  characters?: AlTrainingCloneRow[];
+}
+
 export type PageCharactersEventRef = string | number;
 
 export enum PageCharactersCommand {
@@ -88,12 +111,16 @@ export enum PageCharactersOutCommand {
   delete = 'page_characters_delete',
   // Alliance Map theme (bug 235)
   alCommsSave = 'page_characters_al_comms_save',
+  alTrainingClones = 'page_characters_al_training_clones',
+  alTrainingCloneSave = 'page_characters_al_training_clone_save',
 }
 
 export type PageCharactersOutCommandEvent =
   | { type: PageCharactersOutCommand.init; data: Record<string, never> }
   | { type: PageCharactersOutCommand.authorize; data: { track_wallet: boolean; track_assets?: boolean } }
   | { type: PageCharactersOutCommand.alCommsSave; data: { comms_name: string } }
+  | { type: PageCharactersOutCommand.alTrainingClones; data: Record<string, never> }
+  | { type: PageCharactersOutCommand.alTrainingCloneSave; data: { character_id: string; key: string } }
   | { type: PageCharactersOutCommand.delete; data: { character_id: string } };
 
 export type PageCharactersOutCommandHandler = <T = unknown>(event: PageCharactersOutCommandEvent) => Promise<T>;
@@ -130,6 +157,8 @@ export interface PageCharactersContextValue {
   alAssetsEnabled: boolean;
   alCommsName: string;
   alCommsSave(text: string): Promise<AlCommsSaveReply>;
+  alTrainingClones(): Promise<AlTrainingClonesReply>;
+  alTrainingCloneSave(characterId: string, key: string): Promise<{ ok: boolean }>;
   deleteCharacter(characterId: string, characterName: string): Promise<void>;
   refresh(): void;
 }

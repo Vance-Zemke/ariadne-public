@@ -4,6 +4,9 @@
 export type FitRect = { l: number; t: number; r: number; b: number };
 export type FitView = { k: number; x: number; y: number };
 
+// how far from the middle the region may be moved sideways to stay bigger: this part of the area's width
+const SIDE_MAX = 0.06;
+
 const overlaps = (a: FitRect, b: FitRect) => a.l < b.r && a.r > b.l && a.t < b.b && a.b > b.t;
 
 // pts: box middles in map units; bw / bh: box size in map units (incl. a margin round each box)
@@ -41,7 +44,7 @@ export const fitAvoiding = (
   const blocks = avoid.filter(a => a.r > area.l && a.l < area.r && a.b > area.t && a.t < area.b);
 
   // the best spot at zoom k (nearest the middle of the area), or null when every spot puts a box under a control
-  const spotAt = (k: number): FitView | null => {
+  const spotAt = (k: number, near: boolean): FitView | null => {
     const sxLo = area.l - x0 * k;
     const sxHi = area.r - x1 * k;
     const syLo = area.t - y0 * k;
@@ -64,9 +67,12 @@ export const fitAvoiding = (
     const cands: { x: number; y: number; d: number }[] = [];
     for (const x of xs) for (const y of ys) cands.push({ x, y, d: Math.hypot(x - ideal.x, y - ideal.y) });
     cands.sort((a, b) => a.d - b.d);
+    // 13 Dec 2026: a spot far to one side is not taken while a slightly smaller zoom leaves the region in the middle
+    const maxSide = near ? aw * SIDE_MAX : Infinity;
     const hb = (bw / 2) * k;
     const vb = (bh / 2) * k;
     for (const c of cands) {
+      if (Math.abs(c.x - clampX) > maxSide) continue;
       let ok = true;
       for (const p of pts) {
         const sx = c.x + p.x * k;
@@ -84,20 +90,24 @@ export const fitAvoiding = (
     return null;
   };
 
-  const top = spotAt(kTop);
-  if (top) return top;
-  // halve the gap between a zoom that fits and one that doesn't, a few times
-  let lo = minK;
-  let hi = kTop;
-  let best = spotAt(lo);
-  if (!best) return null;
-  for (let i = 0; i < 10; i++) {
-    const mid = (lo + hi) / 2;
-    const s = spotAt(mid);
-    if (s) {
-      lo = mid;
-      best = s;
-    } else hi = mid;
-  }
-  return best;
+  const search = (near: boolean): FitView | null => {
+    const top = spotAt(kTop, near);
+    if (top) return top;
+    // halve the gap between a zoom that fits and one that doesn't, a few times
+    let lo = minK;
+    let hi = kTop;
+    let best = spotAt(lo, near);
+    if (!best) return null;
+    for (let i = 0; i < 10; i++) {
+      const mid = (lo + hi) / 2;
+      const s = spotAt(mid, near);
+      if (s) {
+        lo = mid;
+        best = s;
+      } else hi = mid;
+    }
+    return best;
+  };
+  // first with the region kept near the middle; only when no zoom allows that, anywhere it fits
+  return search(true) ?? search(false);
 };

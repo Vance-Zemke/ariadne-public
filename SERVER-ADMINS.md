@@ -148,7 +148,7 @@ Ariadne reads every setting Wanderer reads, plus three lines in `wanderer-conf.e
 
 | Line in `wanderer-conf.env` | What it switches on | Without it |
 | --- | --- | --- |
-| `EVE_CLIENT_WITH_ASSETS_ID=<client id of the second EVE app>` | The asset features: the tick box "Access to character assets" on the Characters page, asset search, ship values | The asset features stay hidden. Everything else works |
+| `EVE_CLIENT_WITH_ASSETS_ID=<client id of the second EVE app>` | The asset features: the tick box "Permission to read character assets" on the Characters page, asset search, ship values, jump fatigue, the training mark on portraits | The asset features stay hidden. Everything else works |
 | `EVE_CLIENT_WITH_ASSETS_SECRET=<secret key of the second EVE app>` | The same; both lines are needed | The same |
 | `WANDERER_WEBHOOKS_ENABLED=true` | Discord messages: Wanderer's kill notifications and Ariadne's "My system alerts" pings | Alerts are still listed and marked on the map, but no Discord ping is sent |
 
@@ -162,11 +162,11 @@ Ariadne uses two EVE apps: the normal one every Wanderer server already has, and
 
 | Item | App 1: the normal app | App 2: the assets app |
 | --- | --- | --- |
-| Needed for | Logging in, character locations, waypoints | "Access to character assets", asset search, ship values |
+| Needed for | Logging in, character locations, waypoints | "Permission to read character assets", asset search, ship values |
 | Already on a Wanderer server? | Yes | No, new for Ariadne |
 | Callback address | `https://[YOUR_DOMAIN]/auth/eve/callback` | The same address |
 | Lines in `wanderer-conf.env` | `EVE_CLIENT_ID`, `EVE_CLIENT_SECRET` | `EVE_CLIENT_WITH_ASSETS_ID`, `EVE_CLIENT_WITH_ASSETS_SECRET` |
-| Number of scopes | 5 | 8 (the same 5, plus 3) |
+| Number of scopes | 5 | 12 (the same 5, plus 7) |
 
 Scopes for app 1, unchanged from Wanderer:
 
@@ -176,18 +176,24 @@ Scopes for app 1, unchanged from Wanderer:
 - `esi-ui.write_waypoint.v1`
 - `esi-search.search_structures.v1`
 
-Scopes for app 2: the five above, plus these three:
+Scopes for app 2: the five above, plus these seven:
 
 - `esi-assets.read_assets.v1`
 - `esi-universe.read_structures.v1`
 - `esi-skills.read_skills.v1`
+- `esi-skills.read_skillqueue.v1` (new in December 2026: is a character training?)
+- `esi-characters.read_fatigue.v1` (new in December 2026: jump fatigue)
+- `esi-clones.read_clones.v1` (new in December 2026: which jump clones a character has)
+- `esi-clones.read_implants.v1` (new in December 2026: which clone a character is in)
+
+**If app 2 was made before 14 December 2026:** add the four new scopes to it, and save, before you install an Ariadne update from 15 December 2026 or later. Ariadne asks EVE for all twelve, and EVE refuses the login if the app does not have them all. Characters that were added earlier keep working; each must be added again once, with the tick box ticked, to show jump fatigue and the training mark.
 
 Points to know:
 
 - `[YOUR_DOMAIN]` is the address of the copy the app is for. Ariadne builds the callback from `WEB_APP_URL`, so a second copy on its own address needs apps whose callback is that address.
 - Copy each app's Client ID and Secret Key from its settings page into `wanderer-conf.env`. Do not put them anywhere else.
 - Do not untick a scope on an app that is in use.
-- A character only uses app 2 when its owner ticks "Access to character assets" while adding it on the Characters page. Characters added without the tick use app 1 and work as in Wanderer.
+- A character only uses app 2 when its owner ticks "Permission to read character assets" while adding it on the Characters page. Characters added without the tick use app 1 and work as in Wanderer.
 
 ## The Discord ping for "My system alerts"
 

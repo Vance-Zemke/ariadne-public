@@ -118,7 +118,7 @@ const restoreTitlesAbove = (moved: Element[]) => {
 
 // colour marks in data-al-tip text: <r>red</r>, <b>blue (alliance mates)</b>, <g>light grey</g>,
 // security colours <hs>high-sec</hs> <ls>low-sec</ls> <ns>null-sec</ns> (region map route kills, 18 Oct 2026)
-const MARK = /<(r|b|g|o|hs|ls|ns|ib|im|y|ch|pk)>([\s\S]*?)<\/\1>/g; // o = orange (route strip note, 19 Oct 2026)
+const MARK = /<(r|b|g|o|hs|ls|ns|ib|im|y|ch|pk|w)>([\s\S]*?)<\/\1>/g; // o = orange (route strip note, 19 Oct 2026)
 const MARK_CLASS: Record<string, string> = {
   r: classes.Red,
   b: classes.Mate,
@@ -131,6 +131,7 @@ const MARK_CLASS: Record<string, string> = {
   im: classes.IskM, // bug 99: millions green
   ch: classes.CharBrown, // bug 99: character names in the assets hover (orange-brown)
   y: classes.Yellow, // bug 99: place names in the assets hover
+  w: classes.Bright, // the brightest text (the Target Likelihood Score's three words, 14 Dec 2026)
   pk: classes.Pink, // a wormhole with 1 hour or less left: the 1H pink
 };
 const colourText = (text: string) => {

@@ -308,6 +308,15 @@ const ORE_SITES: Record<string, Record<string, number>> = {
     pyroxeres: 500000,
   },
 };
+// a gas or ore site typed by hand with only the start of its name ("Vital", "vital core") counts as the full name
+// ("Vital Core Reservoir"), so it gets its ISK. The group decides: "Ordinary" is both a gas site and an ore site
+const fullSiteName = (group: string, name: string): string => {
+  const sites = group === 'Gas Site' ? GAS_SITES : group === 'Ore Site' ? ORE_SITES : null;
+  const key = siteKey(name).replace(/^sizable\b/, 'sizeable');
+  if (!sites || key === '') return name;
+  const full = Object.keys(sites).find(site => site === key || site.startsWith(`${key} `));
+  return full ? full.replace(/\b[a-z]/g, letter => letter.toUpperCase()) : name;
+};
 /** what one site is worth in millions of ISK (0 = not known): blue loot of a combat site, the gas of a gas site,
  * the ore of an ore site */
 export const siteMillions = (name: string): number => {
@@ -434,7 +443,7 @@ export const countOverview = (list: SiteRow[], picked: OverviewKind | ''): Recor
   if (picked === '') return {};
   for (const row of list) {
     const group = `${row.g ?? ''}`;
-    const name = `${row.n ?? ''}`.trim();
+    const name = fullSiteName(group, `${row.n ?? ''}`.trim());
     const id = `${row.s}`;
     if (picked === 'hero') {
       for (const gap of overviewGaps(row)) {

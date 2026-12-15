@@ -187,6 +187,14 @@
   padding-top: calc(18vh + 180px);
   padding-left: 360px;
 }
+// 15 Dec 2026: a window made taller by its corner: the list inside grows with it (its own highest height is only for a
+// window that was not resized; before, the map showed through the empty part). A resize writes the window's height
+// into its style, that is how it is known
+:global(.p-dialog).GrowWin[style*=' height:'] > :global(.p-dialog-content) {
+  max-height: none !important;
+  flex: 1 1 auto;
+  min-height: 0;
+}
 // a mid grey outline like our other windows; on the dark theme a slightly lighter grey than the Details window
 .FitMask :global(.p-dialog).FitWin {
   margin: 0;

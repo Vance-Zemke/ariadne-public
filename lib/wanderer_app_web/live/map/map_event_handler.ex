@@ -188,6 +188,9 @@ defmodule WandererAppWeb.MapEventHandler do
     "set_alliance_gate_bubble",
     "add_alliance_gate_eyes",
     "drop_alliance_gate_eyes",
+    # cyno fitted, set by hand
+    "get_alliance_cyno_marks",
+    "set_alliance_cyno_mark",
     # bug 18: public Thera + Turnur holes for the region map
     "get_alliance_public_holes",
     # bug 89: metaliminal storms for both maps
@@ -205,7 +208,13 @@ defmodule WandererAppWeb.MapEventHandler do
     # bug 150: asset search
     "search_alliance_assets",
     # bug 113 part 2: "Fetch skill level"
-    "get_alliance_skill"
+    "get_alliance_skill",
+    # fleet fuel in the jump range: what the friends' fits add to their ships' mass
+    "get_alliance_fleet_fits",
+    # jump fatigue: the fatigue left of the friends, read from EVE
+    "get_alliance_fatigue",
+    # training marks on the portraits: your own characters' skill queue end and training clone
+    "get_alliance_training"
   ]
 
   # Alliance Map theme — "My system alerts" (bug 160)

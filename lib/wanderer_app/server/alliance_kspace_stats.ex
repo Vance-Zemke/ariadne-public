@@ -32,6 +32,51 @@ defmodule WandererApp.Server.AllianceKspaceStats do
   @backfill_max 4_000
   @pods [670, 33328]
 
+  # Mining ships and ratters killed by players (15 Dec 2026), for the marks of the jump range.
+  # A mining ship is known by its type. A ratter is a guess: rats of a pirate faction were on the kill as well
+  # as players, or the ship is one that is often used against rats.
+  @miner_ships %{
+    17476 => "Covetor",
+    17478 => "Retriever",
+    17480 => "Procurer",
+    22544 => "Hulk",
+    22546 => "Skiff",
+    22548 => "Mackinaw",
+    28352 => "Rorqual",
+    28606 => "Orca",
+    32880 => "Venture",
+    33697 => "Prospect",
+    37135 => "Endurance",
+    42244 => "Porpoise"
+  }
+  @ratter_ships %{
+    645 => "Dominix",
+    12005 => "Ishtar",
+    17715 => "Gila",
+    17843 => "Vexor Navy Issue",
+    17918 => "Rattlesnake",
+    22852 => "Hel",
+    23757 => "Archon",
+    23911 => "Thanatos",
+    23913 => "Nyx",
+    23915 => "Chimera",
+    23917 => "Wyvern",
+    23919 => "Aeon",
+    24483 => "Nidhoggur",
+    24700 => "Myrmidon",
+    28659 => "Paladin",
+    28661 => "Kronos",
+    28665 => "Vargur",
+    28710 => "Golem",
+    29984 => "Tengu",
+    47466 => "Praxis"
+  }
+  # Guristas, Angel Cartel, Blood Raiders, Sansha's Nation, Serpentis, Rogue Drones
+  @rat_factions [500_010, 500_011, 500_012, 500_019, 500_020, 500_025]
+  @prey_max 6
+  # the radar rings of the region map: a kill is new for 5 minutes
+  @recent_ms :timer.minutes(5)
+
   # ---------------------------------------------------------------------------------------------------------
   # Reading (called from the LiveView process — straight from the tables, never waits for this server)
 
@@ -71,6 +116,8 @@ defmodule WandererApp.Server.AllianceKspaceStats do
       rats: pick.(esi_kills, fn {_s, npc, _p} -> npc end),
       kills: kills,
       kill_ages: kill_ages,
+      prey: if(zkb_live?, do: zkb_prey(ids), else: %{}),
+      recent: if(zkb_live?, do: zkb_recent(ids), else: %{}),
       kills_source: if(zkb_live?, do: "zkb", else: "esi"),
       esi_kills_modified: Map.get(esi, :kills_modified),
       esi_kills_expires: Map.get(esi, :kills_expires),
@@ -301,6 +348,86 @@ defmodule WandererApp.Server.AllianceKspaceStats do
       rows = Enum.map(pods, &[&1, 1]) ++ Enum.map(free, &[&1, 0])
       Map.update(out, to_string(sys), rows, &(rows ++ &1))
     end)
+  end
+
+  # The player ships and pods killed in the last 5 minutes, per asked system: [kill id, time of the kill in ms]
+  defp zkb_recent(ids) do
+    cutoff = now_ms() - @recent_ms
+
+    :ets.foldl(
+      fn {kid, t, sys, _pod?}, acc ->
+        if t >= cutoff and MapSet.member?(ids, sys),
+          do: Map.update(acc, to_string(sys), [[kid, t]], &[[kid, t] | &1]),
+          else: acc
+      end,
+      %{},
+      @zkb
+    )
+  end
+
+  # Mining ships and ratters killed by players in the last 60 minutes, per asked system, newest first:
+  # [time of the kill, "M" mining ship / "R" ratter, ship name (nil while EVE is asked for it)]
+  defp zkb_prey(ids) do
+    cutoff = now_ms() - @window_ms
+
+    :ets.foldl(
+      fn {_kid, t, sys, info}, acc ->
+        kind = if t >= cutoff and MapSet.member?(ids, sys), do: prey_kind(info)
+
+        if kind,
+          do: Map.update(acc, sys, [{t, kind, info[:v_ship]}], &[{t, kind, info[:v_ship]} | &1]),
+          else: acc
+      end,
+      %{},
+      @zkb_km
+    )
+    |> Map.new(fn {sys, rows} ->
+      {to_string(sys),
+       rows
+       |> Enum.sort_by(fn {t, _kind, _ship} -> -t end)
+       |> Enum.take(@prey_max)
+       |> Enum.map(fn {t, kind, ship} ->
+         [t |> DateTime.from_unix!(:millisecond) |> DateTime.to_iso8601(), kind, prey_ship_name(ship)]
+       end)}
+    end)
+  end
+
+  # a kill by rats alone is nobody hunting; a pod is not a ship
+  defp prey_kind(info) do
+    ship = info[:v_ship]
+
+    cond do
+      info[:npc] == true or ship in @pods -> nil
+      Map.has_key?(@miner_ships, ship) -> "M"
+      info[:rats] == true or Map.has_key?(@ratter_ships, ship) -> "R"
+      true -> nil
+    end
+  end
+
+  # never waits: a ship that is on neither list is asked from EVE in the background and named at the next ask
+  defp prey_ship_name(ship) do
+    case @miner_ships[ship] || @ratter_ships[ship] do
+      nil ->
+        case :ets.lookup(@stats, {:name, {:type, ship}}) do
+          [{_, %{name: name}}] ->
+            name
+
+          _ ->
+            if is_integer(ship) do
+              Task.start(fn ->
+                case name_of({:type, ship}) do
+                  %{} = v -> :ets.insert(@stats, {{:name, {:type, ship}}, v})
+                  _ -> :ok
+                end
+              end)
+            end
+
+            nil
+        end
+
+      name ->
+        name
+    end
   end
 
   # ---------------------------------------------------------------------------------------------------------
@@ -771,7 +898,11 @@ defmodule WandererApp.Server.AllianceKspaceStats do
       f_ship: blow["ship_type_id"],
       attackers: length(attackers),
       value: zkb["totalValue"],
-      npc: zkb["npc"] == true
+      npc: zkb["npc"] == true,
+      # players and rats of a pirate faction were both on the kill
+      rats:
+        Enum.any?(attackers, &is_integer(&1["character_id"])) and
+          Enum.any?(attackers, &(not is_integer(&1["character_id"]) and &1["faction_id"] in @rat_factions))
     }
   end
 

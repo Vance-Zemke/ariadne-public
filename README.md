@@ -77,7 +77,7 @@ Right-click a wormhole connection and choose "Rolling Assistant". You answer a f
 You can call a rally on a whole system, a wormhole, a signature or a structure, and it shows on both maps so everyone knows where to meet. On the region map you can ping a meeting point such as "Meet at the Hek gate", or drop a quick blip with Shift+click.
 
 ### Your assets on the map
-Ariadne can show where your characters' things are and what they are worth, on both maps. "Assets search" finds anything you own from any system, also what is fitted to a ship or inside a container. A Details window lists your assembled ships and works out whether your stuff will fit in a freighter, using your characters' skill levels. All numbers are hidden while you are screen sharing. This needs one extra tick, "Access to character assets", when a character is added.
+Ariadne can show where your characters' things are and what they are worth, on both maps. "Assets search" finds anything you own from any system, also what is fitted to a ship or inside a container. A Details window lists your assembled ships and works out whether your stuff will fit in a freighter, using your characters' skill levels. All numbers are hidden while you are screen sharing. This needs one extra tick, "Permission to read character assets", when a character is added.
 
 ### Characters page
 Each pilot can set a comms name, the short name they are known by on voice comms, and the page shows which characters have asset access.

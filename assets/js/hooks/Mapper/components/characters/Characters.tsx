@@ -14,6 +14,7 @@ import {
 import { pickPilotAlliance } from '@/hooks/Mapper/components/map/components/AllianceRegionMap/allianceRegionStore'; // Alliance Map theme
 import { WdCharStateWrapper } from '@/hooks/Mapper/components/characters/components/WdCharStateWrapper.tsx';
 import { useAllianceFollowedEveId } from '@/hooks/Mapper/components/map/components/AllianceRegionMap/useAllianceFollowedEveId'; // Alliance Map theme
+import { AllianceTrainingHost, AllianceTrainingMark, AllianceTrainingTip } from './AllianceTrainingMark'; // Alliance Map theme
 
 interface CharactersProps {
   data: CharacterTypeRaw[];
@@ -56,7 +57,13 @@ export const Characters = ({ data }: CharactersProps) => {
       >
         <WdTooltipWrapper
           position={TooltipPosition.bottom}
-          content={isExpired ? `Token is expired for ${character.name}` : character.name}
+          content={
+            isExpired ? (
+              `Token is expired for ${character.name}`
+            ) : (
+              <AllianceTrainingTip eveId={character.eve_id} name={character.name} /> // Alliance Map theme
+            )
+          }
         >
           <WdCharStateWrapper
             eve_id={character.eve_id}
@@ -82,6 +89,8 @@ export const Characters = ({ data }: CharactersProps) => {
                 '!border-0',
               )}
             />
+            {/* Alliance Map theme (14 Dec 2026): a T on a character that is training */}
+            {!isExpired && <AllianceTrainingMark eveId={character.eve_id} />}
             {/* Alliance Map theme (9 Dec 2026): the box sits inside the portrait, never past its edge */}
             {followed?.id === character.eve_id && (
               <span
@@ -97,6 +106,7 @@ export const Characters = ({ data }: CharactersProps) => {
 
   return (
     <ul className="flex gap-1 characters" id="characters" ref={parent}>
+      <AllianceTrainingHost />
       {items}
     </ul>
   );

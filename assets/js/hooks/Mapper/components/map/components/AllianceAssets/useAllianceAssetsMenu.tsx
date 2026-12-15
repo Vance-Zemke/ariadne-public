@@ -184,7 +184,7 @@ export const assetsInfoItems = (
         {
           ...row(`${noPerm.length} character${noPerm.length === 1 ? '' : 's'} without asset permission`, {
             dim: true,
-            tip: `${permNames}\n<g>Tick "Access to character assets" when adding a character on the Characters page</g>`,
+            tip: `${permNames}\n<g>Tick "Permission to read character assets" when adding a character on the Characters page</g>`,
           }),
         },
       ]
@@ -236,7 +236,7 @@ export const useAllianceAssetsMenu = (systemId: string | undefined, isAlliance: 
     if (!withPerm.length)
       return one(
         'Assets: no character with asset permission',
-        { dim: true, tip: 'Tick "Access to character assets" when adding a character on the Characters page' },
+        { dim: true, tip: 'Tick "Permission to read character assets" when adding a character on the Characters page' },
         false,
       );
 

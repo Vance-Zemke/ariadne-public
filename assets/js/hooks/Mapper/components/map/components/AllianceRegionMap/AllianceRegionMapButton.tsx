@@ -10,12 +10,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { noteMapBtnPos } from './allianceMapBtnPos';
+import { BACK_BTN, backBtnLook, backToRegionLeft, longestRegionName, useRegionLeft } from './allianceRegionBack';
 import clsx from 'clsx';
 import { useMapRootState } from '@/hooks/Mapper/mapRootProvider';
 import { AvailableThemes } from '@/hooks/Mapper/mapRootProvider/types.ts';
 import { ConnectionType } from '@/hooks/Mapper/types/connection';
 import { isAllianceHome } from '../../allianceHome';
-import { KspaceData, loadKspaceData, secShown, HIDDEN_REGIONS } from './allianceKspaceData';
+import { KspaceData, kspaceDataNow, loadKspaceData, secShown, HIDDEN_REGIONS } from './allianceKspaceData';
 import {
   getFollowOn,
   openRegionMap,
@@ -35,7 +36,7 @@ const BTN =
   'flex items-center gap-1.5 h-7 px-2.5 border border-[#b4c5ff] bg-[#8aa7ff] text-[#0b1026] text-[13px] font-semibold rounded hover:bg-[#a3baff] cursor-pointer';
 const HEAD = 'px-[10px] pt-[6px] pb-[2px] text-[11px] font-bold uppercase tracking-wide text-stone-500';
 
-type Hit = { kind: 'chain' | 'hub' | 'region' | 'system'; id: string; name: string; sub: string };
+type Hit = { kind: 'back' | 'chain' | 'hub' | 'region' | 'system'; id: string; name: string; sub: string };
 type Line = { id: string; x1: number; y1: number; x2: number; y2: number; box: DOMRect };
 
 // a k-space system that has a region map
@@ -115,6 +116,10 @@ export const AllianceRegionMapButton = () => {
   }, [isAlliance]);
 
   const [data, setData] = useState<KspaceData | null>(null);
+  // 13 Dec 2026: "Back" = the region map that was on screen when the region map was last closed
+  const left = useRegionLeft();
+  const leftData = data ?? kspaceDataNow();
+  const leftName = left ? (left.hub ? hubName(left.hub) : (leftData?.regions[left.region] ?? '')) : '';
   const [searchOn, setSearchOn] = useState(false);
   const [q, setQ] = useState('');
   const [hi, setHi] = useState(0);
@@ -234,14 +239,18 @@ export const AllianceRegionMapButton = () => {
     const hubs = [THERA_ID, TURNUR_ID]
       .map(id => ({ kind: 'hub' as const, id, name: hubName(id), sub: 'public wormholes (EVE Scout)' }))
       .filter(h => !ql || h.name.toLowerCase().includes(ql));
-    if (!ql) return [...chain, ...hubs, ...regions];
+    // the region map looked at last is the first row
+    const back = left && leftName ? [{ kind: 'back' as const, id: left.region, name: leftName, sub: 'region' }] : [];
+    // 13 Dec 2026: Thera and Turnur stand among the regions by their names, no longer first
+    const places = [...regions, ...hubs].sort((a, b) => rank(a.name) - rank(b.name) || a.name.localeCompare(b.name));
+    if (!ql) return [...back, ...chain, ...places];
     const sys = searchLists.systems
       .filter(x => x.name.toLowerCase().includes(ql))
       .sort((a, b) => rank(a.name) - rank(b.name) || a.name.localeCompare(b.name))
       .slice(0, 30)
       .map(x => ({ kind: 'system' as const, id: x.id, name: x.name, sub: `system, ${subOf(x.region, x.sec)}` }));
-    return [...chain, ...hubs, ...[...regions, ...sys].slice(0, 40)];
-  }, [q, searchLists, data, onMap]);
+    return [...chain, ...[...places, ...sys].slice(0, 40)];
+  }, [q, searchLists, data, onMap, left, leftName]);
 
   const chainIds = useMemo(() => hits.filter(h => h.kind === 'chain').map(h => h.id), [hits]);
   const hiId = hits[hi]?.kind === 'chain' ? hits[hi].id : null;
@@ -287,6 +296,10 @@ export const AllianceRegionMapButton = () => {
   const pick = (h: Hit) => {
     closeSearch();
     if (!data) return;
+    if (h.kind === 'back') {
+      backToRegionLeft();
+      return;
+    }
     if (h.kind === 'chain') {
       startRegionJump(h.id); // the normal gate jump: glide + zoom into that box, then the region map
       return;
@@ -318,22 +331,39 @@ export const AllianceRegionMapButton = () => {
 
   if (!isAlliance) return null;
 
-  const firstOther = hits.findIndex(h => h.kind !== 'chain');
+  const firstChain = hits.findIndex(h => h.kind === 'chain');
+  const firstOther = hits.findIndex(h => h.kind !== 'chain' && h.kind !== 'back');
   const lineCol = isDark ? '#8b949e' : '#6e7781';
 
   return (
     <span className="relative mr-16">
+      {left && leftName && (
+        // takes no room in the row (the other buttons stay where they are); small, just left of "Region map"
+        <button
+          type="button"
+          onClick={() => {
+            closeSearch();
+            backToRegionLeft();
+          }}
+          className={clsx(BACK_BTN, backBtnLook(isDark))}
+          style={{ position: 'absolute', right: 'calc(100% + 6px)', top: 0 }}
+        >
+          <i className="pi pi-arrow-left text-[12px]" />
+          <span className="inline-grid text-left">
+            <span className="invisible col-start-1 row-start-1">Back to {longestRegionName(leftData?.regions)}</span>
+            <span className="col-start-1 row-start-1">Back to {leftName}</span>
+          </span>
+        </button>
+      )}
       <button
         ref={posRef}
         type="button"
         onClick={onClick}
         className={BTN}
-        data-al-tip={
-          "Opens the region map\n<g>On your character's system if it is in k-space, otherwise you pick from a list</g>"
-        }
+        data-al-tip={'Region maps (Also will open on your main character if they are in K-space)'}
       >
         <i className="pi pi-map text-[12px]" />
-        <span>Region map</span>
+        <span>Region maps</span>
       </button>
       {searchOn && (
         // bug 30 + 31: floats under the button (position set inline — the .Search class's own "relative" won the
@@ -356,7 +386,8 @@ export const AllianceRegionMapButton = () => {
             <div ref={listRef} className={classes.SearchList}>
               {hits.map((h, i) => (
                 <div key={`${h.kind}${h.id}`}>
-                  {i === 0 && h.kind === 'chain' && <div className={HEAD}>On the wormhole map</div>}
+                  {i === 0 && h.kind === 'back' && <div className={HEAD}>Last visited</div>}
+                  {i === firstChain && <div className={HEAD}>On the wormhole map</div>}
                   {i === firstOther && (
                     <div className={HEAD}>{q.trim() ? 'All regions and systems' : 'All regions'}</div>
                   )}

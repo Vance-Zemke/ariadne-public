@@ -46,3 +46,122 @@
 .assetsToo {
   color: #d99a52;
 }
+
+// the "Training clones" window (14 Dec 2026)
+.trainingDialog {
+  width: max-content;
+  min-width: min(460px, calc(100vw - 2rem));
+  max-width: calc(100vw - 2rem);
+}
+
+.trainingBody {
+  text-align: left;
+  font-size: 0.875rem;
+  @apply text-stone-300;
+}
+
+.trainingGrid {
+  display: grid;
+  grid-template-columns: max-content max-content minmax(0, max-content) max-content;
+  column-gap: 0.75rem;
+  row-gap: 0.4rem;
+  align-items: center;
+}
+
+.trainingRow {
+  display: contents;
+}
+
+.trainingName {
+  @apply text-stone-200;
+}
+
+// the character whose drop-down is in use
+.trainingNameActive {
+  color: #fb923c;
+  font-weight: 700;
+}
+
+.trainingDrop,
+.trainingDropPicked {
+  height: 2rem;
+  min-width: 20rem;
+  max-width: 100%;
+  align-items: center;
+  border: 1px solid #57534e !important;
+  border-radius: 4px;
+  background: #1c1917 !important;
+}
+
+// a training clone is picked for this character: the box is dim green
+.trainingDropPicked {
+  border-color: #57534e !important;
+  background: #3f5a16 !important;
+}
+
+.trainingDrop :global(.p-dropdown-label),
+.trainingDropPicked :global(.p-dropdown-label) {
+  padding: 0.3rem 0.5rem !important;
+  color: #e7e5e4 !important;
+  font-size: 0.8125rem;
+}
+
+// the list: a clone with an attribute implant is green; the line under the mouse gets an outline, so its
+// own colour stays visible
+.trainingPanel {
+  border: 1px solid #57534e;
+  background: #1c1917 !important;
+}
+
+.trainingPanel :global(.p-dropdown-items) {
+  padding: 0 !important;
+}
+
+.trainingPanel :global(.p-dropdown-item) {
+  padding: 0 !important;
+  background: transparent !important;
+  color: #e7e5e4 !important;
+  font-size: 0.8125rem;
+}
+
+.trainingItem,
+.trainingItemGreen,
+.trainingItemGreenDim {
+  padding: 0.3rem 0.6rem;
+  white-space: nowrap;
+  box-shadow: inset 0 0 0 2px transparent;
+}
+
+// a clone with an attribute implant: dim green in a Home system, dimmer still anywhere else
+.trainingItemGreen {
+  background: #3f5a16;
+  color: #ecfccb;
+}
+
+.trainingItemGreenDim {
+  // the same yellow-green as a Home one, 52% see-through over the list's dark background
+  background: rgba(63, 90, 22, 0.48);
+  color: #ecfccb;
+}
+
+.trainingPanel :global(.p-dropdown-item:hover) .trainingItem,
+.trainingPanel :global(.p-dropdown-item:hover) .trainingItemGreen,
+.trainingPanel :global(.p-dropdown-item:hover) .trainingItemGreenDim,
+.trainingPanel :global(.p-dropdown-item.p-focus) .trainingItemGreenDim,
+.trainingPanel :global(.p-dropdown-item.p-focus) .trainingItem,
+.trainingPanel :global(.p-dropdown-item.p-focus) .trainingItemGreen {
+  box-shadow: inset 0 0 0 2px #93c5fd;
+}
+
+.trainingPanel :global(.p-dropdown-item.p-highlight) .trainingItem,
+.trainingPanel :global(.p-dropdown-item.p-highlight) .trainingItemGreen,
+.trainingPanel :global(.p-dropdown-item.p-highlight) .trainingItemGreenDim {
+  font-weight: 700;
+}
+
+.trainingHelp {
+  margin-top: 0.75rem;
+  @apply text-stone-400;
+  font-size: 0.75rem;
+  line-height: 1.1rem;
+}

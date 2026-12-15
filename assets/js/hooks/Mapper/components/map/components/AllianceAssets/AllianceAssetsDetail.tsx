@@ -30,6 +30,7 @@ import {
 import classes from './AllianceAssetsDetail.module.scss';
 import { isk, useFitWindows } from './AllianceFitWindows';
 import { AllianceSuitcases } from './AllianceSuitcases';
+import { pinDialog } from './alliancePinDialog';
 import { useStationRouteMenu } from './allianceStationMenu';
 
 const NOTES = [
@@ -407,8 +408,11 @@ export const AllianceAssetsDetail = () => {
         modal={false}
         draggable
         resizable
+        onResizeStart={pinDialog}
         appendTo={document.body}
-        className={clsx(classes.DetailWin, { [classes.DetailDark]: !!document.querySelector('.alliance-dark-theme') })}
+        className={clsx(classes.DetailWin, classes.GrowWin, {
+          [classes.DetailDark]: !!document.querySelector('.alliance-dark-theme'),
+        })}
         style={{ width: 'calc(820px * var(--al-ui-zoom, 1))', maxWidth: '96vw' }}
         contentStyle={{
           maxHeight: 'calc(70vh / var(--al-ui-zoom, 1))',

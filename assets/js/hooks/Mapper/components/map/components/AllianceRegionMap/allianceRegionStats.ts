@@ -25,6 +25,8 @@ export const STAT_LABEL: Record<StatKey, string> = {
   none: 'Nothing',
 };
 
+export type PreyRow = [string, 'M' | 'R', string | null];
+
 export type KspaceStats = {
   jumps: Record<string, number>;
   rats: Record<string, number>;
@@ -33,6 +35,11 @@ export type KspaceStats = {
   // target score V2: per system one row per pilot lost in the last hour, [minutes ago, 1 = podded / 0 = ship only]
   // (only while the kills come live from zKillboard)
   kill_ages?: Record<string, [number, number][]>;
+  // mining ships and ratters killed by players in the last hour, newest first, per system:
+  // [time of the kill, 'M' mining ship / 'R' ratter, ship name (null while it is looked up)]
+  prey?: Record<string, PreyRow[]>;
+  // the kills of the last 5 minutes per system, for the radar rings: [kill id, time of the kill in ms]
+  recent?: Record<string, [number, number][]>;
   esi_kills_modified?: string | null;
   esi_jumps_modified?: string | null;
   // bug 23 (31 Oct 2026): who holds each system (o = "a<alliance id>" or "f<NPC faction id>", h = holding corp)
@@ -137,11 +144,24 @@ export type TargetScoreSet = { ratsFull: number; killsPct: number; jumpsZero: nu
 export type TargetMix = { rats: number; jumps: number; kills: number };
 const MIX_KEY = 'alRegionMapTargetMix';
 const MIX_MIDDLE: TargetMix = { rats: 1 / 3, jumps: 1 / 3, kills: 1 / 3 };
+// The shares are always whole percentages, so the three numbers shown beside the triangle are exactly what is
+// used and give the same scores when typed in elsewhere. Shown as 33 / 33 / 34 = the middle (a third each).
+const snapMix = (m: TargetMix): TargetMix => {
+  const r = Math.round(m.rats * 100);
+  let j = Math.round(m.jumps * 100);
+  let k = 100 - r - j;
+  if (k < 0) {
+    j += k;
+    k = 0;
+  }
+  return r === 33 && j === 33 && k === 34 ? MIX_MIDDLE : { rats: r / 100, jumps: j / 100, kills: k / 100 };
+};
 const readMix = (): TargetMix => {
   try {
     const v = JSON.parse(window.localStorage.getItem(MIX_KEY) ?? 'null');
     const ok = (x: unknown) => typeof x === 'number' && x >= 0 && x <= 1;
-    if (v && ok(v.rats) && ok(v.jumps) && ok(v.kills) && Math.abs(v.rats + v.jumps + v.kills - 1) < 0.01) return v;
+    if (v && ok(v.rats) && ok(v.jumps) && ok(v.kills) && Math.abs(v.rats + v.jumps + v.kills - 1) < 0.01)
+      return snapMix(v);
   } catch {
     // not readable: the middle
   }
@@ -157,9 +177,9 @@ export const subscribeTargetMix = (f: () => void) => {
   };
 };
 export const setTargetMix = (m: TargetMix) => {
-  mix = m;
+  mix = snapMix(m);
   try {
-    window.localStorage.setItem(MIX_KEY, JSON.stringify(m));
+    window.localStorage.setItem(MIX_KEY, JSON.stringify(mix));
   } catch {
     // kept for this visit only
   }

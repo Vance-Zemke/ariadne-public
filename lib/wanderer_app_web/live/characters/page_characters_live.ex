@@ -79,6 +79,59 @@ defmodule WandererAppWeb.PageCharactersLive do
     {:reply, %{ok: false}, socket}
   end
 
+  # Alliance Map theme (14 Dec 2026): the "Training clones" window. For each of this person's characters whose
+  # login has the permissions: the clones EVE lists for it (read now) and which set of implants is picked.
+  @impl true
+  def handle_event("page_characters_al_training_clones", _params, %{assigns: %{user_id: user_id}} = socket)
+      when not is_nil(user_id) do
+    rows =
+      user_id
+      |> fetch_characters!()
+      |> Enum.filter(&WandererApp.Server.AllianceTraining.permitted?/1)
+      |> Task.async_stream(
+        fn c ->
+          choices = WandererApp.Server.AllianceTraining.choices(c)
+          %{id: c.id, name: c.name, state: choices.state, picked: choices.picked, options: choices.options}
+        end,
+        max_concurrency: 6,
+        timeout: 45_000,
+        on_timeout: :kill_task
+      )
+      |> Enum.flat_map(fn
+        {:ok, row} -> [row]
+        _ -> []
+      end)
+
+    {:reply, %{ok: true, characters: rows}, socket}
+  rescue
+    _ -> {:reply, %{ok: false}, socket}
+  end
+
+  @impl true
+  def handle_event("page_characters_al_training_clones", _params, socket) do
+    {:reply, %{ok: false}, socket}
+  end
+
+  @impl true
+  def handle_event(
+        "page_characters_al_training_clone_save",
+        %{"character_id" => character_id, "key" => key},
+        %{assigns: %{user_id: user_id}} = socket
+      )
+      when not is_nil(user_id) and is_binary(character_id) and is_binary(key) do
+    with {:ok, character} <- WandererAppWeb.HandlerAuth.authorize_character(character_id, user_id),
+         :ok <- WandererApp.Server.AllianceTraining.set_picked(character.id, key) do
+      {:reply, %{ok: true}, socket}
+    else
+      _ -> {:reply, %{ok: false}, socket}
+    end
+  end
+
+  @impl true
+  def handle_event("page_characters_al_training_clone_save", _params, socket) do
+    {:reply, %{ok: false}, socket}
+  end
+
   @impl true
   def handle_event(
         "page_characters_delete",

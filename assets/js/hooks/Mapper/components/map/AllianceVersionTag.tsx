@@ -1,7 +1,9 @@
 // Alliance Map theme — 11 Dec 2026: the Ariadne version in small on the top bar, two lines, a little to the right
 // of the map's own buttons at the top left (the map name and the icons after it). Those are drawn by the page, not
 // by this app, so their right end is measured on the screen and followed when it changes.
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { AllianceSoundToggle } from './AllianceSoundToggle';
 import { useMapRootState } from '@/hooks/Mapper/mapRootProvider';
 import { AvailableThemes } from '@/hooks/Mapper/mapRootProvider/types.ts';
 import { ARIADNE_VERSION } from './allianceVersion.ts';
@@ -50,9 +52,18 @@ export const AllianceVersionTag = () => {
     };
   }, [ours]);
 
+  // the "Sounds" button stands just right of the version text (drawn on the page itself, above both maps)
+  const textRef = useRef<HTMLDivElement>(null);
+  const [textW, setTextW] = useState(0);
+  useLayoutEffect(() => {
+    const w = Math.round(textRef.current?.getBoundingClientRect().width ?? 0);
+    if (w && w !== textW) setTextW(w);
+  });
+
   if (!ours || !at) return null;
   return (
     <div
+      ref={textRef}
       style={{
         position: 'fixed',
         left: at.left,
@@ -71,6 +82,19 @@ export const AllianceVersionTag = () => {
     >
       <span>Ariadne version:</span>
       <span style={{ fontSize: 9 }}>{shortVersion}</span>
+      {textW > 0 &&
+        createPortal(
+          <AllianceSoundToggle
+            style={{
+              position: 'fixed',
+              zIndex: 60,
+              left: at.left + textW + 12,
+              top: Math.round(at.top + (at.height - 28) / 2),
+              pointerEvents: 'auto',
+            }}
+          />,
+          document.body,
+        )}
     </div>
   );
 };

@@ -89,6 +89,125 @@ defmodule WandererAppWeb.AllianceRegionPingsEventHandler do
       {:reply, %{characters: [], error: true}, socket}
   end
 
+  # fleet fuel in the jump range (13 Dec 2026): for the characters of this map among the asked ones, the mass
+  # changing things fitted to the ship each one flies (mods), read from EVE by the server for the characters that
+  # gave the assets permission. state = why there is no list: "pending" (a read is on its way), "no_permission",
+  # "ship_not_read" (the ship was not in the last read) or "error". Only these type ids leave the server.
+  def handle_ui_event("get_alliance_fleet_fits", %{"character_eve_ids" => ids}, %{assigns: %{map_id: map_id}} = socket)
+      when is_list(ids) do
+    wanted = ids |> Enum.take(100) |> MapSet.new(&to_string/1)
+
+    fits =
+      map_id
+      |> WandererApp.Map.list_characters()
+      |> Enum.filter(&(is_map(&1) and MapSet.member?(wanted, to_string(Map.get(&1, :eve_id)))))
+      |> Enum.map(fn c ->
+        character = fresh_character(c)
+        ship = Map.get(c, :ship_item_id) || Map.get(character, :ship_item_id)
+        base = %{eve_id: to_string(c.eve_id)}
+
+        case WandererApp.Server.AllianceAssets.ship_mass_mods(character, ship) do
+          {:ok, mods, _read_ms} when is_list(mods) -> Map.put(base, :mods, mods)
+          {:ok, _, _} -> Map.put(base, :state, "ship_not_read")
+          :pending -> Map.put(base, :state, "pending")
+          :no_permission -> Map.put(base, :state, "no_permission")
+          _ -> Map.put(base, :state, "error")
+        end
+      end)
+
+    {:reply, %{fits: fits}, socket}
+  rescue
+    e ->
+      Logger.error("[AllianceAssets] could not answer get_alliance_fleet_fits: #{inspect(e, limit: 5)}")
+      {:reply, %{fits: [], error: true}, socket}
+  end
+
+  def handle_ui_event("get_alliance_fleet_fits", _body, socket), do: {:reply, %{fits: []}, socket}
+
+  # jump fatigue (13 Dec 2026): for the characters of this map among the asked ones, the seconds of jump fatigue
+  # left (left_s, 0 = none) and the seconds since the last jump (jumped_s, nil = not known), read from EVE by the
+  # server for the characters whose login has the fatigue permission. state = why there are no numbers:
+  # "pending" (a read is on its way), "no_permission" or "error".
+  def handle_ui_event("get_alliance_fatigue", %{"character_eve_ids" => ids}, %{assigns: %{map_id: map_id}} = socket)
+      when is_list(ids) do
+    wanted = ids |> Enum.take(300) |> MapSet.new(&to_string/1)
+    now = DateTime.utc_now()
+
+    rows =
+      map_id
+      |> WandererApp.Map.list_characters()
+      |> Enum.filter(&(is_map(&1) and MapSet.member?(wanted, to_string(Map.get(&1, :eve_id)))))
+      |> Enum.map(fn c ->
+        base = %{eve_id: to_string(c.eve_id)}
+
+        case WandererApp.Server.AllianceAssets.fatigue(fresh_character(c)) do
+          {:ok, %{error: true}} ->
+            Map.put(base, :state, "error")
+
+          {:ok, f} ->
+            jumped = fatigue_secs(f.last_jump, now)
+
+            Map.merge(base, %{
+              left_s: max(fatigue_secs(f.expire, now) || 0, 0),
+              jumped_s: if(is_integer(jumped), do: max(-jumped, 0), else: nil)
+            })
+
+          :pending ->
+            Map.put(base, :state, "pending")
+
+          _ ->
+            Map.put(base, :state, "no_permission")
+        end
+      end)
+
+    {:reply, %{fatigue: rows}, socket}
+  rescue
+    e ->
+      Logger.error("[AllianceAssets] could not answer get_alliance_fatigue: #{inspect(e, limit: 5)}")
+      {:reply, %{fatigue: [], error: true}, socket}
+  end
+
+  def handle_ui_event("get_alliance_fatigue", _body, socket), do: {:reply, %{fatigue: []}, socket}
+
+  # training marks on the portraits (14 Dec 2026): for each of the asking person's own characters whose login
+  # has the permissions, the seconds until its skill queue ends (ends_s, nil = empty or paused, below 0 = ended),
+  # whether the clone it is in now is the one picked as its training clone (in_clone) and whether one is picked
+  # at all (picked). state = "pending" while the first read is on its way. Characters without the permissions
+  # are left out.
+  def handle_ui_event("get_alliance_training", _body, socket) do
+    now = DateTime.utc_now()
+
+    rows =
+      socket
+      |> own_characters()
+      |> Enum.filter(&WandererApp.Server.AllianceTraining.permitted?/1)
+      |> Enum.take(300)
+      |> Enum.map(fn c ->
+        base = %{eve_id: to_string(c.eve_id)}
+
+        case WandererApp.Server.AllianceTraining.state(c, training_online?(c)) do
+          {:ok, rec} ->
+            Map.merge(base, %{
+              ends_s: fatigue_secs(rec[:queue_end], now),
+              in_clone: WandererApp.Server.AllianceTraining.in_training_clone?(c.id, rec),
+              picked: WandererApp.Server.AllianceTraining.picked(c.id) != nil
+            })
+
+          :pending ->
+            Map.put(base, :state, "pending")
+
+          _ ->
+            Map.put(base, :state, "no_permission")
+        end
+      end)
+
+    {:reply, %{training: rows}, socket}
+  rescue
+    e ->
+      Logger.error("[AllianceTraining] could not answer get_alliance_training: #{inspect(e, limit: 5)}")
+      {:reply, %{training: [], error: true}, socket}
+  end
+
   # bug 112 "Details" window: the volume breakdown of one system, all your characters with assets there together
   def handle_ui_event("get_alliance_assets_detail", %{"system_id" => sys}, socket) do
     summaries =
@@ -402,6 +521,49 @@ defmodule WandererAppWeb.AllianceRegionPingsEventHandler do
       when event in ["set_alliance_gate_bubble", "add_alliance_gate_eyes", "drop_alliance_gate_eyes"],
       do: {:reply, %{ok: false}, socket}
 
+  # cyno fitted, set by hand (13 Dec 2026): a "c" on a friend for the time EVE's item list is behind. Kept in the
+  # server's memory only, one list per map under {:cyno_marks, map_id}: character eve id => the mark. A mark
+  # belongs to the ship type the character flew when it was set and is dropped once the character flies another.
+  # Anyone on the map can set or remove one, for a character of this map. Every change goes to everyone on the
+  # map as the whole list, inside the pings event (key cyno_marks).
+  def handle_ui_event("get_alliance_cyno_marks", _body, %{assigns: %{map_id: map_id}} = socket) do
+    {:reply, cyno_payload(cyno_current(map_id)), socket}
+  rescue
+    e ->
+      Logger.error("[AllianceRegionPings] could not read cyno marks: #{inspect(e)}")
+      {:reply, %{cyno_marks: [], error: true}, socket}
+  end
+
+  def handle_ui_event(
+        "set_alliance_cyno_mark",
+        %{"character_eve_id" => eve, "ship" => ship} = body,
+        %{assigns: %{map_id: map_id}} = socket
+      )
+      when is_integer(ship) do
+    eve = "#{eve}"
+    ships = cyno_ships(map_id)
+    marks = cyno_clean(cyno_current(map_id), ships)
+
+    marks =
+      cond do
+        body["on"] != true -> Map.delete(marks, eve)
+        "#{Map.get(ships, eve)}" != "#{ship}" or map_size(marks) >= @gate_max -> marks
+        true -> Map.put(marks, eve, Map.merge(%{id: eve, ship: ship, at: now()}, cyno_setter(socket)))
+      end
+
+    :ets.insert(@table, {{:cyno_marks, map_id}, marks})
+    WandererApp.Map.Server.Impl.broadcast!(map_id, :alliance_region_pings, cyno_payload(marks))
+    {:reply, Map.put(cyno_payload(marks), :ok, true), socket}
+  rescue
+    e ->
+      Logger.error("[AllianceRegionPings] could not save a cyno mark: #{inspect(e)}")
+      {:reply, %{ok: false}, socket}
+  end
+
+  def handle_ui_event(event, _body, socket)
+      when event in ["get_alliance_cyno_marks", "set_alliance_cyno_mark"],
+      do: {:reply, %{ok: false}, socket}
+
   # job R — blips (29 Oct 2026): hold Shift + click a system (region map or, since job S, wormhole map) →
   # a short purple splash for everyone on the map. Each blip lasts @blip_ms; Shift + click a system the same pilot is
   # still blipping adds @blip_ms more (no new number, up to @blip_max_ms in all). A NEW system gets the next number
@@ -562,6 +724,46 @@ defmodule WandererAppWeb.AllianceRegionPingsEventHandler do
     end)
     |> Enum.reject(fn {_k, m} -> is_nil(m.bub) and m.w == [] end)
     |> Map.new()
+  end
+
+  # the seconds from now until an EVE time (minus = in the past); nil when there is none
+  defp fatigue_secs(iso, now) when is_binary(iso) do
+    case DateTime.from_iso8601(iso) do
+      {:ok, t, _} -> DateTime.diff(t, now, :second)
+      _ -> nil
+    end
+  end
+
+  defp fatigue_secs(_, _), do: nil
+
+  defp cyno_current(map_id) do
+    case :ets.lookup(@table, {:cyno_marks, map_id}) do
+      [{_, marks}] when is_map(marks) -> marks
+      _ -> %{}
+    end
+  end
+
+  # character eve id => the ship type it flies now, for the characters of this map
+  defp cyno_ships(map_id) do
+    map_id
+    |> WandererApp.Map.list_characters()
+    |> Enum.filter(&is_map/1)
+    |> Map.new(&{"#{Map.get(&1, :eve_id)}", Map.get(&1, :ship)})
+  end
+
+  defp cyno_clean(marks, ships), do: marks |> Enum.filter(fn {eve, m} -> "#{Map.get(ships, eve)}" == "#{m.ship}" end) |> Map.new()
+
+  defp cyno_payload(marks), do: %{cyno_marks: Map.values(marks)}
+
+  # who set it: the asking user's main character, name and eve id (the browser shows that character's comms name
+  # when it has one; a comms name is never kept here)
+  defp cyno_setter(socket) do
+    with main_id when not is_nil(main_id) <- socket.assigns[:main_character_id],
+         {:ok, %{name: name} = c} <- WandererApp.Character.get_character(main_id) do
+      %{by: name, by_id: "#{Map.get(c, :eve_id)}"}
+    else
+      _ -> %{by: "", by_id: ""}
+    end
   end
 
   defp gate_drop_watchers(marks, ids),
@@ -959,6 +1161,15 @@ defmodule WandererAppWeb.AllianceRegionPingsEventHandler do
         %{current_user: %{characters: chars}} when is_list(chars) -> chars
         _ -> []
       end
+  end
+
+  defp training_online?(c) do
+    case WandererApp.Character.get_character_state(c.id, false) do
+      {:ok, %{is_online: is_online}} when is_boolean(is_online) -> is_online
+      _ -> Map.get(c, :online) == true
+    end
+  rescue
+    _ -> false
   end
 
   defp fresh_character(c) do

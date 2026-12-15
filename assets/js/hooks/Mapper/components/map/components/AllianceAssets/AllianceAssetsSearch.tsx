@@ -19,6 +19,7 @@ import { homeNameOf, isAllianceHome } from '@/hooks/Mapper/components/map/allian
 import classes from './AllianceAssetsDetail.module.scss';
 import { DetailHull } from './allianceAssetsDetailStore';
 import { useFitWindows } from './AllianceFitWindows';
+import { pinDialog } from './alliancePinDialog';
 import { useStationRouteMenu } from './allianceStationMenu';
 
 // an open search (null = closed): the first box's words + the system it was opened from; per tab, outside React so
@@ -241,7 +242,9 @@ export const AllianceAssetsSearch = () => {
         modal={false}
         draggable
         resizable
+        onResizeStart={pinDialog}
         appendTo={document.body}
+        className={classes.GrowWin}
         // 16 Nov 2026: the top stays put while the list grows or shrinks
         position="top"
         // a grey border, so the window doesn't blend into the dark map (was dark orange until 4 Dec 2026)
@@ -375,8 +378,8 @@ export const AllianceAssetsSearch = () => {
           {!enough && <div className={classes.Note}>Type at least 2 letters</div>}
           {reply && !reply.error && !reply.pending && reply.characters === 0 && (
             <div className={classes.Note}>
-              None of your characters has &quot;Access to character assets&quot; - add them again on the Characters page
-              with that tick box ticked
+              None of your characters has &quot;Permission to read character assets&quot; - add them again on the
+              Characters page with that tick box ticked
             </div>
           )}
           {reply && !reply.error && !busy && !reply.pending && found === 0 && !!reply.characters && (

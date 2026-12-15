@@ -277,9 +277,14 @@ export enum OutCommand {
   getAllianceAssetsDetail = 'get_alliance_assets_detail', // Alliance Map theme: assets "Details" window (bug 112)
   searchAllianceAssets = 'search_alliance_assets', // Alliance Map theme: "Search assets" window (bug 150)
   getAllianceSkill = 'get_alliance_skill', // Alliance Map theme: "Fetch skill level" (bug 113 part 2)
+  getAllianceFleetFits = 'get_alliance_fleet_fits', // Alliance Map theme: fleet fuel in the jump range
+  getAllianceFatigue = 'get_alliance_fatigue', // Alliance Map theme: jump fatigue of the friends
+  getAllianceTraining = 'get_alliance_training', // Alliance Map theme: training marks on the portraits
   addAllianceRegionPing = 'add_alliance_region_ping', // Alliance Map theme
   cancelAllianceRegionPing = 'cancel_alliance_region_ping', // Alliance Map theme
   allianceRegionBlip = 'alliance_region_blip', // Alliance Map theme: blip on the region map (job R)
+  getAllianceCynoMarks = 'get_alliance_cyno_marks', // Alliance Map theme: a hand-set "c" (cyno fitted) on a friend
+  setAllianceCynoMark = 'set_alliance_cyno_mark', // Alliance Map theme
   getAllianceGateMarks = 'get_alliance_gate_marks', // Alliance Map theme: bubbles / 'eyes' on gate lines (bug 189)
   setAllianceGateBubble = 'set_alliance_gate_bubble', // Alliance Map theme (bug 189)
   addAllianceGateEyes = 'add_alliance_gate_eyes', // Alliance Map theme (bug 189)

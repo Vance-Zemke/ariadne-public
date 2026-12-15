@@ -260,6 +260,21 @@ defmodule WandererApp.Esi.ApiClient do
   def get_character_skills(character_eve_id, opts \\ []),
     do: get_character_auth_data(character_eve_id, "skills", opts)
 
+  # Alliance Map theme — jump fatigue: when a character's fatigue runs out and when it last jumped, NOT cached
+  def get_character_fatigue(character_eve_id, opts \\ []),
+    do: get_character_auth_data(character_eve_id, "fatigue", opts)
+
+  # Alliance Map theme — training marks on the portraits: the skill queue, the implants of the clone the
+  # character is in now, and its jump clones, NOT cached
+  def get_character_skillqueue(character_eve_id, opts \\ []),
+    do: get_character_auth_data(character_eve_id, "skillqueue", opts)
+
+  def get_character_implants(character_eve_id, opts \\ []),
+    do: get_character_auth_data(character_eve_id, "implants", opts)
+
+  def get_character_clones(character_eve_id, opts \\ []),
+    do: get_character_auth_data(character_eve_id, "clones", opts)
+
   def get_character_location(character_eve_id, opts \\ []),
     do: get_character_auth_data(character_eve_id, "location", opts ++ @cache_opts)
 

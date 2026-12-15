@@ -2,8 +2,8 @@
 // can reach from a picked system, or from one of your characters that sits in a jump capable ship.
 // Range = the ship class's base range x (1 + 0.2 x Jump Drive Calibration level), straight line in light years.
 // The positions are in /assets/alliance-jump-pos.json (light years), read the first time a range is shown.
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import type { PointerEvent as ReactPointerEvent } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from 'react';
 import { MenuItem } from 'primereact/menuitem';
 import { PrimeIcons } from 'primereact/api';
 import clsx from 'clsx';
@@ -11,9 +11,12 @@ import { useMapRootState } from '@/hooks/Mapper/mapRootProvider';
 import { AvailableThemes } from '@/hooks/Mapper/mapRootProvider/types.ts';
 import { JUMP_SHIP_GROUPS } from '@/hooks/Mapper/components/mapRootContent/components/JumpPlanner/constants.ts';
 import { HIDDEN_REGIONS, KspaceData, secKind, secShown } from './allianceKspaceData';
-import { OutCommandHandler } from '@/hooks/Mapper/types/mapHandlers';
-import { getTargetMix, subscribeTargetMix, targetScoreOf, useKspaceStats } from './allianceRegionStats';
+import { OutCommand, OutCommandHandler } from '@/hooks/Mapper/types/mapHandlers';
+import { getTargetMix, PreyRow, subscribeTargetMix, targetScoreOf, useKspaceStats } from './allianceRegionStats';
 import { useAllianceAppearance } from '../../allianceAppearance';
+import { useCynoBySystem } from './allianceCyno';
+import { AllianceFatigueBlock, COVERT_FACTOR, fatigueTip, useAllianceFatigueHost, useFatigue } from './allianceFatigue';
+import { FriendRow, FriendsDot } from './AllianceFriendsTip';
 import classes from './AllianceJumpRange.module.scss';
 
 /** ship class -> range in light years with Jump Drive Calibration at level 0, and the isotopes used per light
@@ -49,8 +52,12 @@ const ZARZAKH = '30100000';
 
 // ---- the picked start, ship class and skill level (kept for the visit; class and level kept in this browser) ----
 type JumpFrom = { kind: 'sys'; id: string } | { kind: 'char'; eveId: string };
+// one jump picked with "Add as next jump": from the start of the range to a system in range
+type JumpHop = { from: string; to: string; ly: number };
 type JumpState = {
   from: JumpFrom | null;
+  /** the jumps picked one after the other (for the jump fatigue after each); the range is shown from the last */
+  chain: JumpHop[];
   cls: string;
   jdc: number;
   jfc: number;
@@ -59,7 +66,7 @@ type JumpState = {
   /** "Don't cover systems": the window sits at the right edge and the whole-region view keeps clear of it */
   dock: boolean;
 };
-type JumpSaved = Omit<JumpState, 'from'>;
+type JumpSaved = Omit<JumpState, 'from' | 'chain'>;
 const LS_KEY = 'alJumpRange';
 const LS_POS = 'alJumpRangeWinPos';
 const readSaved = (): JumpSaved => {
@@ -78,10 +85,11 @@ const readSaved = (): JumpSaved => {
     return { cls: 'Black Ops', jdc: 5, jfc: 5, jf: 5, jfShip: 'Anshar', dock: false };
   }
 };
-let state: JumpState = { from: null, ...readSaved() };
+let state: JumpState = { from: null, chain: [], ...readSaved() };
 const subs = new Set<() => void>();
 const setState = (p: Partial<JumpState>) => {
-  state = { ...state, ...p };
+  // a new start without picked jumps of its own forgets the jumps picked before
+  state = { ...state, ...('from' in p && !('chain' in p) ? { chain: [] } : {}), ...p };
   try {
     window.localStorage.setItem(
       LS_KEY,
@@ -106,6 +114,47 @@ const subscribe = (f: () => void) => {
   };
 };
 const getState = () => state;
+
+// ---- fleet fuel: ship masses and what a fit adds (13 Dec 2026) ----
+// /assets/alliance-ship-mass.json, from EVE's static data: mass = ship type -> kg with nothing fitted; blackOps,
+// covert (ships that can take a covert bridge), t3 (Strategic Cruisers: only with one of covertSubs fitted);
+// plates = armour plate type -> kg added; anchors = Higgs Anchor rig type -> percent added
+type ShipMass = {
+  blackOps: number[];
+  covert: number[];
+  t3: number[];
+  covertSubs: number[];
+  plates: Record<string, number>;
+  anchors: Record<string, number>;
+  mass: Record<string, number>;
+};
+// one friend's answer from the server: mods = the mass changing things fitted to the ship it flies
+type FleetFit = { eve_id: string; mods?: number[]; state?: string };
+// a covert bridge: isotopes = mass x this factor x the Black Ops' isotopes per light year x light years
+const BRIDGE_MASS_FACTOR = 0.000000135;
+const BRIDGE_BASE = 700;
+// a conduit jump: a flat cost per light year, whatever goes along
+const CONDUIT_PER_LY = 1000;
+let shipMassLoading: Promise<ShipMass> | null = null;
+let shipMassLoaded: ShipMass | null = null;
+const loadShipMass = (): Promise<ShipMass> => {
+  if (!shipMassLoading) {
+    shipMassLoading = fetch('/assets/alliance-ship-mass.json')
+      .then(r => {
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        return r.json() as Promise<ShipMass>;
+      })
+      .then(d => {
+        shipMassLoaded = d;
+        return d;
+      })
+      .catch(e => {
+        shipMassLoading = null;
+        throw e;
+      });
+  }
+  return shipMassLoading;
+};
 
 // ---- the positions ----
 type JumpPos = Record<string, [number, number, number]>;
@@ -171,6 +220,13 @@ export type JumpRangeResult = {
   inRange: Map<string, number>;
   /** why nothing is marked, when the range can't be worked out */
   note: string | null;
+  /** the jumps picked one after the other */
+  chain: JumpHop[];
+  /** the ship types that count a quarter of a jump's light years for jump fatigue (null: not read yet) */
+  quarter: Set<number> | null;
+  /** the share of the light years that counts for a character without fatigue in a ship of the range's class */
+  freshFactor: number;
+  removeLastJump: () => void;
   tip: (systemId: string) => string;
   rows: (systemId: string) => MenuItem[];
 };
@@ -205,29 +261,112 @@ const JumpHatch = ({ w, h }: { w: number; h: number }) => (
     <rect x={3.5} y={3.5} width={w - 7} height={h - 7} rx={3.5} fill="url(#alJumpHatch)" opacity={0.75} />
   </>
 );
-export const JumpRangeSign = ({ w, h, origin }: { w: number; h: number; origin?: boolean }) => (
-  <g style={{ pointerEvents: 'none' }}>
-    <rect
-      x={3.5}
-      y={3.5}
-      width={w - 7}
-      height={h - 7}
-      rx={3.5}
-      fill={VIOLET_FILL}
-      fillOpacity={origin ? 0.36 : 0.26}
-      stroke={VIOLET}
-      strokeWidth={origin ? 3.5 : 3}
-      strokeDasharray={origin ? undefined : '8 5'}
-    />
-    {origin && <JumpHatch w={w} h={h} />}
-  </g>
-);
+// mining ships and ratters killed in the systems in range (15 Dec 2026): the jump range window reads them with
+// its numbers and keeps them here for the marks on the region map and the rollovers
+let preyNow: Record<string, PreyRow[]> = {};
+const preySubs = new Set<() => void>();
+const setPrey = (p: Record<string, PreyRow[]>) => {
+  preyNow = p;
+  preySubs.forEach(f => f());
+};
+const subscribePrey = (f: () => void) => {
+  preySubs.add(f);
+  return () => {
+    preySubs.delete(f);
+  };
+};
+const getPrey = () => preyNow;
+const PREY_FILL = '#fb7185';
+const PREY_INK = '#4a0d18';
+/** the rollover lines, each starting on a new line: "Miner died: Retriever, 4 mins ago" */
+export const preyTip = (rows?: PreyRow[]) =>
+  (rows ?? [])
+    .map(
+      ([at, kind, ship]) => `\n<o>${kind === 'M' ? 'Miner' : 'Ratter'} died:</o> ${ship ?? 'ship'}, {since:${at}} ago`,
+    )
+    .join('');
+
+export const JumpRangeSign = ({
+  w,
+  h,
+  origin,
+  id,
+}: {
+  w: number;
+  h: number;
+  origin?: boolean;
+  /** the system: a mining ship or ratter killed there in the last hour shows a coral circle with M or R */
+  id?: string;
+}) => {
+  const prey = useSyncExternalStore(subscribePrey, getPrey)[id ?? ''];
+  return (
+    <g style={{ pointerEvents: 'none' }}>
+      <rect
+        x={3.5}
+        y={3.5}
+        width={w - 7}
+        height={h - 7}
+        rx={3.5}
+        fill={VIOLET_FILL}
+        fillOpacity={origin ? 0.36 : 0.26}
+        stroke={VIOLET}
+        strokeWidth={origin ? 3.5 : 3}
+        strokeDasharray={origin ? undefined : '8 5'}
+      />
+      {origin && <JumpHatch w={w} h={h} />}
+      {!origin && prey?.length ? (
+        <>
+          <circle cx={w - 42} cy={15} r={8} fill={PREY_FILL} />
+          <text x={w - 42} y={19.2} textAnchor="middle" fontSize={12} fontWeight={800} fill={PREY_INK}>
+            {prey[0][1]}
+          </text>
+        </>
+      ) : null}
+    </g>
+  );
+};
+
+/** the mass (kg) of the friends' ships that can take a covert bridge. fleetKey = "character:ship type,..." */
+export const fleetBridge = (fleetKey: string, shipMass: ShipMass | null, fits: Record<string, number[]>) => {
+  if (!fleetKey || !shipMass) return null;
+  let kg = 0;
+  let ships = 0;
+  let noFit = 0;
+  for (const part of fleetKey.split(',')) {
+    const [eveId, type] = part.split(':');
+    const typeId = Number(type);
+    const hull = shipMass.mass[type];
+    const mods = fits[eveId];
+    // a Black Ops jumps by itself; a Strategic Cruiser can take the bridge only with a covert subsystem (it is
+    // counted while its fit is not known)
+    const can =
+      !shipMass.blackOps.includes(typeId) &&
+      (shipMass.covert.includes(typeId) ||
+        (shipMass.t3.includes(typeId) && (!mods || mods.some(m => shipMass.covertSubs.includes(m)))));
+    if (!can || hull == null) continue;
+    ships++;
+    if (!mods) {
+      noFit++;
+      kg += hull;
+      continue;
+    }
+    let add = 0;
+    let pct = 0;
+    for (const m of mods) {
+      add += shipMass.plates[m] ?? 0;
+      pct += shipMass.anchors[m] ?? 0;
+    }
+    kg += (hull + add) * (1 + pct / 100);
+  }
+  return { kg, ships, noFit };
+};
 
 export const useAllianceJumpRange = (data: KspaceData | null): JumpRangeResult => {
   const st = useSyncExternalStore(subscribe, getState);
   const {
     data: { characters, userCharacters },
     storedSettings: { interfaceSettings },
+    outCommand,
   } = useMapRootState();
   const [pos, setPos] = useState<JumpPos | null>(posLoaded);
   const active = !!st.from;
@@ -282,19 +421,119 @@ export const useAllianceJumpRange = (data: KspaceData | null): JumpRangeResult =
   const fuelMul = perLy * (1 - 0.1 * st.jfc) * (isJf ? 1 - 0.1 * st.jf : 1);
   const fuelOf = useCallback((ly: number) => Math.ceil(ly * fuelMul), [fuelMul]);
 
+  // fleet fuel (13 Dec 2026), Black Ops only: what it costs to send the friends in the start system through a
+  // covert bridge (each ship by its mass) or to take them along in a conduit jump (a flat cost).
+  // fleetKey = "character:ship type" of every online tracked character in the start system
+  const isBo = cls === 'Black Ops' && !note && !!originId;
+  const fleetKey = useMemo(
+    () =>
+      isBo
+        ? (characters ?? [])
+            .filter(c => c.online && String(c.location?.solar_system_id) === originId && c.ship?.ship_type_id != null)
+            .map(c => `${c.eve_id}:${c.ship!.ship_type_id}`)
+            .sort()
+            .join(',')
+        : '',
+    [characters, originId, isBo],
+  );
+  const [shipMass, setShipMass] = useState<ShipMass | null>(shipMassLoaded);
+  useEffect(() => {
+    let alive = true;
+    if (active && !shipMass)
+      void loadShipMass()
+        .then(m => alive && setShipMass(m))
+        .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [active, shipMass]);
+  // jump fatigue (13 Dec 2026): a Black Ops, and a covert ship taking its bridge, count a quarter of the light years
+  const quarter = useMemo(
+    () => (shipMass ? new Set([...shipMass.blackOps, ...shipMass.covert, ...shipMass.t3]) : null),
+    [shipMass],
+  );
+  useAllianceFatigueHost(characters, outCommand, active);
+  const fatigue = useFatigue(characters, quarter, active);
+  const freshFactor = cls === 'Black Ops' ? COVERT_FACTOR : 1;
+  const chainLys = useMemo(() => st.chain.map(h => h.ly), [st.chain]);
+  // the fits, read by the server from EVE for the friends that gave the assets permission (nobody has to open
+  // the Assets window); asked again every 5 minutes, sooner while a read is on its way
+  const [fits, setFits] = useState<Record<string, number[]>>({});
+  const outRef = useRef(outCommand);
+  outRef.current = outCommand;
+  useEffect(() => {
+    if (!fleetKey) return;
+    const ids = fleetKey.split(',').map(x => x.split(':')[0]);
+    let alive = true;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const ask = () => {
+      // asked again by itself: an ask sent while the page loads gets no answer
+      timer = setTimeout(ask, 15000);
+      outRef
+        .current({ type: OutCommand.getAllianceFleetFits, data: { character_eve_ids: ids } })
+        .then(r => {
+          if (!alive) return;
+          const rows = (r as { fits?: FleetFit[] } | null)?.fits ?? [];
+          const m: Record<string, number[]> = {};
+          rows.forEach(f => {
+            if (Array.isArray(f.mods)) m[f.eve_id] = f.mods;
+          });
+          setFits(m);
+          clearTimeout(timer);
+          timer = setTimeout(ask, rows.some(f => f.state === 'pending') ? 5000 : 300000);
+        })
+        .catch(() => undefined);
+    };
+    ask();
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [fleetKey]);
+  const bridge = useMemo(() => fleetBridge(fleetKey, shipMass, fits), [fleetKey, shipMass, fits]);
+  const jfcMul = 1 - 0.1 * st.jfc;
+  const fleetTip = useCallback(
+    (ly: number) => {
+      if (!isBo) return '';
+      const n = (x: number) => Math.ceil(x).toLocaleString('en-US');
+      const bridgeLine = !fleetKey
+        ? '\n<y>Bridge:</y> no friends in the start system'
+        : !bridge
+          ? ''
+          : bridge.ships === 0
+            ? '\n<y>Bridge:</y> no ships to bridge in the start system'
+            : `\n<y>Bridge (${bridge.ships} ${bridge.ships === 1 ? 'ship' : 'ships'}` +
+              (bridge.noFit ? `, ${bridge.noFit} without fit` : '') +
+              `):</y> ${n(bridge.kg * BRIDGE_MASS_FACTOR * BRIDGE_BASE * jfcMul * ly)} isotopes`;
+      return bridgeLine + `\n<y>Conduit:</y> ${n(CONDUIT_PER_LY * ly)} isotopes`;
+    },
+    [isBo, fleetKey, bridge, jfcMul],
+  );
+
+  const cynoBySystem = useCynoBySystem(characters);
+  const cynoTip = useCallback(
+    (systemId: string) =>
+      cynoBySystem.has(systemId) ? `\n<y>Cyno fitted:</y> <b>${cynoBySystem.get(systemId)!.join(', ')}</b>` : '',
+    [cynoBySystem],
+  );
+  const prey = useSyncExternalStore(subscribePrey, getPrey);
   const tip = useCallback(
     (systemId: string) =>
       !active
         ? ''
         : systemId === originId
-          ? '\n<o>Jump range is shown from here</o>'
+          ? '\n<hs>Jump range is shown from here</hs>' + cynoTip(systemId)
           : inRange.has(systemId)
-            ? `\n<o>In jump range: ${lyText(inRange.get(systemId)!)} light years from ${originName}</o>` +
+            ? `\n<hs>In jump range:</hs> ${lyText(inRange.get(systemId)!)} light years from ${originName}` +
               (fuelMul > 0
-                ? `\n<o>Jump fuel: ${fuelOf(inRange.get(systemId)!).toLocaleString('en-US')} isotopes</o>`
-                : '')
-            : '',
-    [active, originId, inRange, originName, fuelMul, fuelOf],
+                ? `\n<y>Jump fuel:</y> ${fuelOf(inRange.get(systemId)!).toLocaleString('en-US')} isotopes`
+                : '') +
+              fleetTip(inRange.get(systemId)!) +
+              fatigueTip(fatigue, chainLys, inRange.get(systemId)!, freshFactor) +
+              cynoTip(systemId) +
+              preyTip(prey[systemId])
+            : '\n<o>Not in jump range</o>',
+    [active, originId, inRange, originName, fuelMul, fuelOf, fleetTip, cynoTip, fatigue, chainLys, freshFactor, prey],
   );
 
   const dark = interfaceSettings.theme === AvailableThemes.allianceDark;
@@ -330,6 +569,19 @@ export const useAllianceJumpRange = (data: KspaceData | null): JumpRangeResult =
             disabled: true,
           },
       {
+        label: 'Add as next jump',
+        icon: <JumpIcon className="p-menuitem-icon" />,
+        className: menuClass,
+        command: () =>
+          originId &&
+          setState({
+            from: { kind: 'sys', id: String(systemId) },
+            cls: cls ?? st.cls,
+            chain: [...st.chain, { from: originId, to: String(systemId), ly: inRange.get(String(systemId)) ?? 0 }],
+          }),
+        visible: active && inRange.has(String(systemId)),
+      },
+      {
         label: 'Clear jump range',
         icon: PrimeIcons.TIMES,
         className: menuClass,
@@ -337,8 +589,12 @@ export const useAllianceJumpRange = (data: KspaceData | null): JumpRangeResult =
         visible: active,
       },
     ],
-    [menuClass, jdc, capable, active],
+    [menuClass, jdc, capable, active, originId, cls, st.cls, st.chain, inRange],
   );
+  const removeLastJump = useCallback(() => {
+    const last = st.chain[st.chain.length - 1];
+    if (last) setState({ from: { kind: 'sys', id: last.from }, chain: st.chain.slice(0, -1) });
+  }, [st.chain]);
 
   return {
     active,
@@ -355,6 +611,10 @@ export const useAllianceJumpRange = (data: KspaceData | null): JumpRangeResult =
     range,
     inRange,
     note,
+    chain: st.chain,
+    quarter,
+    freshFactor,
+    removeLastJump,
     tip,
     rows,
   };
@@ -369,7 +629,7 @@ const readWinPos = (): { x: number; y: number } | null => {
     return null;
   }
 };
-const WIN_W = 540;
+const WIN_W = 520;
 const clampWin = (x: number, y: number) => ({
   x: Math.round(Math.max(0, Math.min(x, window.innerWidth - WIN_W))),
   y: Math.round(Math.max(0, Math.min(y, window.innerHeight - 60))),
@@ -380,18 +640,28 @@ export const AllianceJumpRangeWindow = ({
   data,
   outCommand,
   onGo,
+  onMenu,
   onRefit,
+  friends,
 }: {
   jr: JumpRangeResult;
   data: KspaceData | null;
   outCommand: OutCommandHandler;
   /** cross: a crosshair on that system (a system was clicked, not a region name) */
   onGo: (systemId: string, cross: boolean) => void;
+  /** a right-click on a system of the list: the same menu as that system has on the region map */
+  onMenu: (e: ReactMouseEvent, systemId: string, name: string) => void;
   /** the whole region again, clear of the window */
   onRefit: () => void;
+  /** the online friends by system: a system of the list that holds some shows the friends mark */
+  friends: Record<string, FriendRow[]>;
 }) => {
   const [winPos, setWinPos] = useState(readWinPos);
   const dock = useSyncExternalStore(subscribe, getState).dock;
+  const {
+    data: { characters },
+  } = useMapRootState();
+  const fatigue = useFatigue(characters, jr.quarter, jr.active);
   const refitRef = useRef(onRefit);
   refitRef.current = onRefit;
   const wasActive = useRef(jr.active);
@@ -432,6 +702,10 @@ export const AllianceJumpRangeWindow = ({
   // the last hour's rats, kills and jumps of every system in range, for the target score
   const rangeIds = useMemo(() => [...jr.inRange.keys()].sort(), [jr.inRange]);
   const stats = useKspaceStats(outCommand, rangeIds);
+  const active = jr.active;
+  useEffect(() => {
+    setPrey((active && stats?.prey) || {});
+  }, [active, stats]);
   const scoreSet = useAllianceAppearance(); // the target score's numbers: the list follows them
   const scoreMix = useSyncExternalStore(subscribeTargetMix, getTargetMix); // and the mixer's marker
   // every system in range, grouped by region, the best target score first (then the nearest); the region with
@@ -484,6 +758,18 @@ export const AllianceJumpRangeWindow = ({
             {from}
           </span>
         </span>
+        {/* 14 Dec 2026, his wish: the tick box sits in the title bar to save a line */}
+        <label className={classes.Tick} onPointerDown={e => e.stopPropagation()}>
+          <input
+            type="checkbox"
+            checked={dock}
+            onChange={e => {
+              setState({ dock: e.target.checked });
+              setTimeout(onRefit, 80);
+            }}
+          />
+          Don&apos;t cover systems
+        </label>
         <span
           className={classes.X}
           onPointerDown={e => e.stopPropagation()}
@@ -493,17 +779,6 @@ export const AllianceJumpRangeWindow = ({
           ✕
         </span>
       </div>
-      <label className={classes.Tick}>
-        <input
-          type="checkbox"
-          checked={dock}
-          onChange={e => {
-            setState({ dock: e.target.checked });
-            setTimeout(onRefit, 80);
-          }}
-        />
-        Don&apos;t cover systems
-      </label>
       <div className={classes.Row}>
         <span className={classes.Label}>Ship class:</span>
         {jr.charName ? (
@@ -568,9 +843,10 @@ export const AllianceJumpRangeWindow = ({
           <div className={classes.Row}>
             <span className={classes.Label}>Jump range:</span>
             <span>{lyText(jr.range)} light years</span>
-          </div>
-          <div className={classes.Row}>
-            <span className={classes.Label}>Systems in range:</span>
+            {/* 14 Dec 2026, his wish: on the same line as the jump range */}
+            <span className={classes.Label} style={{ width: 'auto', marginLeft: 28 }}>
+              Systems in range:
+            </span>
             <span>{jr.inRange.size}</span>
           </div>
           {(groups.length > 0 || fromRegion) && (
@@ -602,39 +878,87 @@ export const AllianceJumpRangeWindow = ({
               ))}
             </div>
           )}
+          <AllianceFatigueBlock
+            fatigue={fatigue}
+            hops={jr.chain}
+            data={data}
+            freshFactor={jr.freshFactor}
+            freshLabel="A character with no fatigue"
+            onRemoveLast={jr.removeLastJump}
+          />
           <div className={classes.List}>
-            <div className={classes.ListHead}>
-              <span>System</span>
-              <span className={classes.Nums}>
-                <span>Target score</span>
-                <span>Light years</span>
-              </span>
-              <span>System</span>
-              <span className={classes.Nums}>
-                <span>Target score</span>
-                <span>Light years</span>
-              </span>
+            {/* 14 Dec 2026, his wish: no wasted width - ONE grid for the whole list, so each column is as wide as
+                its longest entry and both halves line up (left half of a region, then right half) */}
+            <div className={classes.SysGrid}>
+              {[1, 5].map(c => (
+                <Fragment key={c}>
+                  <span className={classes.HeadCell} style={{ gridColumn: c, gridRow: 1 }}>
+                    System
+                  </span>
+                  <span className={classes.HeadNum} style={{ gridColumn: c + 1, gridRow: 1 }}>
+                    Target
+                    <br />
+                    score
+                  </span>
+                  <span className={classes.HeadNum} style={{ gridColumn: c + 2, gridRow: 1 }}>
+                    ly
+                  </span>
+                </Fragment>
+              ))}
+              {(() => {
+                const cells: JSX.Element[] = [];
+                let row = 2;
+                for (const g of groups) {
+                  cells.push(
+                    <div
+                      key={`r${g.region}`}
+                      className={clsx(classes.Region, classes.RegionLink)}
+                      style={{ gridColumn: '1 / -1', gridRow: row }}
+                      onClick={() => onGo(g.list[0].id, false)}
+                    >
+                      {g.region} ({g.list.length} {g.list.length === 1 ? 'system' : 'systems'})
+                    </div>,
+                  );
+                  row++;
+                  const half = Math.ceil(g.list.length / 2);
+                  g.list.forEach((s, i) => {
+                    const right = i >= half;
+                    cells.push(
+                      <div
+                        key={s.id}
+                        className={classes.SysRow}
+                        style={{
+                          gridColumn: right ? '5 / span 3' : '1 / span 3',
+                          gridRow: row + (right ? i - half : i),
+                        }}
+                        onClick={() => onGo(s.id, true)}
+                        onContextMenu={e => onMenu(e, s.id, s.name)}
+                      >
+                        <span className={classes.SysName}>
+                          {s.name} <span className={classes[secKind(s.sec)]}>{secShown(s.sec).toFixed(1)}</span>
+                          {stats?.prey?.[s.id]?.length ? (
+                            <span className={classes.Prey} data-al-tip={preyTip(stats.prey[s.id]).trim()}>
+                              {stats.prey[s.id][0][1]}
+                            </span>
+                          ) : null}
+                          {friends[s.id]?.length ? (
+                            <FriendsDot
+                              rows={friends[s.id]}
+                              size={16}
+                              style={{ position: 'absolute', left: -8, top: '50%', margin: '-8px 0 0 0' }}
+                            />
+                          ) : null}
+                        </span>
+                        <span className={classes.Num}>{s.score}</span>
+                        <span className={classes.Num}>{s.ly.toFixed(2)}</span>
+                      </div>,
+                    );
+                  });
+                  row += half;
+                }
+                return cells;
+              })()}
             </div>
-            {groups.map(g => (
-              <div key={g.region}>
-                <div className={clsx(classes.Region, classes.RegionLink)} onClick={() => onGo(g.list[0].id, false)}>
-                  {g.region} ({g.list.length} {g.list.length === 1 ? 'system' : 'systems'})
-                </div>
-                <div className={classes.SysCols}>
-                  {g.list.map(s => (
-                    <div key={s.id} className={classes.Sys} onClick={() => onGo(s.id, true)}>
-                      <span>
-                        {s.name} <span className={classes[secKind(s.sec)]}>{secShown(s.sec).toFixed(1)}</span>
-                      </span>
-                      <span className={classes.Nums}>
-                        <span>{s.score}</span>
-                        <span>{s.ly.toFixed(2)}</span>
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ))}
           </div>
         </>
       )}

@@ -8,6 +8,117 @@ export type AllianceChangeDay = { date: string; changes: AllianceChange[] };
 
 export const ALLIANCE_CHANGELOG: AllianceChangeDay[] = [
   {
+    date: '15 Dec 2026',
+    changes: [
+      {
+        title: 'Region maps: Fountain and Kador redrawn',
+        text: 'The systems of Fountain and Kador are placed better, so fewer gate lines cross each other. A few systems in The Forge and Domain have moved a little too.',
+      },
+      {
+        title: 'Live Kills Radar on the region maps',
+        text: 'On a region map, a system where a player ship was killed in the last 5 minutes shows three faint red rings that grow slowly outward, once. Several systems play one after the other, the oldest kill first. A kill you have not seen yet still plays when you switch to its region. The tick box Live Kills Radar in the top row, right of Centre on me, switches the rings off. It only works while the kills come live from zKillboard.',
+      },
+      {
+        title: 'Jump range: where miners and ratters died',
+        text: 'While a jump range is shown, a system in range where a mining ship or a ratter was killed by players in the last hour gets a coral circle with M (miner) or R (ratter), on the region map and in the list of the jump range window. Hold the mouse on the system or on the circle to see which ship died and how long ago. A ratter is a guess: rats were shooting the ship too, or it is a ship often used against rats.',
+      },
+      {
+        title: 'Search your assets: the totals count ships with their fit',
+        text: 'In the Search your assets window, Total value and the value beside each system name now count every ship found with its fit and cargo, the same as the value on its row. What is fitted to a ship that is also listed is not counted twice.',
+      },
+      {
+        title: 'Asset windows can be made bigger by their corner',
+        text: 'The windows Assets search, Full Asset Details and See fit can be made bigger or smaller with their bottom right corner. The list inside grows with the window, the corner follows the mouse and the top of the window stays where it is.',
+      },
+      {
+        title: 'High level overview: short names of gas and ore sites',
+        text: 'A gas or ore site typed by hand with only the first word of its name, for example Vital, now gets its ISK in the High level overview too.',
+      },
+    ],
+  },
+  {
+    date: '14 Dec 2026',
+    changes: [
+      {
+        title: 'A T on a character that is training',
+        text: 'On the map, the portrait of one of your characters shows a small T in its top left corner while that character has a skill training: green when it is in the clone you chose as its training clone, white in any other clone. Hold the mouse on the portrait to read which. EVE updates this about every two minutes. Only characters added with Permission to read character assets from 14 December 2026 on can show it (add an older one again once).',
+      },
+      {
+        title: 'Assign Training clones',
+        text: 'On the Characters page, the comms name row has a new button, Assign \'Training\' clones. It opens a list of your characters with a Training clone drop-down for each: pick the clone that character trains in. A clone with an implant that raises Perception, Memory, Willpower, Intelligence or Charisma has a green background, clones in a Home system come first, and the name of the character you are choosing for is orange.',
+      },
+      {
+        title: 'Jump fatigue',
+        text: 'On the region map, the jump range window has a Jump fatigue block: every online friend who has jump fatigue, the system they are in, their fatigue now and when they last jumped. Hold the mouse on a system in range to see the fatigue after jumping there and the wait before the next jump. Right-click a system in range and pick Add as next jump to plan a chain of jumps. Click the title Jump fatigue to fold the block away. A character shows its fatigue once it has been added again with Permission to read character assets.',
+      },
+      {
+        title: 'A tidier jump range window',
+        text: 'On the region map, the jump range window is narrower. Don\'t cover systems sits on the title line, the drop-downs are shorter, the jump range and the number of systems in range share one line, the list heading says ly for light years, and every system name stays on one line with its security number.',
+      },
+      {
+        title: 'Target Likelihood Score box',
+        text: 'The box on the region map that sets what counts most in the target score is now called Target Likelihood Score. Drag it by its grey top bar. Tick Lock so the marker and the numbers can\'t change by mistake. Drag its bottom right corner to make it smaller or bigger. Hold the mouse on the i (or click it) to see what Rats, Kills and Jumps do.',
+      },
+      {
+        title: 'Permission to read character assets',
+        text: 'On the Characters page the tick box is now called Permission to read character assets: it only lets the map read what your characters have, nothing can be taken. Each permission it asks EVE for now says what it is used for.',
+      },
+      {
+        title: 'No white flash when a map opens',
+        text: 'Opening a map no longer shows the light look for a moment before your dark one.',
+      },
+    ],
+  },
+  {
+    date: '13 Dec 2026',
+    changes: [
+      {
+        title: 'A C on a friend with a cyno fitted',
+        text: 'On the region maps the lime Friends circle shows a C wrapped round the number when a friend in that system has a cyno fitted in a high slot. A friend alone with a cyno shows a bold C. The Friends rollover marks that character with a small lime circle with a C. This is read by the server for characters added with Permission to read character assets, and the game updates that list about once an hour.',
+      },
+      {
+        title: 'Set the C by hand',
+        text: 'Right-click the lime Friends circle on a region map: a row for each friend there sets the C, or takes it off again, for everyone on the map at once. The rollover says who set it. A C set by hand goes away when that character changes to another type of ship.',
+      },
+      {
+        title: 'Friends in the jump range list',
+        text: 'In the jump range window a system that holds friends has the small lime circle in front of its name, with the C when one of them has a cyno fitted. Click the row to go to that system. The rollover of a system in range names the characters with a cyno fitted there.',
+      },
+      {
+        title: 'Fuel for a covert bridge and for a conduit jump',
+        text: 'On the region map, with a jump range shown for a Black Ops, the rollover of a system in range now also says what a bridge to that system costs for your friends in the start system, and what a conduit jump costs. The bridge cost uses the weight of each ship with the armour plates fitted to it. The server reads the fit by itself for characters added with access to character assets. A ship whose fit is not known is counted with nothing fitted, and the line says how many. A running afterburner or microwarpdrive is never counted.',
+      },
+      {
+        title: 'A tidier system rollover on the region map',
+        text: 'The system name is gold, with the region on the same line. In jump range is green, Not in jump range is orange, and the fuel labels are gold.',
+      },
+      {
+        title: 'Right-click a system in the jump range list',
+        text: 'A right-click on a system name in the jump range window opens the same menu the system has on the map: set a route, add a waypoint, copy the name.',
+      },
+      {
+        title: 'Type the numbers of the target score triangle',
+        text: 'The three percentages beside the triangle are now boxes you can type into, so three numbers someone passes on give you the same scores. Type two of them and the third fills itself in. The marker now always sits on whole percents.',
+      },
+      {
+        title: 'Back to the region map you looked at before',
+        text: 'A green button, Back to and the name of a region, sits just left of the Region maps button on the wormhole map, and just left of Back to wormhole map on the region map. On the wormhole map it opens the region map you looked at last, at the same place and zoom. On the region map it goes to the region you looked at just before, one region per click. The region you looked at last is also the first row of the Go to region or system lists. It is remembered until you refresh the page.',
+      },
+      {
+        title: 'The Region map button is now called Region maps',
+        text: 'Thera and Turnur are no longer first in its list. They stand among the regions, by name.',
+      },
+      {
+        title: 'The Sounds button has moved',
+        text: 'It now sits at the top left, beside the Ariadne version, at the same spot on both maps.',
+      },
+      {
+        title: 'Region map: Show whole region keeps a tall region in the middle',
+        text: 'A tall region such as Kador is no longer pushed far to one side to keep its systems out from under the Extra info box. It zooms out a little instead.',
+      },
+    ],
+  },
+  {
     date: '12 Dec 2026',
     changes: [
       {
@@ -558,7 +669,7 @@ export const ALLIANCE_CHANGELOG: AllianceChangeDay[] = [
       },
       {
         title: "Our things on Wanderer's new Characters page",
-        text: 'Wanderer has a new Characters page with three views (cards, table and an EVE-style character selection). It now has our things too: the "Comms name" bar near the top, the tick box "Access to character assets" in the "Authorize character" window (needed for the asset search), and the orange "assets too" mark on every character that was added with that tick box. The old Characters page no longer has to be switched on.',
+        text: 'Wanderer has a new Characters page with three views (cards, table and an EVE-style character selection). It now has our things too: the "Comms name" bar near the top, the tick box "Permission to read character assets" in the "Authorize character" window (needed for the asset search), and the orange "assets too" mark on every character that was added with that tick box. The old Characters page no longer has to be switched on.',
       },
       {
         title: 'Characters in a system: the whole name is shown',
@@ -1035,11 +1146,11 @@ export const ALLIANCE_CHANGELOG: AllianceChangeDay[] = [
       },
       {
         title: 'Assets: Fetch skill level',
-        text: 'In the Suitcases section of the assets Details window, the Fetch skill level button next to a freighter now works. Click it and pick one of your characters (the owner is at the top, in orange): the freighter skill for that freighter type is read from EVE, the skill drop-down jumps to that level and a green tick with the level appears next to the button. Only characters added again with Access to character assets ticked since 7 Nov can be read.',
+        text: 'In the Suitcases section of the assets Details window, the Fetch skill level button next to a freighter now works. Click it and pick one of your characters (the owner is at the top, in orange): the freighter skill for that freighter type is read from EVE, the skill drop-down jumps to that level and a green tick with the level appears next to the button. Only characters added again with Permission to read character assets ticked since 7 Nov can be read.',
       },
       {
         title: 'Assets: one permission for everything',
-        text: 'Assets are now only read for characters added with Access to character assets ticked since 7 Nov (that tick now also allows reading skills). Characters added with the old tick count as without asset permission until you add them again on the Characters page.',
+        text: 'Assets are now only read for characters added with Permission to read character assets ticked since 7 Nov (that tick now also allows reading skills). Characters added with the old tick count as without asset permission until you add them again on the Characters page.',
       },
       {
         title: 'Assets: easier to read',
@@ -1051,11 +1162,11 @@ export const ALLIANCE_CHANGELOG: AllianceChangeDay[] = [
       },
       {
         title: 'Assets: the menu opens by itself, and new characters are read',
-        text: 'After you click Show assets info on a system card, the side menu with Value info and Volume info now opens by itself as soon as it is ready. A character you add (with Access to character assets ticked) is read at once, without reloading the map; in the Details window, Fetch new characters does the same.',
+        text: 'After you click Show assets info on a system card, the side menu with Value info and Volume info now opens by itself as soon as it is ready. A character you add (with Permission to read character assets ticked) is read at once, without reloading the map; in the Details window, Fetch new characters does the same.',
       },
       {
         title: 'Characters page: who has asset access',
-        text: 'Each character on the Characters page that was added with Access to character assets ticked (since 7 Nov) now shows assets too, so you can see which characters are up to date.',
+        text: 'Each character on the Characters page that was added with Permission to read character assets ticked (since 7 Nov) now shows assets too, so you can see which characters are up to date.',
       },
     ],
   },
@@ -1089,11 +1200,11 @@ export const ALLIANCE_CHANGELOG: AllianceChangeDay[] = [
     changes: [
       {
         title: 'Your assets on the wormhole map',
-        text: 'Right-click a card on the wormhole map and click "Show assets" (under Add Route). It reads your characters\' assets from EVE (the line pulses red while it reads), then shows "Show assets" with the value there: open it to see All characters, then each character (hover for the details), then each station. Click a station to set it as your destination in EVE (not possible in wormhole space). Nothing is read until you click "Show assets"; after that it shows straight away until you reload the page. Refresh assets works at most once an hour. You need "Access to character assets" ticked on the Characters page.',
+        text: 'Right-click a card on the wormhole map and click "Show assets" (under Add Route). It reads your characters\' assets from EVE (the line pulses red while it reads), then shows "Show assets" with the value there: open it to see All characters, then each character (hover for the details), then each station. Click a station to set it as your destination in EVE (not possible in wormhole space). Nothing is read until you click "Show assets"; after that it shows straight away until you reload the page. Refresh assets works at most once an hour. You need "Permission to read character assets" ticked on the Characters page.',
       },
       {
         title: 'Your assets on the region map',
-        text: "You can now see where your own characters' things are, and what they are worth. First, on the Characters page, tick \"Access to character assets\" when adding a character (characters added before need adding again with it ticked). Then on the region map, tick Assets under Additional Info: each system shows the value of your assets there (billions in cyan, millions in green), with a coloured band round the richest systems. The drop-down under the tick box picks All characters or one character. Hover a system to see each station (yellow), each character's part (richest first) and their ships. Right-click a system, then Assets, to set a station as your destination in EVE. Only you can see your own assets. Prices are EVE's average prices. Ships you are flying in space are left off the map. Tick Show total (in the note on the right) to see the total of everything; leave it off when sharing your screen. Refresh assets works at most once an hour. Also in the Thera and Turnur views (hover and right-click).",
+        text: "You can now see where your own characters' things are, and what they are worth. First, on the Characters page, tick \"Permission to read character assets\" when adding a character (characters added before need adding again with it ticked). Then on the region map, tick Assets under Additional Info: each system shows the value of your assets there (billions in cyan, millions in green), with a coloured band round the richest systems. The drop-down under the tick box picks All characters or one character. Hover a system to see each station (yellow), each character's part (richest first) and their ships. Right-click a system, then Assets, to set a station as your destination in EVE. Only you can see your own assets. Prices are EVE's average prices. Ships you are flying in space are left off the map. Tick Show total (in the note on the right) to see the total of everything; leave it off when sharing your screen. Refresh assets works at most once an hour. Also in the Thera and Turnur views (hover and right-click).",
       },
       {
         title: 'Home card: second line tidied',

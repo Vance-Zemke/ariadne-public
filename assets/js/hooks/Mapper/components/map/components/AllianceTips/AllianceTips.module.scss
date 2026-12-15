@@ -102,6 +102,13 @@
   color: #1f63c6;
   font-weight: 600;
 }
+.Bright {
+  color: #000000;
+  font-weight: 800;
+}
+.Dark .Bright {
+  color: #ffffff;
+}
 .Hint {
   color: #8a96a3;
 }

@@ -1,5 +1,10 @@
 import { createContext, useContext } from 'react';
-import type { AlCommsSaveReply, PageCharactersContextValue, PageCharactersProviderProps } from './types';
+import type {
+  AlCommsSaveReply,
+  AlTrainingClonesReply,
+  PageCharactersContextValue,
+  PageCharactersProviderProps,
+} from './types';
 import { PageCharactersOutCommand } from './types';
 import { useCharacterAuthorization } from './hooks/useCharacterAuthorization';
 import { useCharacterDeletion } from './hooks/useCharacterDeletion';
@@ -37,6 +42,14 @@ export const PageCharactersProvider = ({ fwdRef, outCommand, children }: PageCha
     alCommsName: data.alCommsName,
     alCommsSave: (text: string) =>
       outCommand<AlCommsSaveReply>({ type: PageCharactersOutCommand.alCommsSave, data: { comms_name: text } }),
+    // Alliance Map theme (14 Dec 2026): the "Training clones" window
+    alTrainingClones: () =>
+      outCommand<AlTrainingClonesReply>({ type: PageCharactersOutCommand.alTrainingClones, data: {} }),
+    alTrainingCloneSave: (characterId: string, key: string) =>
+      outCommand<{ ok: boolean }>({
+        type: PageCharactersOutCommand.alTrainingCloneSave,
+        data: { character_id: characterId, key },
+      }),
   };
 
   return <PageCharactersContext.Provider value={value}>{children}</PageCharactersContext.Provider>;

@@ -18,7 +18,9 @@
   white-space: nowrap;
 }
 .Win {
-  width: 540px;
+  // 14 Dec 2026: as wide as the list of systems needs (no wasted width)
+  width: max-content;
+  min-width: 430px;
   max-height: 70vh;
   display: flex;
   flex-direction: column;
@@ -60,8 +62,16 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  margin-bottom: 3px;
+  margin-left: auto;
+  margin-right: 66px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #1f2328;
+  white-space: nowrap;
   cursor: pointer;
+}
+:global(.alliance-dark-theme) .Tick {
+  color: #d0d4d8;
 }
 .Tick input {
   accent-color: #a855f7;
@@ -83,15 +93,16 @@
 }
 .Label {
   flex: none;
-  width: 170px;
+  width: 205px;
+  white-space: nowrap;
   color: #6e7781;
 }
 :global(.alliance-dark-theme) .Label {
   color: #9aa4af;
 }
 .Select {
-  flex: 1 1 auto;
-  min-width: 0;
+  flex: none;
+  width: 180px;
   padding: 1px 4px;
   border: 1px solid #8c959f;
   border-radius: 4px;
@@ -114,7 +125,11 @@
 }
 .List {
   margin-top: 6px;
+  /* room at the left for the friends mark that hangs in front of a system's name; no text moves */
+  margin-left: -9px;
+  padding-left: 9px;
   overflow-y: auto;
+  scrollbar-gutter: stable;
   min-height: 0;
   border-top: 1px solid rgba(110, 119, 129, 0.4);
 }
@@ -148,7 +163,8 @@
   text-align: right;
 }
 .Nums span:last-child {
-  width: 68px;
+  // 14 Dec 2026: the heading is "ly" now, so the column is narrower
+  width: 42px;
 }
 .SysCols {
   column-count: 2;
@@ -156,6 +172,10 @@
 }
 .SysCols .Sys {
   break-inside: avoid;
+}
+// name and security number always on one line (14 Dec 2026)
+.SysCols .Sys > span:first-child {
+  white-space: nowrap;
 }
 :global(.alliance-dark-theme) .ListHead {
   color: #9aa4af;
@@ -169,6 +189,9 @@
   color: #c084fc;
 }
 .Regions {
+  // these lines wrap to the window's width and never make it wider
+  width: 0;
+  min-width: 100%;
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -192,6 +215,7 @@
   text-decoration: underline;
 }
 .Sys {
+  position: relative;
   padding-left: 10px;
   cursor: pointer;
 }
@@ -206,4 +230,182 @@
 }
 .ns {
   color: #e5484d;
+}
+// jump fatigue (13 Dec 2026): who has fatigue now, and what each has after every picked jump
+.Fatigue {
+  width: 0;
+  min-width: 100%;
+  flex: none;
+  max-height: 34vh;
+  overflow-y: auto;
+  margin-top: 6px;
+  padding: 3px 6px 3px 0;
+  border-top: 1px solid rgba(110, 119, 129, 0.4);
+}
+.FatHead {
+  font-weight: 800;
+  color: #7e22ce;
+}
+:global(.alliance-dark-theme) .FatHead {
+  color: #c084fc;
+}
+.FatHead {
+  cursor: pointer;
+  user-select: none;
+}
+.FatArrow {
+  // drawn, not a letter (a big letter made the block scroll); about as tall as a capital letter (14 Dec 2026)
+  display: inline-block;
+  width: 0;
+  height: 0;
+  margin: 0 7px 0 1px;
+  vertical-align: 0;
+  border-style: solid;
+  border-color: transparent;
+}
+.FatArrowOpen {
+  border-width: 9px 5.5px 0 5.5px;
+  border-top-color: currentColor;
+}
+.FatArrowClosed {
+  border-width: 5.5px 0 5.5px 9px;
+  border-left-color: currentColor;
+}
+.FatClosed {
+  padding-bottom: 6px;
+}
+.FatLongest {
+  font-weight: 600;
+  color: #57606a;
+  white-space: pre;
+}
+:global(.alliance-dark-theme) .FatLongest {
+  color: #c9ced4;
+}
+.FatLongNum {
+  font-weight: 800;
+  color: #d9822b;
+}
+.FatGrid,
+.FatGrid3 {
+  display: grid;
+  column-gap: 14px;
+  align-items: baseline;
+}
+.FatGrid {
+  grid-template-columns: 1fr auto 92px 110px;
+}
+.FatGrid3 {
+  grid-template-columns: 1fr 150px 150px;
+}
+.FatCol,
+.FatColNum {
+  color: #6e7781;
+}
+:global(.alliance-dark-theme) .FatCol,
+:global(.alliance-dark-theme) .FatColNum {
+  color: #9aa4af;
+}
+.FatColNum,
+.FatNum {
+  text-align: right;
+}
+.FatNum {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.FatName {
+  color: #2563eb;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:global(.alliance-dark-theme) .FatName {
+  color: #60a5fa;
+}
+.FatNote {
+  margin-top: 2px;
+  font-size: 11px;
+  color: #6e7781;
+}
+:global(.alliance-dark-theme) .FatNote {
+  color: #a8a29e;
+}
+.FatHop {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 6px;
+  font-weight: 800;
+  color: #7e22ce;
+}
+:global(.alliance-dark-theme) .FatHop {
+  color: #c084fc;
+}
+.FatRemove {
+  flex: none;
+  padding: 0 6px;
+  border: 1px solid #a855f7;
+  border-radius: 4px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.FatRemove:hover {
+  background: rgba(168, 85, 247, 0.18);
+}
+// the list of systems as one grid (14 Dec 2026): name, target score, ly | gap | name, target score, ly
+.SysGrid {
+  display: grid;
+  grid-template-columns: max-content max-content max-content 14px max-content max-content max-content;
+  column-gap: 10px;
+  padding-right: 6px;
+}
+.HeadCell,
+.HeadNum {
+  // "Target score" is on two lines so its column is only as wide as its numbers need (14 Dec 2026)
+  align-self: end;
+  padding-top: 3px;
+  line-height: 14px;
+  color: #6e7781;
+}
+.HeadCell {
+  padding-left: 10px;
+}
+.HeadNum {
+  text-align: right;
+}
+:global(.alliance-dark-theme) .HeadCell,
+:global(.alliance-dark-theme) .HeadNum {
+  color: #9aa4af;
+}
+.SysRow {
+  display: grid;
+  grid-template-columns: subgrid;
+  position: relative;
+  padding-left: 10px;
+  cursor: pointer;
+}
+.SysRow:hover {
+  background: rgba(168, 85, 247, 0.18);
+}
+.SysName {
+  white-space: nowrap;
+}
+.Num {
+  text-align: right;
+}
+// a mining ship (M) or a ratter (R) was killed there in the last hour (15 Dec 2026)
+.Prey {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  margin-left: 5px;
+  border-radius: 50%;
+  background: #fb7185;
+  color: #4a0d18;
+  font-size: 10px;
+  line-height: 14px;
+  font-weight: 800;
+  text-align: center;
+  vertical-align: 1px;
 }

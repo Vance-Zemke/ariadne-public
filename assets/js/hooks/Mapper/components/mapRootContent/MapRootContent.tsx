@@ -35,6 +35,19 @@ const CLOSED_JUMP_PLANNER_STATE: JumpPlannerDialogState = {
   initialSystem: null,
 };
 
+const AL_LAST_THEME = 'alLastTheme'; // Alliance Map theme
+const allianceThemeNow = (theme: string | undefined): string => {
+  try {
+    if (theme) {
+      if (localStorage.getItem(AL_LAST_THEME) !== theme) localStorage.setItem(AL_LAST_THEME, theme);
+      return theme;
+    }
+    return localStorage.getItem(AL_LAST_THEME) ?? 'alliance-dark';
+  } catch {
+    return theme ?? 'alliance-dark';
+  }
+};
+
 export interface MapRootContentProps {}
 
 // eslint-disable-next-line no-empty-pattern
@@ -47,7 +60,9 @@ export const MapRootContent = ({}: MapRootContentProps) => {
   const { showCharacterActivity } = data;
   const { handleHideCharacterActivity } = useCharacterActivityHandlers();
 
-  const themeClass = `${interfaceSettings.theme ?? 'default'}-theme`;
+  // Alliance Map theme (14 Dec 2026): until the map's own settings are read the theme is not known yet, and
+  // the page showed another theme for a moment (a white flash) - use the theme this browser used last instead
+  const themeClass = `${allianceThemeNow(interfaceSettings.theme)}-theme`;
   const allianceVars = useAllianceAppearanceVars(interfaceSettings.allianceAppearance); // Alliance Map theme
   const regionMapOpen = useRegionMapSystem() !== null; // Alliance Map theme: dotlan-style region map open
 

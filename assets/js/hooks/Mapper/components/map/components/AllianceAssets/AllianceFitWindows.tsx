@@ -5,6 +5,7 @@ import clsx from 'clsx';
 import { Dialog } from 'primereact/dialog';
 import { iskShort, iskTier } from '@/hooks/Mapper/components/map/components/AllianceRegionMap/allianceAssets';
 import { DetailHull, hullLabel } from './allianceAssetsDetailStore';
+import { pinDialog } from './alliancePinDialog';
 import classes from './AllianceAssetsDetail.module.scss';
 
 // 13 Nov 2026: the value is shown on every row and heading too (not only on hover)
@@ -95,9 +96,12 @@ export const useFitWindows = () => {
           onHide={() => setFits(old => old.filter(x => x.h.id !== f.id))}
           modal={false}
           draggable
+          onResizeStart={pinDialog}
           position="top"
           appendTo={document.body}
-          className={clsx(classes.FitWin, { [classes.FitDark]: !!document.querySelector('.alliance-dark-theme') })}
+          className={clsx(classes.FitWin, classes.GrowWin, {
+            [classes.FitDark]: !!document.querySelector('.alliance-dark-theme'),
+          })}
           maskClassName={clsx(classes.FitMask, classes[`FitMask${slot % 6}`])}
           style={{ width: 'calc(460px * var(--al-ui-zoom, 1))', maxWidth: '96vw' }}
           contentStyle={{
