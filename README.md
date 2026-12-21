@@ -4,6 +4,10 @@ Ariadne is an independent fork of [Wanderer](https://github.com/wanderer-industr
 
 Running your own server? See [Running Ariadne on a Wanderer server: notes for server admins](SERVER-ADMINS.md).
 
+## Watch Ariadne in action
+
+[![Ariadne in action: watch the video on YouTube](https://img.youtube.com/vi/4KasKIU1VdQ/maxresdefault.jpg)](https://youtu.be/4KasKIU1VdQ)
+
 ## What Ariadne adds or changes
 
 Ariadne keeps everything Wanderer does and adds a new look, a live region map for k-space, route tools that talk to EVE, alerts for the systems you are looking for, and a few extras for day-to-day life in wormhole space. The complete list of changes, day by day, is in the map itself under Map settings → What's new.
