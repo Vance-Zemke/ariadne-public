@@ -26,8 +26,10 @@ import {
   SPEED_MAX,
   SPEED_MIN,
   readAnimSpeed,
+  readQuick,
   readSmooth,
   saveAnimSpeed,
+  saveQuick,
   saveSmooth,
 } from '@/hooks/Mapper/components/map/components/AllianceRegionMap/allianceGateJump.ts';
 import { getStormsOn, setStormsOn } from '@/hooks/Mapper/components/map/components/AllianceStorms/allianceStorms.ts';
@@ -55,6 +57,12 @@ export const AppearanceSettings = () => {
   const setSmooth = (on: boolean | null) => {
     saveSmooth(on);
     setSmoothState(readSmooth());
+  };
+  // 21 Dec 2026 (trial): the region map moves as a finished picture
+  const [quick, setQuickState] = useState(readQuick);
+  const setQuick = (on: boolean | null) => {
+    saveQuick(on);
+    setQuickState(readQuick());
   };
   const setSpeed = (v: number | null) => {
     saveAnimSpeed(v);
@@ -90,6 +98,7 @@ export const AppearanceSettings = () => {
     resetMapZoom(); // found 15 Oct 2026: this button never used to touch Map zoom at all
     setSmooth(null);
     setSpeed(null);
+    setQuick(null);
     setStorms(true);
   }, [setInterfaceSettings]);
 
@@ -387,6 +396,31 @@ export const AppearanceSettings = () => {
               setSmooth(null);
               setSpeed(null);
             }}
+            className="text-stone-400 hover:text-stone-100 disabled:opacity-20 disabled:cursor-default"
+          >
+            <span className="pi pi-replay text-xs" />
+          </button>
+        </div>
+        {/* 21 Dec 2026 (trial setting, orange like the other trial settings) */}
+        <div className="flex items-center gap-x-4 gap-y-1">
+          <label
+            className="flex flex-1 items-center gap-2 text-sm text-orange-400 whitespace-nowrap cursor-pointer"
+            title="Trial. Makes your computer work less while the region map moves. The map may look slightly soft until it stops. Not ticked: the way it was before."
+          >
+            <input
+              type="checkbox"
+              checked={quick}
+              disabled={!isAlliance}
+              onChange={e => setQuick(e.target.checked)}
+              className="w-4 h-4 accent-sky-500 cursor-pointer disabled:cursor-not-allowed"
+            />
+            Move region map as a picture (trial)
+          </label>
+          <button
+            type="button"
+            title="Back to default"
+            disabled={quick || !isAlliance}
+            onClick={() => setQuick(null)}
             className="text-stone-400 hover:text-stone-100 disabled:opacity-20 disabled:cursor-default"
           >
             <span className="pi pi-replay text-xs" />

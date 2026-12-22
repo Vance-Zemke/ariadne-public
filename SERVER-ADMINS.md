@@ -144,13 +144,14 @@ This file has been checked with `docker compose config`. It has not been started
 
 ## Settings lines Ariadne needs
 
-Ariadne reads every setting Wanderer reads, plus three lines in `wanderer-conf.env`.
+Ariadne reads every setting Wanderer reads, plus four lines in `wanderer-conf.env`.
 
 | Line in `wanderer-conf.env` | What it switches on | Without it |
 | --- | --- | --- |
 | `EVE_CLIENT_WITH_ASSETS_ID=<client id of the second EVE app>` | The asset features: the tick box "Permission to read character assets" on the Characters page, asset search, ship values, jump fatigue, the training mark on portraits | The asset features stay hidden. Everything else works |
 | `EVE_CLIENT_WITH_ASSETS_SECRET=<secret key of the second EVE app>` | The same; both lines are needed | The same |
 | `WANDERER_WEBHOOKS_ENABLED=true` | Discord messages: Wanderer's kill notifications and Ariadne's "My system alerts" pings | Alerts are still listed and marked on the map, but no Discord ping is sent |
+| `ARIADNE_ZKILLBOARD_READER=false` (optional) | Switches OFF Ariadne's own zKillboard reader. Use it when other programs on the same server also read zKillboard and get blocked: zKillboard allows 15 requests a second per server address, shared by all of them | The reader is on: at most 3 requests a second while it loads the last hour after a restart, then about one per kill. Switched off, the region maps show EVE's hourly kill numbers, and Live Kills Radar and the M / R marks show nothing |
 
 The settings file is read when the container is made, not at a restart. After a change, remove the container and make it again (`docker compose stop wanderer`, `docker compose rm wanderer`, then `up -d`).
 

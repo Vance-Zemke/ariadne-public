@@ -27,6 +27,9 @@ const RETRY_MS = 5 * 60 * 1000; // a failed request is tried again after this lo
 // ---- one shared store for every card ----
 type Jumps = Record<string, number>; // hub id -> jumps
 const known = new Map<string, Jumps>();
+// hub id -> [low-sec systems, null-sec systems] on that route (the start system is not counted)
+type Danger = Record<string, [number, number]>;
+const danger = new Map<string, Danger>();
 const failedAt = new Map<string, number>();
 let version = 0;
 const listeners = new Set<() => void>();
@@ -57,6 +60,7 @@ const sendBatch = async () => {
     ids.forEach(id => {
       if (got[id]) {
         known.set(id, got[id]);
+        if (resp?.hub_danger?.[id]) danger.set(id, resp.hub_danger[id] as Danger);
         failedAt.delete(id);
       } else failedAt.set(id, Date.now());
     });
@@ -81,15 +85,39 @@ const requestJumps = (id: string, out: OutFn) => {
 
 // pure: "Jita 7J, Amarr 1J" — the HUB_SHOWN nearest hubs within HUB_MAX_JUMPS, nearest first ('' if none)
 // a hub's own card leaves itself out ("Jita 0J" says nothing — 20 Oct 2026) and shows the next hubs
-export const hubJumpsText = (jumps: Jumps | undefined): string => {
+// each hub is followed by "~low~null": how many systems of that route are low-sec / null-sec ("Jita 8J~1~0")
+export const hubJumpsText = (jumps: Jumps | undefined, dang?: Danger): string => {
   if (!jumps) return '';
   return TRADE_HUBS.map((h, order) => ({ ...h, order, j: jumps[h.id] }))
     .filter(h => typeof h.j === 'number' && h.j > 0 && h.j <= HUB_MAX_JUMPS)
     .sort((a, b) => a.j - b.j || a.order - b.order)
     .slice(0, HUB_SHOWN)
-    .map(h => `${h.name} ${h.j}J`)
+    .map(h => `${h.name} ${h.j}J~${dang?.[h.id]?.[0] ?? 0}~${dang?.[h.id]?.[1] ?? 0}`)
     .join(', ');
 };
+
+export type HubPart = { name: string; jumps: number; ls: number; ns: number };
+/** The hub line taken apart again, for drawing. */
+export const hubParts = (line: string): HubPart[] =>
+  line
+    .split(', ')
+    .filter(Boolean)
+    .map(p => {
+      const [text, ls, ns] = p.split('~');
+      const cut = text.lastIndexOf(' ');
+      return { name: text.slice(0, cut), jumps: parseInt(text.slice(cut + 1), 10) || 0, ls: +ls || 0, ns: +ns || 0 };
+    });
+
+/** The rollover lines, one per hub: "Jita: 8 jumps, 1 of them low-sec". */
+export const hubTipLines = (parts: HubPart[]): string =>
+  parts
+    .map(p => {
+      const bad = [p.ls ? `<ls>${p.ls} of them low-sec</ls>` : '', p.ns ? `<ns>${p.ns} of them null-sec</ns>` : '']
+        .filter(Boolean)
+        .join(', ');
+      return `${p.name}: ${p.jumps} ${p.jumps === 1 ? 'jump' : 'jumps'}${bad ? ', ' + bad : ', all high-sec'}`;
+    })
+    .join('\n');
 
 /** The hub line for this system, or '' (nothing near, not known yet, or not wanted). */
 export const useAllianceHubJumps = (systemId: string | number, wanted: boolean, outCommand: unknown): string => {
@@ -98,5 +126,5 @@ export const useAllianceHubJumps = (systemId: string | number, wanted: boolean, 
   useEffect(() => {
     if (wanted) requestJumps(id, outCommand as OutFn);
   }, [id, wanted, outCommand]);
-  return wanted ? hubJumpsText(known.get(id)) : '';
+  return wanted ? hubJumpsText(known.get(id), danger.get(id)) : '';
 };

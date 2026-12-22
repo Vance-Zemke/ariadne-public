@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useMapEventListener } from '@/hooks/Mapper/events';
 import { Commands, OutCommand, OutCommandHandler } from '@/hooks/Mapper/types/mapHandlers';
+import { commsOrName } from '../AllianceComms/allianceComms';
 
 export const BLIP_MS = 5000; // same as @blip_ms on the server (29 Oct 2026: "make each blip only 5secs")
 export const BLIP_FADE_MS = 600; // the last part of a blip: it fades out
@@ -111,8 +112,10 @@ export const useRegionBlips = (outCommand: OutCommandHandler, onNoMain: () => vo
   const now = Date.now();
   // per system: its blips (several pilots) and whether they are all fading out
   const bySystem = new Map<string, { items: Blip[]; fading: boolean }>();
-  for (const it of list) {
-    if (it.until <= now) continue;
+  for (const raw of list) {
+    if (raw.until <= now) continue;
+    // 21 Dec 2026: the label is the person's comms name; the character's name only when there is none
+    const it = { ...raw, name: commsOrName(raw.name) };
     const fading = it.until - now < BLIP_FADE_MS;
     const e = bySystem.get(it.sys);
     if (e) {

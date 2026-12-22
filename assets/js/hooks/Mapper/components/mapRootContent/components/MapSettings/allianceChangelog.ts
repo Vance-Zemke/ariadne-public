@@ -8,6 +8,65 @@ export type AllianceChangeDay = { date: string; changes: AllianceChange[] };
 
 export const ALLIANCE_CHANGELOG: AllianceChangeDay[] = [
   {
+    date: '22 Dec 2026',
+    changes: [
+      {
+        title: '"Looking for": find the type of system you want',
+        text: 'New button "Looking for" in the top row of the wormhole map, right of "Reset zoom". Say what type of system you are looking for (a class, a static to high-sec, an effect, shattered) and it tells you which static of the Home to roll and the chance for each roll. While its window is open, or folded with the small arrow, every static nobody has scanned yet is drawn on the map as a dashed system, with the chance that what you are looking for is behind it. Hold the mouse over a dashed system to see how likely each type of static is. A system that is already found does not end the search: the chances only count the systems not scanned yet. With nothing chosen, every dashed system shows that list all the time. "Share this search" puts your search in the list "Shared searches" for everyone on the map: one per person, nobody replaces yours. The "Looking for" button has a green outline while a search is shared.',
+      },
+      {
+        title: 'Wormhole map: chains take less room',
+        text: 'A new system added by a jump now lands one snap step closer to the system you came from (map layout "Straight-line chains"). Systems already on the map do not move.',
+      },
+      {
+        title: 'Add system: a clearer message',
+        text: 'In the "Add system" window, typing one character no longer says "Not found any system...". It now says "Type at least 2 letters or numbers".',
+      },
+    ],
+  },
+  {
+    date: '21 Dec 2026',
+    changes: [
+      {
+        title: 'Region maps: dragging is lighter on your computer (trial)',
+        text: 'While you drag a region map, your browser now moves a finished picture of the map and draws it fresh when you stop. In our test a drag used about half the processor time it did before. It is a trial: if a region map ever looks wrong while it moves, untick "Move region map as a picture (trial)" in Map settings, Appearance, under the heading "Region map", and it moves the old way.',
+      },
+      {
+        title: 'Trade hub jumps show low-sec and null-sec',
+        text: 'On the wormhole map, the trade hub line on a k-space system now also says how many of the jumps go through low-sec or null-sec, like "Jita 8J 1LS". A line with only the jumps, like "Jita 3J", is high-sec all the way. The rollover gives the same for each hub in words. When the line is too long for the system, only the hub name is shortened, never the numbers.',
+      },
+      {
+        title: 'Wormhole map: no edit window by accident',
+        text: 'A right-click on a system followed quickly by a left-click no longer opens the edit system window. Two fast left-clicks still open it.',
+      },
+      {
+        title: 'Region maps: lighter to drag, glide and zoom',
+        text: 'Moving a region map (dragging it, the glides and the zoom) makes your computer work less than before. The map looks and moves the same.',
+      },
+      {
+        title: 'Follow character: the orange outline stays where you arrived',
+        text: 'On a region map, with "Follow character" ticked and "Centre on me" on, the thin orange outline moved along with your character on every jump. Now only the Follow character crosshair moves with your character. The orange outline stays on the system where you arrived in the region, or on the system you picked.',
+      },
+      {
+        title: 'Region maps: "Delete wormhole connection"',
+        text: 'On a region map, right-click a half system (the small system beside a system that shows a wormhole connection) and choose "Delete wormhole connection", the red row at the end of the menu. The connection is deleted for everyone, without going to the wormhole map. A system that is left with no connection is taken off the wormhole map too, unless it is locked or a Home. Handy for a false connection after a filament or a jump to a cyno.',
+      },
+      {
+        title: 'Blips show the comms name',
+        text: 'A blip (hold Shift and click a system, on the wormhole map or a region map) now shows the comms name of the person who made it. The name of the character only shows when that person has no comms name.',
+      },
+    ],
+  },
+  {
+    date: '16 Dec 2026',
+    changes: [
+      {
+        title: 'Live kills: gentler on zKillboard',
+        text: 'After a server restart the map now reads the last hour of kills from zKillboard more slowly, so other tools on the same server are not blocked. For about 6 minutes after a restart the region maps show the hourly kill numbers from EVE, then the live kills as before.',
+      },
+    ],
+  },
+  {
     date: '15 Dec 2026',
     changes: [
       {

@@ -177,8 +177,9 @@ defmodule WandererApp.Map.PositionCalculator do
   #  - no connections at all / nothing found: Wanderer's own ring.
   # Home = the "al-home" label (Home system tick box) or Wanderer's old Home status (1).
   # ---------------------------------------------------------------------------
-  # Wanderer's own spacing (130 + 50 sideways, 34 + 41 up/down) less one snap step (15), the same as the Thera star
-  @step_x @w + @m_x - 15
+  # Wanderer's own spacing (130 + 50 sideways, 34 + 41 up/down) less two snap steps (30) sideways and one (15)
+  # up/down. The Thera star is one snap step wider sideways. STEP_X in AllianceWhPredictMap.tsx = @step_x.
+  @step_x @w + @m_x - 30
   @step_y @h + @m_y - 15
   @face_gap 20
   @stack_max 6

@@ -56,6 +56,17 @@ const saveLS = (key: string, v: string | null) => {
 };
 export const saveSmooth = (on: boolean | null) => saveLS(SMOOTH_KEY, on === null ? null : on ? '1' : '0');
 export const saveAnimSpeed = (v: number | null) => saveLS(SPEED_KEY, v === null ? null : String(v));
+// 21 Dec 2026 (trial): while the region map moves, the browser moves the finished picture of it instead of
+// painting every shape again at each step. Unticked = the way of before
+export const QUICK_KEY = 'alRegionMapQuickMove'; // '0' = unticked; anything else = ticked (the start value)
+export const readQuick = () => {
+  try {
+    return localStorage.getItem(QUICK_KEY) !== '0';
+  } catch {
+    return true;
+  }
+};
+export const saveQuick = (on: boolean | null) => saveLS(QUICK_KEY, on === null ? null : on ? '1' : '0');
 // read like a React ref, always the value of the moment
 export const smoothNow = {
   get current() {

@@ -23,6 +23,7 @@ import {
   useRegionMapSystem,
 } from './allianceRegionStore';
 import { useAllianceAppearance } from '../../allianceAppearance';
+import { useJumpRangeFollowsJump } from './allianceJumpRange';
 
 const inKspace = (id: string | null | undefined) => id != null && Number(id) < 31000000;
 
@@ -38,6 +39,7 @@ export const AllianceFollowMe = () => {
   const regionOpen = useRegionMapSystem() != null;
   const { on, who } = useFollowState();
   const outline = useOutlineOn();
+  useJumpRangeFollowsJump();
 
   const myOnline = useMemo(() => {
     const mine = (characters ?? []).filter(c => (userCharacters ?? []).includes(c.eve_id) && c.online);

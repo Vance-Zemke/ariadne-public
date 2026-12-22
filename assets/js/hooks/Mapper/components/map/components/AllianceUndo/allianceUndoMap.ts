@@ -13,6 +13,7 @@ import { getAllianceAppearance } from '../../allianceAppearance';
 import { getTopUndo, pushUndo, touchUndo, UndoEntry, UndoResult } from './allianceUndoStore';
 import { parseStructMarks, setStructMarks } from '../AllianceStructures/allianceStructMarks';
 import { parseRallyTarget, setRallyTarget } from '../AllianceRally/allianceRally';
+import { parseSharedSeeks, setSharedSeeks } from '../AllianceWhSearch/allianceWhSearch';
 
 type Sys = SolarSystemRawType;
 type Conn = SolarSystemConnection;
@@ -186,11 +187,12 @@ const WORD: Record<string, string> = {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const field = (o: any, f: string) => (o ? o[f] : undefined);
 
-// a system's labels text also holds the structure bubbles / 'eyes' and the rally target, which are NOT undoable:
+// a system's labels text also holds the structure bubbles / 'eyes', the rally target and a shared WH prediction
+// search, which are NOT undoable:
 // compare labels without them, and keep whatever is there now when putting labels back
 const stripMarks = (labels: unknown) => {
   try {
-    return setRallyTarget(setStructMarks(labels as string | null, {}), null);
+    return setSharedSeeks(setRallyTarget(setStructMarks(labels as string | null, {}), null), []);
   } catch {
     return labels;
   }
@@ -200,7 +202,10 @@ const sameField = (f: string, a: unknown, b: unknown) =>
 const labelsKeepingMarks = (want: unknown, current: unknown) => {
   try {
     const cur = current as string | null;
-    return setRallyTarget(setStructMarks(want as string | null, parseStructMarks(cur)), parseRallyTarget(cur));
+    return setSharedSeeks(
+      setRallyTarget(setStructMarks(want as string | null, parseStructMarks(cur)), parseRallyTarget(cur)),
+      parseSharedSeeks(cur),
+    );
   } catch {
     return want;
   }

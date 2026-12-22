@@ -11,7 +11,8 @@ import { useMapRootState } from '@/hooks/Mapper/mapRootProvider';
 import { AvailableThemes } from '@/hooks/Mapper/mapRootProvider/types.ts';
 import { JUMP_SHIP_GROUPS } from '@/hooks/Mapper/components/mapRootContent/components/JumpPlanner/constants.ts';
 import { HIDDEN_REGIONS, KspaceData, secKind, secShown } from './allianceKspaceData';
-import { OutCommand, OutCommandHandler } from '@/hooks/Mapper/types/mapHandlers';
+import { Commands, OutCommand, OutCommandHandler } from '@/hooks/Mapper/types/mapHandlers';
+import { useMapEventListener } from '@/hooks/Mapper/events';
 import { getTargetMix, PreyRow, subscribeTargetMix, targetScoreOf, useKspaceStats } from './allianceRegionStats';
 import { useAllianceAppearance } from '../../allianceAppearance';
 import { useCynoBySystem } from './allianceCyno';
@@ -114,6 +115,26 @@ const subscribe = (f: () => void) => {
   };
 };
 const getState = () => state;
+
+/**
+ * 21 Dec 2026: the server saw one of your characters make a jump drive jump (to a cyno, or through a bridge).
+ * A jump range shown from the system that character left moves to the system it is in now. Mounted in the top
+ * bar, so it also works while the wormhole map is shown.
+ */
+export const useJumpRangeFollowsJump = () => {
+  const {
+    data: { userCharacters },
+  } = useMapRootState();
+  const mine = useRef(userCharacters);
+  mine.current = userCharacters;
+  useMapEventListener(ev => {
+    if (ev.name !== Commands.allianceRegionPings) return;
+    const j = (ev.data as { jump_drive?: { eve_id?: string; from?: string; to?: string } } | null)?.jump_drive;
+    if (!j || !j.to || !(mine.current ?? []).includes(String(j.eve_id))) return;
+    if (state.from?.kind === 'sys' && state.from.id === String(j.from))
+      setState({ from: { kind: 'sys', id: String(j.to) } });
+  });
+};
 
 // ---- fleet fuel: ship masses and what a fit adds (13 Dec 2026) ----
 // /assets/alliance-ship-mass.json, from EVE's static data: mass = ship type -> kg with nothing fitted; blackOps,

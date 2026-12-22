@@ -16,6 +16,11 @@
 .Svg {
   display: block;
 }
+// 21 Dec 2026: the frame the map is drawn in (bigger than the screen in the trial way, see viewFrame)
+.SvgFrame {
+  position: absolute;
+  inset: 0;
+}
 // bug 17 (30 Oct 2026): big "Entering PROVIDENCE" title during a gate jump into a region; a bit above
 // the middle so it doesn't sit on the box being zoomed on; clicks pass through
 .JumpTitle {
@@ -1376,6 +1381,15 @@
 .MenuSendDark :global(.p-submenu-icon) {
   color: #4ade80 !important;
   font-weight: 700;
+}
+// 21 Dec 2026: a half system's "Remove system & connection" row, red because it takes something off the map
+.MenuRemoveLight :global(.p-menuitem-text),
+.MenuRemoveLight :global(.p-menuitem-icon) {
+  color: #b91c1c !important;
+}
+.MenuRemoveDark :global(.p-menuitem-text),
+.MenuRemoveDark :global(.p-menuitem-icon) {
+  color: #f87171 !important;
 }
 // 9 Dec 2026: "Add waypoint" cyan and "Avoid system" orange, like the two route rows above them
 // 10 Dec 2026: colours picked by hand (dark theme; the light ones are darker

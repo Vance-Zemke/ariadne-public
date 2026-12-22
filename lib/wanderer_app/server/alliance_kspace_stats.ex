@@ -26,8 +26,13 @@ defmodule WandererApp.Server.AllianceKspaceStats do
   @list_max 40
 
   @window_ms :timer.minutes(60)
-  # zKillboard asks: at most 15 requests/second per address (we stay near 8), and 6 s after "no new kill yet"
-  @gap_ms 125
+  # zKillboard asks: at most 15 requests/second per address, and 6 s after "no new kill yet". Every program on
+  # the same server that reads zKillboard shares that address, so we stay at 3 a second.
+  @gap_ms 334
+  # zKillboard refused us (403 / 429): it blocks an address for an hour, so wait a little longer than that
+  @blocked_ms :timer.minutes(61)
+  # a server admin can switch this reader off with the settings line ARIADNE_ZKILLBOARD_READER=false
+  @reader_env "ARIADNE_ZKILLBOARD_READER"
   @idle_ms 6_000
   @backfill_max 4_000
   @pods [670, 33328]
@@ -450,7 +455,12 @@ defmodule WandererApp.Server.AllianceKspaceStats do
     send(self(), {:esi, :jumps})
     # bug 27 (31 Oct 2026): sovereignty 3 min after start, so its few hundred EVE calls don't slow the first page loads
     Process.send_after(self(), :sov, :timer.minutes(3))
-    send(self(), :start_zkb)
+    if zkb_reader_on?() do
+      send(self(), :start_zkb)
+    else
+      Logger.info("[AllianceKspaceStats] zKillboard reader is switched off (#{@reader_env}=false): kills come from EVE's hourly numbers")
+    end
+
     Process.send_after(self(), :prune, :timer.minutes(1))
     {:ok, %{zkb: nil}}
   end
@@ -534,9 +544,16 @@ defmodule WandererApp.Server.AllianceKspaceStats do
   end
 
   def handle_info({:DOWN, ref, :process, _pid, reason}, %{zkb: {_, ref}} = state) do
-    Logger.warning("[AllianceKspaceStats] zKillboard reader stopped (#{inspect(reason)}) — restarting in 30 s")
+    wait = if reason == :zkb_blocked, do: @blocked_ms, else: 30_000
+
+    if reason == :zkb_blocked do
+      Logger.warning("[AllianceKspaceStats] zKillboard refused this server (403 / 429) — not asking again for 61 min")
+    else
+      Logger.warning("[AllianceKspaceStats] zKillboard reader stopped (#{inspect(reason)}) — restarting in 30 s")
+    end
+
     :ets.insert(@stats, {:zkb_status, %{ready: false, last_contact: nil}})
-    Process.send_after(self(), :start_zkb, 30_000)
+    Process.send_after(self(), :start_zkb, wait)
     {:noreply, %{state | zkb: nil}}
   end
 
@@ -781,6 +798,9 @@ defmodule WandererApp.Server.AllianceKspaceStats do
           other -> exit({:bad_sequence, other})
         end
 
+      {:ok, %{status: status}} when status in [403, 429] ->
+        exit(:zkb_blocked)
+
       other ->
         exit({:no_sequence, short(other)})
     end
@@ -842,8 +862,12 @@ defmodule WandererApp.Server.AllianceKspaceStats do
   defp safe_head do
     zkb_head!()
   catch
+    :exit, :zkb_blocked -> exit(:zkb_blocked)
     :exit, _ -> nil
   end
+
+  @doc false
+  def zkb_reader_on?, do: String.downcase(String.trim(System.get_env(@reader_env) || "true")) not in ["false", "0", "off", "no"]
 
   defp zkb_file(seq) do
     case http_get("#{@r2z2}/#{seq}.json") do
@@ -855,6 +879,9 @@ defmodule WandererApp.Server.AllianceKspaceStats do
 
       {:ok, %{status: 404}} ->
         :missing
+
+      {:ok, %{status: status}} when status in [403, 429] ->
+        exit(:zkb_blocked)
 
       {:ok, %{status: status}} ->
         {:error, {:status, status}}

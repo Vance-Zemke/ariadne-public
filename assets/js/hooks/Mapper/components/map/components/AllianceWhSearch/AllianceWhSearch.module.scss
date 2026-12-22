@@ -1,0 +1,527 @@
+/* Alliance Map theme: WH prediction window (portaled to the page, so its colours are fixed per theme here) */
+.Box {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(calc(1320px * var(--al-ui-zoom, 1)), calc(100vw - 40px));
+  display: flex;
+  flex-direction: column;
+  z-index: 999;
+  border-radius: 6px;
+  font-size: 13px;
+  line-height: 1.35;
+  text-align: left;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
+  background: var(--ws-bg);
+  color: var(--ws-text);
+  border: 1px solid var(--ws-edge);
+}
+.Box > * {
+  zoom: var(--al-ui-zoom, 1);
+}
+/* folded: dark orange, so people remember to close it when they have stopped using it */
+.Folded {
+  border: 2px solid var(--ws-warn);
+}
+.Dark {
+  --ws-warn: #c9782c;
+  --ws-bg: #16202c;
+  --ws-head: #1f2c3b;
+  --ws-text: #c9ced4;
+  --ws-dim: #9aa5b1;
+  --ws-edge: #7d8997;
+  --ws-field: #0e151d;
+  --ws-line: #4a5c70;
+  --ws-label: #e0c040;
+  --ws-good: #5fd39a;
+  --ws-good-bg: #17382d;
+  --ws-shat: #5fd3c0;
+}
+.Light {
+  --ws-warn: #b45309;
+  --ws-bg: #f4f1ea;
+  --ws-head: #e4ded1;
+  --ws-text: #2b2b2b;
+  --ws-dim: #5f6368;
+  --ws-edge: #7d8997;
+  --ws-field: #ffffff;
+  --ws-line: #b9b2a3;
+  --ws-label: #8a6a00;
+  --ws-good: #15803d;
+  --ws-good-bg: #d9f2e1;
+  --ws-shat: #0f766e;
+}
+.Head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 10px;
+  background: var(--ws-head);
+  border-radius: 6px 6px 0 0;
+  font-weight: 700;
+  cursor: move;
+  touch-action: none;
+  user-select: none;
+}
+.HeadBtns {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: 16px;
+}
+.Close {
+  color: var(--ws-dim);
+  padding: 0 4px;
+  cursor: pointer;
+}
+.Body {
+  padding: 7px 12px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  min-height: 0;
+}
+.Stop {
+  font-weight: 700;
+  color: #ef4444;
+}
+.Ask {
+  margin-left: 6px;
+  color: var(--ws-label);
+}
+.Fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 14px;
+}
+.Field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.Label {
+  color: var(--ws-label);
+  font-size: 12px;
+}
+.Select {
+  height: 28px;
+  min-width: 132px;
+  padding: 0 6px;
+  font-size: 13px;
+  border-radius: 4px;
+  background: var(--ws-field);
+  color: var(--ws-text);
+  border: 1px solid var(--ws-line);
+}
+.Select option {
+  background: var(--ws-field);
+  color: var(--ws-text);
+}
+.Btn {
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 4px;
+  font-size: 13px;
+  background: var(--ws-head);
+  color: var(--ws-text);
+  border: 1px solid var(--ws-edge);
+  cursor: pointer;
+}
+.Btn:hover {
+  border-color: var(--ws-good);
+}
+.Btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+  border-color: var(--ws-edge);
+}
+.SharedList {
+  display: grid;
+  grid-template-columns: repeat(6, max-content);
+  gap: 3px 12px;
+}
+.SharedHead {
+  color: var(--ws-label);
+  font-weight: 700;
+}
+.SharedRow {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+}
+.SharedOn b {
+  color: var(--ws-good);
+}
+/* "Found" on the left, the advice in one column beside it, its first line level with "Found" */
+.Answer {
+  display: flex;
+  align-items: baseline;
+  gap: 28px;
+}
+.Advice {
+  flex: none;
+}
+.Found {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--ws-good);
+}
+.Sides {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 0;
+  align-items: stretch;
+  justify-content: center;
+}
+.Side {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.SideHead {
+  font-size: 14px;
+  font-weight: 700;
+}
+.Facts {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  width: 562px;
+  margin-bottom: 4px;
+}
+/* starts straight above its side's name and Tier 1 */
+.FactsRight {
+  margin-left: 128px;
+}
+.RollTab,
+.ScanTab {
+  display: grid;
+  gap: 1px 8px;
+}
+.RollTab {
+  grid-template-columns: 118px 88px 78px;
+}
+.ScanTab {
+  grid-template-columns: 130px 110px;
+}
+/* two lines at most, standing on the lists under them */
+.TabHead {
+  align-self: end;
+  line-height: 1.2;
+  font-size: 12px;
+  color: var(--ws-label);
+  font-weight: 700;
+}
+.TabHead:not(:first-child) {
+  text-align: right;
+}
+.Fact {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+}
+.FactBest {
+  margin: 0 -6px;
+  padding: 0 6px;
+  border-radius: 3px;
+  background: var(--ws-good-bg);
+  color: var(--ws-good);
+  font-weight: 700;
+}
+.Fact b {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.SideHead {
+  margin-top: auto; /* the sides are as tall as each other: the pictures are level */
+}
+.TreeWrap {
+  overflow-x: auto;
+  padding: 2px 0;
+}
+.Tree {
+  display: block;
+}
+.TreeLine {
+  fill: none;
+  stroke: var(--ws-edge);
+  stroke-width: 1.2;
+}
+.TreeBox {
+  fill: var(--ws-field);
+  stroke: var(--ws-edge);
+}
+.TreeGuess {
+  stroke-dasharray: 4 3;
+}
+.TreeHit {
+  fill: var(--ws-good-bg);
+  stroke: var(--ws-good);
+  stroke-width: 2;
+}
+.TreeHome {
+  fill: var(--ws-head);
+  stroke: var(--ws-text);
+}
+.TreeTier {
+  font-size: 13px;
+  font-weight: 700;
+  fill: var(--ws-label);
+}
+.TreeText {
+  font-size: 12px;
+  fill: var(--ws-text);
+}
+.Nerds {
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ws-label);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.Note {
+  color: var(--ws-dim);
+  font-size: 12px;
+}
+.Cols {
+  display: flex;
+  gap: 6px;
+  padding-left: 120px;
+}
+.ColsMirror {
+  flex-direction: row-reverse;
+  padding-left: 0;
+  padding-right: 16px;
+}
+.Col {
+  box-sizing: border-box;
+  flex: none;
+  width: 134px;
+  padding: 4px;
+  border-radius: 5px;
+  background: var(--ws-field);
+  border: 1px solid var(--ws-line);
+}
+.ColHead {
+  color: var(--ws-label);
+  font-weight: 700;
+  padding: 0 4px 3px;
+}
+.Group {
+  color: var(--ws-dim);
+  font-size: 12px;
+  padding: 6px 4px 1px;
+}
+.Row {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  height: 19px;
+  padding: 0 4px;
+  align-items: center;
+  white-space: nowrap;
+}
+.RowNone {
+  opacity: 0.4;
+}
+.RowHot {
+  color: var(--ws-good);
+  font-weight: 700;
+}
+.Bar {
+  position: absolute;
+  left: 0;
+  top: 1px;
+  bottom: 1px;
+  border-radius: 2px;
+  background: currentColor;
+  opacity: 0.22;
+}
+.RowName {
+  position: relative;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.RowPct {
+  position: relative;
+  font-variant-numeric: tabular-nums;
+}
+
+/* the list and note of the dashed system under the mouse: over everything, the window too */
+.TopLayer {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+  z-index: 1002;
+}
+
+/* "Show on map": drawn inside the wormhole map, in the map's own coordinates */
+.MapLayer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 5;
+}
+.GhostLine {
+  fill: none;
+  stroke: var(--ws-edge);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 4;
+}
+.Ghost {
+  fill: var(--ws-bg);
+  fill-opacity: 0.85;
+  stroke: var(--ws-edge);
+  stroke-width: 1.2;
+  stroke-dasharray: 5 4;
+  pointer-events: all;
+}
+.GhostTop {
+  fill: var(--ws-good-bg);
+  fill-opacity: 1;
+  stroke: var(--ws-good);
+  stroke-width: 3;
+  stroke-dasharray: 6 4;
+}
+.GhostNum {
+  font-size: 10.5px;
+  font-weight: 700;
+  fill: var(--ws-text);
+  pointer-events: none;
+}
+.GhostText {
+  font-size: 11px;
+  fill: var(--ws-text);
+  pointer-events: none;
+}
+.GhostBest {
+  fill: var(--ws-good);
+  font-weight: 700;
+}
+.FoundRing {
+  fill: none;
+  stroke: var(--ws-good);
+  stroke-width: 3;
+}
+.FoundWord {
+  font-size: 12px;
+  font-weight: 700;
+  fill: var(--ws-good);
+}
+.Ask2 {
+  pointer-events: all;
+  cursor: context-menu;
+}
+.Ask2 circle {
+  fill: var(--ws-bg);
+  stroke: var(--ws-label);
+  stroke-width: 2;
+}
+.Ask2 text {
+  font-size: 14px;
+  font-weight: 700;
+  fill: var(--ws-label);
+  pointer-events: none;
+}
+.AskSaid {
+  opacity: 0.55;
+}
+.RollWord {
+  font-size: 14px;
+  font-weight: 700;
+  fill: var(--ws-good);
+}
+.Menu {
+  position: fixed;
+  z-index: 1001;
+  display: flex;
+  flex-direction: column;
+  min-width: 190px;
+  padding: 4px;
+  border-radius: 5px;
+  font-size: 13px;
+  background: var(--ws-bg);
+  color: var(--ws-text);
+  border: 1px solid var(--ws-edge);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
+}
+.MenuHead {
+  padding: 3px 8px 5px;
+  color: var(--ws-label);
+}
+.MenuRow {
+  padding: 4px 8px;
+  background: transparent;
+  color: inherit;
+  border: 0;
+  text-align: left;
+  border-radius: 3px;
+  cursor: pointer;
+}
+.MenuRow:hover {
+  background: var(--ws-head);
+}
+
+/* the fan of a dashed box under the mouse */
+.Fan {
+  pointer-events: none;
+}
+.FanText {
+  font-size: 8.5px;
+  fill: var(--ws-text);
+  pointer-events: none;
+}
+.FanLine {
+  fill: none;
+  stroke: var(--ws-edge);
+  opacity: 0.7;
+}
+.FanBox {
+  fill: var(--ws-bg);
+  stroke: var(--ws-edge);
+  stroke-width: 1.2;
+  stroke-dasharray: 5 4;
+}
+.Note2 {
+  box-sizing: border-box;
+  padding: 4px 6px;
+  border-radius: 3px;
+  font-size: 8.5px;
+  line-height: 1.3;
+  text-align: left;
+  background: var(--ws-head);
+  color: var(--ws-text);
+  border: 1px solid var(--ws-edge);
+}
+.Note2 p {
+  margin: 3px 0 0;
+}
+.NoteList {
+  display: grid;
+  grid-template-columns: max-content max-content;
+  gap: 0 8px;
+  margin-top: 2px;
+}
+.NoteList b {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.Note2Dim {
+  color: var(--ws-dim);
+}

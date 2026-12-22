@@ -4,6 +4,7 @@ import { dockDest, dockLastWp } from '@/hooks/Mapper/components/map/allianceDock
 // "Back to wormhole map" (or Esc). A view only: nothing here is saved or sent to the server.
 // Layouts come from the earlier EVE Dash Map (regionlayouts.json), copied into alliance-kspace.json.
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { Dispatch, SetStateAction } from 'react';
 import { createPortal } from 'react-dom';
 import { mapBtnPos } from './allianceMapBtnPos';
 import {
@@ -59,7 +60,7 @@ import {
   ScreenAt,
   useRegionMapSystem,
 } from './allianceRegionStore';
-import { smoothNow, easeAD, jumpFrame, jumpSet, jumpTotal, readAnimSpeed } from './allianceGateJump';
+import { smoothNow, easeAD, jumpFrame, jumpSet, jumpTotal, readAnimSpeed, readQuick } from './allianceGateJump';
 import { AllianceSwirlIcon } from './AllianceSwirlIcon';
 import { CARD_H, CARD_W, CardConn, CardSide, MAX_STUBS, placeWhCards } from './allianceWhCards';
 import { AllianceRegionEnds } from './AllianceRegionEnds';
@@ -335,6 +336,7 @@ type View = { x: number; y: number; k: number }; // screen = world * k + (x, y)
 // (new key on 18 Oct 2026, so everyone starts with it ticked)
 // bug 174 (16 Nov 2026): tick box "Show full region as often as possible" - off unless ticked. While ticked,
 // "Centre on entry system..." counts as unticked (its own saved value is left alone)
+const QUICK_PAD = 400; // px; see viewFrame
 const FULL_KEY = 'alRegionMapFullRegion';
 const readFull = () => {
   try {
@@ -879,7 +881,118 @@ const RegionMap = ({ startId }: { startId: string }) => {
   const [routeTop, setRouteTop] = useState(52);
   const [stripTop, setStripTop] = useState(LIST_GAP);
   const stripRef = useRef<HTMLDivElement>(null);
-  const [view, setView] = useState<View | null>(null);
+  // 21 Dec 2026: where the map is and its zoom. A move (drag, glide, zoom, gate jump) used to draw the whole region
+  // map again at every step. Now a step only writes the new place onto the drawn map (moveView); everything is
+  // drawn again when the move has stopped, or when the zoom has changed enough for the line thickness to differ.
+  // viewRef always holds the place of this moment; the state only asks for a new drawing.
+  const [, setViewState] = useState<View | null>(null);
+  const viewRef = useRef<View | null>(null);
+  const viewG = useRef<SVGGElement>(null);
+  const zoomSlider = useRef<HTMLInputElement>(null);
+  const drawnK = useRef(0); // the zoom everything was last drawn at
+  const settleT = useRef(0);
+  // 21 Dec 2026 (trial, "Move region map as a picture"): the map is drawn in a frame that is QUICK_PAD bigger than
+  // the screen on every side and keeps the place it was drawn at (drawnView); a step of a move only moves and
+  // resizes that frame, which costs the browser almost nothing. (Moving the svg itself with its overflow shown made
+  // the browser paint everything again at every step: measured, much heavier than the way of before.)
+  const viewFrame = useRef<HTMLDivElement>(null);
+  const drawnView = useRef<View | null>(null);
+  const quickOn = readQuick();
+  const quick = useRef(quickOn);
+  const pad = useRef(quickOn ? QUICK_PAD : 0);
+  const moving = useRef(false);
+  // where the frame goes for the place v, when the map was drawn at d
+  const frameAt = (v: View, d: View) => {
+    const s = v.k / d.k;
+    return { s, x: v.x - s * d.x, y: v.y - s * d.y };
+  };
+  const paintView = (v: View | null) => {
+    if (!v) return;
+    const frame = viewFrame.current;
+    const d = drawnView.current;
+    if (quick.current && frame && d) {
+      const f = frameAt(v, d);
+      const same = f.s === 1 && f.x === 0 && f.y === 0;
+      if (!same && moving.current) frame.style.willChange = 'transform';
+      frame.style.transform = same ? '' : `translate(${f.x}px,${f.y}px) scale(${f.s})`;
+    } else {
+      const p = pad.current;
+      viewG.current?.setAttribute('transform', `translate(${v.x + p},${v.y + p}) scale(${v.k})`);
+    }
+    if (zoomSlider.current) zoomSlider.current.value = String(kToSlider(v.k));
+  };
+  // the trial way: does the moved frame still cover the whole screen? (false = draw the map again at its new place)
+  const frameCovers = (v: View) => {
+    const d = drawnView.current;
+    const el = wrapRef.current;
+    if (!d || !el) return false;
+    const f = frameAt(v, d);
+    const p = pad.current;
+    return (
+      -f.x / f.s >= -p &&
+      -f.y / f.s >= -p &&
+      (el.clientWidth - f.x) / f.s <= el.clientWidth + p &&
+      (el.clientHeight - f.y) / f.s <= el.clientHeight + p
+    );
+  };
+  // a move that is finished, or made in one go
+  const setView: Dispatch<SetStateAction<View | null>> = a => {
+    const v = typeof a === 'function' ? a(viewRef.current) : a;
+    window.clearTimeout(settleT.current);
+    viewRef.current = v;
+    moving.current = false;
+    paintView(v);
+    setViewState(v);
+  };
+  // the move has stopped: draw everything at its place (in the trial way always, so the picture gets sharp again)
+  const settle = () => {
+    moving.current = false;
+    setViewState(quick.current && viewRef.current ? { ...viewRef.current } : viewRef.current);
+  };
+  // one step of a running move
+  const moveView = (v: View) => {
+    window.clearTimeout(settleT.current);
+    viewRef.current = v;
+    moving.current = true;
+    paintView(v);
+    const d = drawnK.current;
+    const off = (a: number, b: number) => Math.abs(a / b - 1) > 0.08;
+    if (
+      !viewG.current ||
+      !d ||
+      off(Math.max(1, 1.2 / v.k), Math.max(1, 1.2 / d)) ||
+      off(Math.max(4.5, 3 / v.k), Math.max(4.5, 3 / d)) ||
+      // the trial way: a picture stretched this far gets drawn again, so it never looks too soft; and so does one
+      // moved or shrunk so far that its frame no longer covers the screen
+      (quick.current && (v.k / d > 1.5 || !frameCovers(v)))
+    ) {
+      setViewState(v);
+      if (quick.current) settleT.current = window.setTimeout(settle, 120);
+      return;
+    }
+    settleT.current = window.setTimeout(settle, 120);
+  };
+  const view = viewRef.current;
+  drawnK.current = view?.k ?? 0;
+  // after every drawing: the drawn map is at `view` again, so the svg goes back to its own place (and to sharp
+  // painting when the move is over); the Zoom slider follows every drawing
+  useLayoutEffect(() => {
+    const frame = viewFrame.current;
+    quick.current = quickOn;
+    pad.current = quickOn ? QUICK_PAD : 0;
+    const p = pad.current;
+    if (view) viewG.current?.setAttribute('transform', `translate(${view.x + p},${view.y + p}) scale(${view.k})`);
+    drawnView.current = view;
+    if (frame) {
+      frame.style.transform = '';
+      if (!moving.current || !quick.current) frame.style.willChange = '';
+    }
+    paintView(viewRef.current);
+  });
+  // the title and the system copy of a gate jump fade by writing straight to the page too
+  const jumpTitleEl = useRef<HTMLDivElement>(null);
+  const entryCardEl = useRef<SVGForeignObjectElement>(null);
+  const jumpFade = useRef({ title: 1, card: 1 });
   const moved = useRef(false);
   const glide = useRef(0); // running glide (requestAnimationFrame id), 0 = none
   const lastBox = useRef<unknown>(null);
@@ -1680,10 +1793,13 @@ const RegionMap = ({ startId }: { startId: string }) => {
     const t0 = performance.now();
     const look = readRealCardLook(c.otherId, W); // bug 41: read once, at the start
     jumpEnd.current = plain; // stopped half way: straight back
+    let lastF = -1;
     const step = (now: number) => {
       const s = Math.min(total, now - t0);
-      setView(jumpFrame(a, b, cw, ch, j, s, 40));
-      setGrow({ key: c.key, f: easeAD((s - j.lead) / Math.max(1, j.time), j.zoomAcc, j.zoomDec), look });
+      moveView(jumpFrame(a, b, cw, ch, j, s, 40));
+      const f = easeAD((s - j.lead) / Math.max(1, j.time), j.zoomAcc, j.zoomDec);
+      if (f !== lastF) setGrow({ key: c.key, f, look });
+      lastF = f;
       if (s < total) {
         glide.current = requestAnimationFrame(step);
         return;
@@ -2289,19 +2405,24 @@ const RegionMap = ({ startId }: { startId: string }) => {
       const fadeAt = total - j.glideTime;
       const step = (now: number) => {
         const s = Math.min(total, now - t0);
-        setView(jumpFrame(to, b, cw, ch, j, total - s, 40));
+        moveView(jumpFrame(to, b, cw, ch, j, total - s, 40));
         const o = s <= fadeAt ? 1 : 1 - easeInOut(Math.min(1, (s - fadeAt) / Math.max(1, j.glideTime)));
-        setJumpTitle(title && s < total ? { name: title, o } : null);
+        jumpFade.current.title = o;
+        if (jumpTitleEl.current) jumpTitleEl.current.style.opacity = String(o);
+        if (title && s >= total) setJumpTitle(null);
         // bug 47: the card copy fades out while the region map zooms out
         // bug 48 (1 Nov 2026: "keep the WH card around for longer"): fully there for the first half of the
         // zoom out, then a slow fade over the rest of the trip (incl. the final glide)
         if (look) {
           const holdT = 0.5 * j.time;
           const co = s <= holdT ? 1 : 1 - easeInOut(Math.min(1, (s - holdT) / Math.max(1, total - holdT)));
-          setEntryCard(s < total ? { id: jin.id, look, o: co } : null);
+          jumpFade.current.card = Math.max(0, Math.min(1, co));
+          if (entryCardEl.current) entryCardEl.current.style.opacity = String(jumpFade.current.card);
+          if (s >= total) setEntryCard(null);
         }
         glide.current = s < total ? requestAnimationFrame(step) : 0;
       };
+      jumpFade.current = { title: 1, card: 1 };
       setView(b);
       if (title) setJumpTitle({ name: title, o: 1 });
       if (look) setEntryCard({ id: jin.id, look, o: 1 });
@@ -2321,7 +2442,7 @@ const RegionMap = ({ startId }: { startId: string }) => {
     const step = (now: number) => {
       const t = Math.min(1, (now - t0) / (GLIDE_MS / readAnimSpeed()));
       const e = easeInOut(t);
-      setView({ k: from.k + (to.k - from.k) * e, x: from.x + (to.x - from.x) * e, y: from.y + (to.y - from.y) * e });
+      moveView({ k: from.k + (to.k - from.k) * e, x: from.x + (to.x - from.x) * e, y: from.y + (to.y - from.y) * e });
       glide.current = t < 1 ? requestAnimationFrame(step) : 0;
     };
     glide.current = requestAnimationFrame(step);
@@ -2330,8 +2451,6 @@ const RegionMap = ({ startId }: { startId: string }) => {
   }, [box, centre, full]);
 
   // glide from wherever the map is now to a new view (slow - fast - slow)
-  const viewRef = useRef<View | null>(null);
-  viewRef.current = view;
   const glideTo = (to: View) => {
     stopGlide();
     const from = viewRef.current;
@@ -2343,7 +2462,7 @@ const RegionMap = ({ startId }: { startId: string }) => {
     const step = (now: number) => {
       const t = Math.min(1, (now - t0) / (GLIDE_MS / readAnimSpeed()));
       const e = easeInOut(t);
-      setView({ k: from.k + (to.k - from.k) * e, x: from.x + (to.x - from.x) * e, y: from.y + (to.y - from.y) * e });
+      moveView({ k: from.k + (to.k - from.k) * e, x: from.x + (to.x - from.x) * e, y: from.y + (to.y - from.y) * e });
       glide.current = t < 1 ? requestAnimationFrame(step) : 0;
     };
     glide.current = requestAnimationFrame(step);
@@ -2379,11 +2498,17 @@ const RegionMap = ({ startId }: { startId: string }) => {
     const total = jumpTotal(j);
     const t0 = performance.now();
     jumpEnd.current = () => go(); // stopped half way: just swap, no zoom out
+    let lastF = -1;
     const step = (now: number) => {
       const s = Math.min(total, now - t0);
-      setView(jumpFrame(a, b, cw, ch, j, s, 40));
-      if (!growKey) setJumpShrink(Math.min(1, Math.max(0, s / total)));
-      if (growKey) setGrow({ key: growKey, f: easeAD((s - j.lead) / Math.max(1, j.time), j.zoomAcc, j.zoomDec) });
+      moveView(jumpFrame(a, b, cw, ch, j, s, 40));
+      // only a box of the Thera view shrinks
+      if (!growKey && hub) setJumpShrink(Math.min(1, Math.max(0, s / total)));
+      if (growKey) {
+        const f = easeAD((s - j.lead) / Math.max(1, j.time), j.zoomAcc, j.zoomDec);
+        if (f !== lastF) setGrow({ key: growKey, f });
+        lastF = f;
+      }
       if (s < total) {
         glide.current = requestAnimationFrame(step);
         return;
@@ -2535,7 +2660,9 @@ const RegionMap = ({ startId }: { startId: string }) => {
     if (!(auto && sys === startId && !openByRegion.current)) {
       const seq = Date.now();
       setPing({ ids: [sys], seq });
-      stayOn(sys, seq, c.eve_id);
+      // 21 Dec 2026: the followed character has its own crosshair, so the orange outline stays where it is (the
+      // system you arrived in, or the one you picked)
+      if (!(follow && c.eve_id === followId)) stayOn(sys, seq, c.eve_id);
     }
     setMeReq({
       id: sys,
@@ -2629,7 +2756,8 @@ const RegionMap = ({ startId }: { startId: string }) => {
       return;
     }
     focusOn(keepSys);
-    stayOn(keepSys, Date.now(), keep.char);
+    // 21 Dec 2026: not for the followed character, see goToMe
+    if (!(follow && keep.char === followId)) stayOn(keepSys, Date.now(), keep.char);
     setMeReq({
       id: keepSys,
       seq: Date.now(),
@@ -2990,7 +3118,52 @@ const RegionMap = ({ startId }: { startId: string }) => {
   // bug 126 (9 Nov 2026): the menu is drawn outside the map's theme box, so the gold comes from the theme setting
   const {
     storedSettings: { interfaceSettings: menuIfs },
+    data: { userPermissions: menuPerms },
   } = useMapRootState();
+  // 21 Dec 2026: a half system's own row to take a connection off the map without leaving the region map (a false
+  // connection after a filament or a jump to a cyno). When the system behind it has nothing else on the map, is
+  // not locked and is not a Home, that system goes too; otherwise only the connection, so a chain is never lost
+  // (the same for the system the half system stands beside)
+  const removeRow = (c: { key: string; otherId: string }): MenuItem[] => {
+    if (!menuPerms?.delete_connection) return [];
+    const kId = c.key.split('>')[0]; // the k-space system the half system stands beside
+    const conn = (mapConns ?? []).find(
+      x => (x.source === kId && x.target === c.otherId) || (x.source === c.otherId && x.target === kId),
+    );
+    if (!conn) return [];
+    // an end of the connection goes too when nothing else on the map is connected to it (never a locked system or a
+    // Home): a system left loose on the wormhole map is of no use to anyone
+    const loose = (id: string) => {
+      const sys = (mapSystems ?? []).find(s => String(s.id) === id);
+      return (
+        !!sys &&
+        !!menuPerms?.delete_system &&
+        !sys.locked &&
+        !`${sys.labels ?? ''}`.includes('al-home') &&
+        !(mapConns ?? []).some(x => x !== conn && (x.source === id || x.target === id))
+      );
+    };
+    const gone = [c.otherId, kId].filter(loose);
+    return [
+      { separator: true },
+      {
+        // one text for every case (21 Dec 2026): on the region map a person has no reason yet to think about systems
+        label: 'Delete wormhole connection',
+        icon: PrimeIcons.TRASH,
+        className: menuIfs.theme === AvailableThemes.allianceDark ? classes.MenuRemoveDark : classes.MenuRemoveLight,
+        // a system that is taken off the map takes its connections with it
+        command: () =>
+          void Promise.resolve(
+            gone.length
+              ? outCommand({ type: OutCommand.deleteSystems, data: gone })
+              : outCommand({
+                  type: OutCommand.manualDeleteConnection,
+                  data: { source: conn.source, target: conn.target },
+                }),
+          ).catch(e => console.error('remove from the region map failed', e)),
+      },
+    ];
+  };
   const followingClass =
     menuIfs.theme === AvailableThemes.allianceDark ? classes.MenuFollowingDark : classes.MenuFollowingLight;
   // bug 128 (9 Nov 2026): "Plan route here" blue, "Set route now" green (and their character rows), so the right
@@ -3743,6 +3916,7 @@ const RegionMap = ({ startId }: { startId: string }) => {
     () => () => {
       jumpEnd.current = null; // closing: don't swap the region (bug 14)
       stopGlide();
+      window.clearTimeout(settleT.current);
     },
     [],
   );
@@ -3754,14 +3928,15 @@ const RegionMap = ({ startId }: { startId: string }) => {
     stopGlide();
     const mx = el.clientWidth / 2;
     const my = el.clientHeight / 2;
-    setView(v => {
-      if (!v) return v;
-      const nk = clampK(k);
-      return { k: nk, x: mx - ((mx - v.x) * nk) / v.k, y: my - ((my - v.y) * nk) / v.k };
-    });
+    const v = viewRef.current;
+    if (!v) return;
+    const nk = clampK(k);
+    moveView({ k: nk, x: mx - ((mx - v.x) * nk) / v.k, y: my - ((my - v.y) * nk) / v.k });
   };
 
   // mouse wheel zooms round the mouse
+  const moveViewRef = useRef(moveView);
+  moveViewRef.current = moveView;
   useEffect(() => {
     const el = wrapRef.current;
     if (!el) return;
@@ -3772,11 +3947,10 @@ const RegionMap = ({ startId }: { startId: string }) => {
       const r = el.getBoundingClientRect();
       const mx = e.clientX - r.left;
       const my = e.clientY - r.top;
-      setView(v => {
-        if (!v) return v;
-        const k = clampK(v.k * Math.exp(-e.deltaY * 0.0015));
-        return { k, x: mx - ((mx - v.x) * k) / v.k, y: my - ((my - v.y) * k) / v.k };
-      });
+      const v = viewRef.current;
+      if (!v) return;
+      const k = clampK(v.k * Math.exp(-e.deltaY * 0.0015));
+      moveViewRef.current({ k, x: mx - ((mx - v.x) * k) / v.k, y: my - ((my - v.y) * k) / v.k });
     };
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => el.removeEventListener('wheel', onWheel);
@@ -3847,15 +4021,17 @@ const RegionMap = ({ startId }: { startId: string }) => {
 
   // drag (any mouse button) moves the map
   const onPointerDown = (e: ReactPointerEvent) => {
-    if (!view) return;
     stopGlide();
-    const start = { sx: e.clientX, sy: e.clientY, vx: view.x, vy: view.y };
+    const v0 = viewRef.current;
+    if (!v0) return;
+    const start = { sx: e.clientX, sy: e.clientY, vx: v0.x, vy: v0.y };
     moved.current = false;
     const move = (ev: PointerEvent) => {
       const dx = ev.clientX - start.sx;
       const dy = ev.clientY - start.sy;
       if (Math.abs(dx) + Math.abs(dy) > 4 && !moved.current) moved.current = true;
-      if (moved.current) setView(v => (v ? { ...v, x: start.vx + dx, y: start.vy + dy } : v));
+      const v = viewRef.current;
+      if (moved.current && v) moveView({ ...v, x: start.vx + dx, y: start.vy + dy });
     };
     const up = () => {
       window.removeEventListener('pointermove', move);
@@ -4281,7 +4457,7 @@ const RegionMap = ({ startId }: { startId: string }) => {
     >
       {/* bug 17: "Entering PROVIDENCE" during a gate jump into a region (clicks pass through) */}
       {jumpTitle && (
-        <div className={classes.JumpTitle} style={{ opacity: jumpTitle.o }} aria-hidden>
+        <div ref={jumpTitleEl} className={classes.JumpTitle} style={{ opacity: jumpFade.current.title }} aria-hidden>
           <div className={classes.JumpTitleSmall}>Entering</div>
           <div className={classes.JumpTitleBig}>{jumpTitle.name}</div>
         </div>
@@ -4472,7 +4648,8 @@ const RegionMap = ({ startId }: { startId: string }) => {
                   min={0}
                   max={100}
                   step={1}
-                  value={view ? kToSlider(view.k) : 50}
+                  ref={zoomSlider}
+                  defaultValue={view ? kToSlider(view.k) : 50}
                   onChange={e => zoomToCentre(sliderToK(Number(e.target.value)))}
                   disabled={meOn}
                   className={classes.Slider}
@@ -4847,1272 +5024,1302 @@ const RegionMap = ({ startId }: { startId: string }) => {
       />
 
       {!message && view && (
-        <svg className={classes.Svg} width="100%" height="100%">
-          <defs>
-            {/* bug 89: the storm swirl stays inside the box's rounded edge */}
-            <clipPath id="alStormClip">
-              <rect width={W} height={H} rx={5} />
-            </clipPath>
-            {/* region map pings: the wormhole map's rally stripes, moving sideways */}
-            <pattern
-              id="alRegionPingStripes"
-              width={21}
-              height={21}
-              patternUnits="userSpaceOnUse"
-              patternTransform="rotate(45)"
-            >
-              <g>
-                <rect x={0} y={0} width={8} height={21} fill="rgba(34, 197, 94, 0.32)" />
-                <rect x={-21} y={0} width={8} height={21} fill="rgba(34, 197, 94, 0.32)" />
-                <animateTransform
-                  attributeName="transform"
-                  type="translate"
-                  from="0 0"
-                  to="21 0"
-                  dur="3s"
-                  repeatCount="indefinite"
-                />
-              </g>
-            </pattern>
-            {/* Wanderer's rally shown here (bug list, 29 Oct 2026): green like every rally since 29 Oct 2026 */}
-            <pattern
-              id="alRegionRallyStripes"
-              width={21}
-              height={21}
-              patternUnits="userSpaceOnUse"
-              patternTransform="rotate(45)"
-            >
-              <g>
-                <rect x={0} y={0} width={8} height={21} fill="rgba(34, 197, 94, 0.32)" />
-                <rect x={-21} y={0} width={8} height={21} fill="rgba(34, 197, 94, 0.32)" />
-                <animateTransform
-                  attributeName="transform"
-                  type="translate"
-                  from="0 0"
-                  to="21 0"
-                  dur="3s"
-                  repeatCount="indefinite"
-                />
-              </g>
-            </pattern>
-          </defs>
-          <g transform={`translate(${view.x},${view.y}) scale(${view.k})`}>
-            {zones.map(z => {
-              // bug 21 (31 Oct 2026): an opaque background-coloured copy first, so where zones overlap the
-              // later zone covers the earlier one with a clean edge instead of the two tints mixing
-              const rects = z.nodes.map(({ n, d }) => <path key={n.id} d={d} />);
-              return (
-                <g key={z.region}>
-                  <g className={classes.ZoneBase}>{rects}</g>
-                  <g className={classes.Zone} style={{ fill: z.colour }}>
-                    {rects}
-                  </g>
+        <div
+          ref={viewFrame}
+          className={classes.SvgFrame}
+          style={quickOn ? { inset: -QUICK_PAD, transformOrigin: `${QUICK_PAD}px ${QUICK_PAD}px` } : undefined}
+        >
+          <svg className={classes.Svg} width="100%" height="100%">
+            <defs>
+              {/* bug 89: the storm swirl stays inside the box's rounded edge */}
+              <clipPath id="alStormClip">
+                <rect width={W} height={H} rx={5} />
+              </clipPath>
+              {/* region map pings: the wormhole map's rally stripes, moving sideways */}
+              <pattern
+                id="alRegionPingStripes"
+                width={21}
+                height={21}
+                patternUnits="userSpaceOnUse"
+                patternTransform="rotate(45)"
+              >
+                <g>
+                  <rect x={0} y={0} width={8} height={21} fill="rgba(34, 197, 94, 0.32)" />
+                  <rect x={-21} y={0} width={8} height={21} fill="rgba(34, 197, 94, 0.32)" />
+                  <animateTransform
+                    attributeName="transform"
+                    type="translate"
+                    from="0 0"
+                    to="21 0"
+                    dur="3s"
+                    repeatCount="indefinite"
+                  />
                 </g>
-              );
-            })}
-            {/* the radar rings of new kills: under the bands, the gate lines and the systems */}
-            <KillRingsLayer nodes={nodes} />
-            {/* the amber "busy" bands: under the gate lines (and so under the feet too) — 31 Oct 2026 */}
-            {nodes.map(n => {
-              const pingGap = pingDraw.boxes.has(n.id) ? 6 : 0;
-              // layout editor "Additional info maxed" (9 Nov 2026): every box drawn with the widest band
-              const maxed = layoutEditing && getInfoMaxed();
-              // bug 83: two choices = the band split down the middle; left half = first choice, right half = second
-              // 12 Dec 2026: three choices = the band split in thirds by a Y shape (its arms run from the middle to
-              // the two top corners, its stem to the bottom middle): first = left, second = top, third = right
-              return (
-                <Fragment key={`band${n.id}`}>
-                  {(maxed && !scales.length ? [null] : scales).map((sc, i) => {
-                    const band = maxed || !sc ? BAND_MAX : BAND_MAX * sc.bandT(valueOf(n.id, sc.k));
-                    if (!(band > 0.05)) return null;
-                    const b = band + pingGap;
-                    const x0 = n.x - drawW(n) / 2 - b;
-                    const x1 = n.x + drawW(n) / 2 + b;
-                    const y0 = n.y - drawH(n) / 2 - b;
-                    const y1 = n.y + drawH(n) / 2 + b;
-                    const r = 5 + b;
-                    // bug 172: a Skyhook band is green (open now) or blue (opens soon), whatever side it is on
-                    const hk = sc?.k === 'skyhooks' ? skyhooks.bySys.get(n.id) : undefined;
-                    const fill = hk ? skyhookInfo(hk, skyhooks.now).colour : (colours[i] ?? '#f59e0b');
-                    if (!dual)
-                      return (
-                        <rect
-                          key={sc?.k ?? 'max'}
-                          className={classes.Band}
-                          x={x0}
-                          y={y0}
-                          width={x1 - x0}
-                          height={y1 - y0}
-                          rx={r}
-                          style={{ fill }}
-                        />
-                      );
-                    if (many)
-                      return (
-                        <rect
-                          key={sc?.k ?? i}
-                          className={classes.Band}
-                          x={x0}
-                          y={y0}
-                          width={x1 - x0}
-                          height={y1 - y0}
-                          rx={r}
-                          style={{ fill, clipPath: (quad ? X_QUARTERS : Y_THIRDS)[i] }}
-                        />
-                      );
-                    const d =
-                      i === 0
-                        ? `M${n.x},${y0}H${x0 + r}A${r},${r} 0 0 0 ${x0},${y0 + r}V${y1 - r}A${r},${r} 0 0 0 ${x0 + r},${y1}H${n.x}Z`
-                        : `M${n.x},${y0}H${x1 - r}A${r},${r} 0 0 1 ${x1},${y0 + r}V${y1 - r}A${r},${r} 0 0 1 ${x1 - r},${y1}H${n.x}Z`;
-                    return <path key={sc?.k ?? i} className={classes.Band} d={d} style={{ fill }} />;
-                  })}
-                </Fragment>
-              );
-            })}
-            {/* bug 92 (4 Nov 2026): a soft swirl round the OUTSIDE of every box in a storm, behind the boxes */}
-            {/* bug 103 (7 Nov 2026): drawn BEFORE the gate lines, so the swirls never cover them */}
-            {storms.on &&
-              nodes.map(n => {
-                if (n.hub) return null;
-                const h = storms.hitsFor(n.id);
-                if (!h.length) return null;
-                return (
-                  <image
-                    key={`storm${n.id}`}
-                    href={stormHaloUrl(h[0].storm.type, h[0].strong)}
-                    x={n.x - W / 2 - 70}
-                    y={n.y - H / 2 - 60}
-                    width={W + 140}
-                    height={H + 120}
-                    preserveAspectRatio="none"
-                    pointerEvents="none"
+              </pattern>
+              {/* Wanderer's rally shown here (bug list, 29 Oct 2026): green like every rally since 29 Oct 2026 */}
+              <pattern
+                id="alRegionRallyStripes"
+                width={21}
+                height={21}
+                patternUnits="userSpaceOnUse"
+                patternTransform="rotate(45)"
+              >
+                <g>
+                  <rect x={0} y={0} width={8} height={21} fill="rgba(34, 197, 94, 0.32)" />
+                  <rect x={-21} y={0} width={8} height={21} fill="rgba(34, 197, 94, 0.32)" />
+                  <animateTransform
+                    attributeName="transform"
+                    type="translate"
+                    from="0 0"
+                    to="21 0"
+                    dur="3s"
+                    repeatCount="indefinite"
                   />
-                );
-              })}
-            {routeDraw?.lines.map(l => routeBand(`band${l.key}`, l.kind, pathD(l.pts ?? [l.a, l.b]), l.vis))}
-            {links.map(l => {
-              // from foot to foot (the middle of each half-circle); boxes touching = no feet = centre to centre
-              const fa = dotBy.get(`${l.a.id}>${l.b.id}`);
-              const fb = dotBy.get(`${l.b.id}>${l.a.id}`);
-              const a = fa && fb ? footMid(fa) : l.a;
-              const b = fa && fb ? footMid(fb) : l.b;
-              const r = bends.get(`${l.a.id}-${l.b.id}`);
-              if (r?.bent)
+                </g>
+              </pattern>
+            </defs>
+            <g
+              ref={viewG}
+              transform={`translate(${view.x + (quickOn ? QUICK_PAD : 0)},${view.y + (quickOn ? QUICK_PAD : 0)}) scale(${view.k})`}
+            >
+              {zones.map(z => {
+                // bug 21 (31 Oct 2026): an opaque background-coloured copy first, so where zones overlap the
+                // later zone covers the earlier one with a clean edge instead of the two tints mixing
+                const rects = z.nodes.map(({ n, d }) => <path key={n.id} d={d} />);
                 return (
-                  <path
-                    key={`${l.a.id}-${l.b.id}`}
-                    className={clsx(classes.Gate, l.cross && classes.Cross)}
-                    style={{ fill: 'none', strokeWidth: gateW }}
-                    d={pathD([a, ...offFeet(visible(r.pts, boxOf(l.a), boxOf(l.b)), l.a, l.b), b])}
-                  />
-                );
-              return (
-                <line
-                  key={`${l.a.id}-${l.b.id}`}
-                  className={clsx(classes.Gate, l.cross && classes.Cross)}
-                  style={{ strokeWidth: gateW }}
-                  x1={a.x}
-                  y1={a.y}
-                  x2={b.x}
-                  y2={b.y}
-                />
-              );
-            })}
-            {/* bugs 74–76 (2 Nov 2026): the hub view's lines, like the wormhole map's connections — a foot at
-                both ends, bent round the boxes, purple under 4 hours left (pink under 1), and a label in the middle:
-                the signature IN Thera/Turnur, the size letter (wormhole map colours) and the hours left */}
-            {hub &&
-              hubLinks.map(({ a: c, b: n }) => {
-                const r = bends.get(`${c.id}-${n.id}`);
-                const fa = dotBy.get(`${c.id}>${n.id}`);
-                const fb = dotBy.get(`${n.id}>${c.id}`);
-                const pa = fa ? footMid(fa) : c;
-                const pb = fb ? footMid(fb) : n;
-                const pts = [pa, ...(r ? offFeet(visible(r.pts, boxOf(c), boxOf(n)), c, n) : []), pb];
-                const holes = n.hub?.holes ?? [];
-                const h0 = holes[0];
-                const hl = h0 ? hoursLeft(h0, nowMs) : null;
-                const life =
-                  hl != null && hl < 1 ? classes.HubLife1 : hl != null && hl < 4 ? classes.HubLife4 : undefined;
-                // bug 82 follow-up (4 Nov 2026): the signature in Thera/Turnur at the Thera end, the far
-                // system's signature at the far end, the size box + time badge between them. Measured: the Thera
-                // signature right at Thera's box crowds the neighbouring lines' signatures, so it sits 30% along
-                // the line (with the boxes spread 25% further, nothing on one line touches for 5-45 holes)
-                const m = pathMiddle(pts);
-                const hubSig = holes.length > 1 ? `${holes.length} holes` : (h0?.hub_sig ?? '');
-                const farSig = holes.length > 1 ? '' : (h0?.other_sig ?? '');
-                const letter = shipLetter(h0);
-                const tb = timeBadge(hl);
-                const sigW = (t: string) => (t ? t.length * 6.7 + 8 : 0);
-                const hw = sigW(hubSig);
-                const fw = sigW(farSig);
-                const bw = letter.t.length * 7.5 + 8;
-                const tw = tb ? tb.t.length * 6.7 + 8 : 0;
-                const rad = (m.angle * Math.PI) / 180;
-                const ax = Math.abs(Math.cos(rad));
-                const ay = Math.abs(Math.sin(rad));
-                // how far along the line two pieces must be apart so their boxes (14 tall) don't touch
-                const apart = (w1: number, w2: number) =>
-                  Math.min(ax > 0.01 ? ((w1 + w2) / 2 + 4) / ax : 1e9, ay > 0.01 ? 18 / ay : 1e9);
-                const len = pts.length > 1 ? pathLen(pts) : 0;
-                // how far from a box (the line's end) a piece w wide must be so it doesn't touch that box
-                const endAngle = (fromEnd: boolean) => {
-                  const p0 = pointAlong(pts, fromEnd ? len : 0);
-                  const p1 = pointAlong(pts, fromEnd ? len - 20 : 20);
-                  const d = Math.hypot(p1.x - p0.x, p1.y - p0.y) || 1;
-                  return { ex: Math.abs(p1.x - p0.x) / d, ey: Math.abs(p1.y - p0.y) / d };
-                };
-                const clear = (w: number, fromEnd: boolean) => {
-                  const { ex, ey } = endAngle(fromEnd);
-                  return Math.min(ex > 0.01 ? (w / 2 + 6) / ex : 1e9, ey > 0.01 ? 14 / ey : 1e9);
-                };
-                const hubD = Math.max(clear(Math.max(hw, 40), false), 0.3 * len);
-                const farD = len - clear(Math.max(fw, 40), true);
-                const mid = (hubD + farD) / 2;
-                const gap = tb ? apart(bw, tw) / 2 : 0;
-                const hp = hubSig ? pointAlong(pts, hubD) : null;
-                const fp = farSig ? pointAlong(pts, farD) : null;
-                const zp = pointAlong(pts, mid - gap);
-                const tp = tb ? pointAlong(pts, mid + gap) : null;
-                // bug 98: this hole is on the route — red / blue line + arrow pointing the way the route goes
-                const rd = routeDraw?.hubRoute.get(n.id);
-                const sigLabel = (p: BendPt, t: string, w: number) => (
-                  <>
-                    <rect className={classes.HubLabelBack} x={p.x - w / 2} y={p.y - 8} width={w} height={16} rx={4} />
-                    <text className={classes.HubLabelText} x={p.x} y={p.y + 4} textAnchor="middle">
-                      {t}
-                    </text>
-                  </>
-                );
-                return (
-                  <g key={`hubl${n.id}`} data-al-tip={hubHoleTip(n)}>
-                    {rd && routeBand('band', routeDraw?.kind ?? 'red', pathD(pts), pts, rd === 'in')}
-                    <path className={classes.HubHit} d={pathD(pts)} />
-                    <path className={clsx(classes.HubLine, life)} d={pathD(pts)} />
-                    <g className={classes.HubLabel}>
-                      {hp && sigLabel(hp, hubSig, hw)}
-                      {fp && sigLabel(fp, farSig, fw)}
-                      <rect x={zp.x - bw / 2} y={zp.y - 7} width={bw} height={14} rx={3} style={{ fill: letter.bg }} />
-                      <text
-                        className={classes.HubLabelSize}
-                        x={zp.x}
-                        y={zp.y + 4}
-                        textAnchor="middle"
-                        style={{ fill: letter.fg }}
-                      >
-                        {letter.t}
-                      </text>
-                      {tp && tb && (
-                        <>
-                          <rect x={tp.x - tw / 2} y={tp.y - 7} width={tw} height={14} rx={3} style={{ fill: tb.bg }} />
-                          <text
-                            className={classes.HubLabelSize}
-                            x={tp.x}
-                            y={tp.y + 4}
-                            textAnchor="middle"
-                            style={{ fill: '#0d1117' }}
-                          >
-                            {tb.t}
-                          </text>
-                        </>
-                      )}
+                  <g key={z.region}>
+                    <g className={classes.ZoneBase}>{rects}</g>
+                    <g className={classes.Zone} style={{ fill: z.colour }}>
+                      {rects}
                     </g>
                   </g>
                 );
               })}
-            {whCards.map(c => {
-              const r = bends.get(`whl${c.key}`);
-              const d = r?.bent ? pathD(r.pts) : `M${c.k.x} ${c.k.y}L${c.x} ${c.y}`;
-              const cls = clsx(
-                classes.WhLink,
-                c.life === 'h4' && classes.WhLife4h,
-                c.life === 'h1' && classes.WhLife1h,
-                c.life === 'immq' && classes.WhLifeImm,
-                c.life === 'over' && classes.WhLifeOver,
-              );
-              return (
-                <g key={`whl${c.key}`}>
-                  <path className={cls} style={{ fill: 'none' }} d={d} />
-                  {c.life === 'immq' && <path className={classes.WhLifeImmBars} style={{ fill: 'none' }} d={d} />}
-                </g>
-              );
-            })}
-            {/* blips (job R): the purple splash, behind the boxes */}
-            {nodes.map(n => {
-              const b = blips.bySystem.get(n.id);
-              if (!b) return null;
-              return (
-                <g
-                  key={`blip${n.id}`}
-                  className={clsx(classes.Blip, b.fading && classes.BlipFade)}
-                  transform={`translate(${n.x},${n.y})`}
-                >
-                  {b.items.map(it => (
-                    <rect
-                      key={it.key}
-                      className={classes.BlipGlow}
-                      x={-drawW(n) / 2}
-                      y={-drawH(n) / 2}
-                      width={drawW(n)}
-                      height={drawH(n)}
-                      rx={12}
-                    />
-                  ))}
-                </g>
-              );
-            })}
-            {nodes.map(n => {
-              if (n.hub) return hubBox(n); // bug 19: the Thera / Turnur view
-              const kind = secKind(n.sec);
-              const sec = secShown(n.sec).toFixed(1);
-              const rName = data?.regions[String(n.region)] ?? '';
-              const focus = n.id === focusId;
-              const kills = stats?.kills[n.id] ?? [0, 0];
-              const killsN = kills[0] + kills[1];
-              const names = pilots[n.id] ?? [];
-              const sHits = storms.hitsFor(n.id); // bug 89
-              const hooks = skyhooks.bySys.get(n.id); // bug 172
-              const v = valueOf(n.id, stat);
-              const pinged = pingDraw.boxes.has(n.id);
-              // on the route: the box border itself turns red / blue, thicker (19 Oct 2026: no dotted rings)
-              const onRoute = ROUTE_EDGE && routeDraw?.on.has(n.id) ? routeDraw.kind : null;
-              const routeW = onRoute ? Math.min(3.5 * u, 4) : 0; // max 4: the text starts 5 in from the box edge, never covered
-              // bug 99 (5 Nov 2026): with Assets ticked, the hover is about assets only: no jumps, rats, kills,
-              // friends; the region in brackets after the security number (in its colour) to save a line
-              const assetsTitle = assetsWho
-                ? ((assets.reply?.characters ?? []).find(c => c.eve_id === assetsWho)?.name ?? 'Your character')
-                : 'All characters';
-              const lines = [
-                ...(assetsOn ? [] : [`Jumps ${valueOf(n.id, 'jumps')}`]),
-                ...(assetsOn
-                  ? assetTipLines(assetsBySys.get(n.id), assetsTitle, !!assetsWho)
-                  : [
-                      `Rats ${valueOf(n.id, 'rats')}`,
-                      ...(picks.includes('target') || jumpRange.active
-                        ? [`Target score ${valueOf(n.id, 'target')}`]
-                        : []),
-                      `Kills ${killsN}` + (killsN ? ` (ships ${kills[0]}, pods ${kills[1]})` : ''),
-                      names.length ? `Friends: <b>${names.join(', ')}</b>` : 'Friends 0',
-                    ]),
-                ...sHits.map(stormLine), // bug 89
-                ...(hooks ? [skyhookTip(hooks, skyhooks.now)] : []), // bug 172: planet, kind, window times
-                // bug 82: each public Thera / Turnur hole shown from this system: its signature here + time left
-                // Turnur's own box: the signature IN Turnur of each public hole, and where it leads
-                ...(n.id === TURNUR_ID ? publicHoles.filter(h => h.hub === n.id) : []).map(
-                  h => `Sig <y>${h.hub_sig || '?'}</y> to ${sigTo(sysName(h.other))}${leftWord(hoursLeft(h, nowMs))}`,
-                ),
-                ...(publicByK.get(n.id) ?? []).map(h => {
-                  const left = leftWord(hoursLeft(h, nowMs));
-                  const home = whCards.some(c => !c.public && c.k.id === n.id && c.otherId === h.hub && c.toHome);
-                  return `Sig <y>${h.other_sig || '?'}</y> to ${sigTo(hubName(h.hub))}${left}${home ? homeChainLine(hubName(h.hub)) : ''}`;
-                }),
-                // bug 221: each wormhole on our map from this system: its signature here, when known
-                // (not a second time when the line above already has that signature)
-                ...whCards
-                  .filter(c => !c.public && c.k.id === n.id && c.kSig)
-                  .filter(c => !(publicByK.get(n.id) ?? []).some(h => h.hub === c.otherId && h.other_sig))
-                  .map(c => `Sig ${c.kSig}`),
-              ].join('\n');
-              const head = `<y>${n.name}</y> <${kind}>${sec}</${kind}> ${rName}`;
-              const tip =
-                (n.outside
-                  ? `${head}\n${lines}\n<g>Opens the ${rName} map</g>`
-                  : `${head}\n${lines}` + (focus ? '\n<g>The map was opened on this system</g>' : '')) +
-                '\n<g>Right-click to show route here, or to set a rally here</g>';
-              // the chosen info: the NUMBER big, its word small after it, so it fits beside "Kills N"
-              // (bug 23, 31 Oct 2026); [text, true = the number]. Bug 83: with two choices, the first on the
-              // left and the second on the right (in place of the small "Kills N"), kills as one number
-              // bug 172: "47m left" (green, open now) or "in 40m" (blue, opens soon); nothing when there is none
-              const sky = hooks && skyhooksOn ? skyhookInfo(hooks, skyhooks.now) : null;
-              const skyInfo: [string, boolean, string?][] = !sky
-                ? []
-                : sky.open
-                  ? [
-                      [sky.time, true, classes.SkyOpen],
-                      [` left${sky.more}`, false],
-                    ]
-                  : [
-                      ['in ', false],
-                      [sky.time, true, classes.SkySoon],
-                      [sky.more, false],
-                    ];
-              const infoOf = (k: StatKey): [string, boolean, string?][] =>
-                k === 'none' || k === 'sov'
-                  ? []
-                  : k === 'skyhooks'
-                    ? skyInfo // bug 172
-                    : k === 'assets'
-                      ? [
-                          // bug 99: billions cyan, millions green (5 Nov 2026)
-                          [
-                            iskShort(valueOf(n.id, k)),
-                            true,
-                            { b: classes.IskB, m: classes.IskM, '': undefined }[iskTier(valueOf(n.id, k))],
-                          ],
-                          [quad ? ' A' : ' assets', false],
-                        ]
-                      : k === 'kills'
-                        ? dual
-                          ? [
-                              [String(killsN), true],
-                              [friendsOn || many ? ' K' : ' kills', false],
-                            ]
-                          : [
-                              [String(kills[0]), true],
-                              [' ships ', false],
-                              [String(kills[1]), true],
-                              [' pods', false],
-                            ]
-                        : [
-                            [String(valueOf(n.id, k)), true],
-                            [
-                              ` ${((friendsOn || many) && SHORT_WORD[k]) || (k === 'target' ? 'target' : STAT_LABEL[k].toLowerCase())}`,
-                              false,
-                            ],
-                          ];
-              const left = infoOf(stat);
-              // four choices: smaller numbers along the second line, in the order left, top, bottom, right
-              const quadRow = quad
-                ? (() => {
-                    const ks = [shown[0], shown[1], shown[3], shown[2]];
-                    const ps = ks.map(infoOf);
-                    const ws = ps.map(p => p.reduce((t, [s, num]) => t + s.length * (num ? 8.4 : 5.2), 0));
-                    const gap = Math.max(2, (W - 16 - ws.reduce((a, b) => a + b, 0)) / 3);
-                    let x = 8;
-                    return ks.map((k, i) => {
-                      const q = { k, parts: ps[i], x };
-                      x += ws[i] + gap;
-                      return q;
-                    });
-                  })()
-                : [];
-              const openKills = (e: ReactMouseEvent) => {
-                e.stopPropagation();
-                if (moved.current) return;
-                window.open(zkillUrl(n.id), '_blank', 'noopener');
-              };
-              const killsTip = `Opens zKillboard for ${n.name}\n<g>${killsN} player kills in the last hour</g>`;
-              const killsAttrs = killsListAttrs(killsN > 0 && stats?.kills_source === 'zkb', [[n.id, n.name]], killsN);
-              const infoSpans = (parts: [string, boolean, string?][], k: StatKey) =>
-                parts.map(([t, num, cls], i) =>
-                  dual && k === 'kills' && num ? (
-                    <tspan
-                      key={i}
-                      className={clsx(classes.KillsLink, killsN > 0 && classes.KillsSome)}
-                      data-al-tip={killsTip}
-                      {...killsAttrs}
-                      onClick={openKills}
-                    >
-                      {t}
-                    </tspan>
-                  ) : (
-                    <tspan key={i} className={num ? cls : classes.StatWord}>
-                      {t}
-                    </tspan>
-                  ),
+              {/* the radar rings of new kills: under the bands, the gate lines and the systems */}
+              <KillRingsLayer nodes={nodes} />
+              {/* the amber "busy" bands: under the gate lines (and so under the feet too) — 31 Oct 2026 */}
+              {nodes.map(n => {
+                const pingGap = pingDraw.boxes.has(n.id) ? 6 : 0;
+                // layout editor "Additional info maxed" (9 Nov 2026): every box drawn with the widest band
+                const maxed = layoutEditing && getInfoMaxed();
+                // bug 83: two choices = the band split down the middle; left half = first choice, right half = second
+                // 12 Dec 2026: three choices = the band split in thirds by a Y shape (its arms run from the middle to
+                // the two top corners, its stem to the bottom middle): first = left, second = top, third = right
+                return (
+                  <Fragment key={`band${n.id}`}>
+                    {(maxed && !scales.length ? [null] : scales).map((sc, i) => {
+                      const band = maxed || !sc ? BAND_MAX : BAND_MAX * sc.bandT(valueOf(n.id, sc.k));
+                      if (!(band > 0.05)) return null;
+                      const b = band + pingGap;
+                      const x0 = n.x - drawW(n) / 2 - b;
+                      const x1 = n.x + drawW(n) / 2 + b;
+                      const y0 = n.y - drawH(n) / 2 - b;
+                      const y1 = n.y + drawH(n) / 2 + b;
+                      const r = 5 + b;
+                      // bug 172: a Skyhook band is green (open now) or blue (opens soon), whatever side it is on
+                      const hk = sc?.k === 'skyhooks' ? skyhooks.bySys.get(n.id) : undefined;
+                      const fill = hk ? skyhookInfo(hk, skyhooks.now).colour : (colours[i] ?? '#f59e0b');
+                      if (!dual)
+                        return (
+                          <rect
+                            key={sc?.k ?? 'max'}
+                            className={classes.Band}
+                            x={x0}
+                            y={y0}
+                            width={x1 - x0}
+                            height={y1 - y0}
+                            rx={r}
+                            style={{ fill }}
+                          />
+                        );
+                      if (many)
+                        return (
+                          <rect
+                            key={sc?.k ?? i}
+                            className={classes.Band}
+                            x={x0}
+                            y={y0}
+                            width={x1 - x0}
+                            height={y1 - y0}
+                            rx={r}
+                            style={{ fill, clipPath: (quad ? X_QUARTERS : Y_THIRDS)[i] }}
+                          />
+                        );
+                      const d =
+                        i === 0
+                          ? `M${n.x},${y0}H${x0 + r}A${r},${r} 0 0 0 ${x0},${y0 + r}V${y1 - r}A${r},${r} 0 0 0 ${x0 + r},${y1}H${n.x}Z`
+                          : `M${n.x},${y0}H${x1 - r}A${r},${r} 0 0 1 ${x1},${y0 + r}V${y1 - r}A${r},${r} 0 0 1 ${x1 - r},${y1}H${n.x}Z`;
+                      return <path key={sc?.k ?? i} className={classes.Band} d={d} style={{ fill }} />;
+                    })}
+                  </Fragment>
                 );
-              return (
-                <g
-                  key={n.id}
-                  className={clsx(
-                    classes.Node,
-                    classes[kind],
-                    classes.TrueSec,
-                    n.outside && classes.Outside,
-                    jumpBox === n.id && classes.Solid,
-                  )}
-                  style={trueSecStyle(n.sec)}
-                  transform={`translate(${n.x - W / 2},${n.y - H / 2})`}
-                  data-al-tip={
-                    tip +
-                    (avoidSet.has(n.id) ? '\n<o>Your route avoids this system</o>' : '') +
-                    jumpRange.tip(n.id) +
-                    (wpNo.has(n.id) ? `\n<o>Waypoint ${wpNo.get(n.id)} of your route</o>` : '') +
-                    (wpEnd === n.id ? '\n<o>Destination of your route</o>' : '')
-                  }
-                  data-al-pingbox={pinged ? n.id : undefined}
-                  onContextMenu={e => openMenu(e, n)}
-                  onClick={e => {
-                    if (!moved.current && e.shiftKey) {
-                      blips.send(n.id); // blip (job R) instead of anything else
-                      return;
-                    }
-                    if (!moved.current && n.outside) {
-                      if (jumpEnd.current) return; // a gate jump is already running (bug 14)
-                      endMyArea();
-                      setPing(null);
-                      rememberRegion(String(n.region));
-                      gateJump(n);
-                    }
-                  }}
-                >
-                  {/* pinged: a green outline just OUTSIDE the box edge, as well as every other outline (
-                      29 Oct 2026 — not instead of them; the amber band moves out by pingGap to make room) */}
-                  {pinged && (
-                    <rect
-                      className={clsx(classes.PingOutline, pingDraw.rallyOnly.has(n.id) && classes.RallyOutline)}
-                      x={-4}
-                      y={-4}
-                      width={W + 8}
-                      height={H + 8}
-                      rx={9}
-                    />
-                  )}
-                  <rect className={classes.Box} width={W} height={H} rx={5} />
-                  {/* 8 Dec 2026: on the avoid list: a big no-entry sign on the system (was: yellow dashes) */}
-                  {avoidSet.has(n.id) && <NoEntrySign w={W} h={H} />}
-                  {jumpRange.active && (jumpRange.originId === n.id || jumpRange.inRange.has(n.id)) && (
-                    <JumpRangeSign w={W} h={H} origin={jumpRange.originId === n.id} id={n.id} />
-                  )}
-                  {wpNo.has(n.id) && <WaypointSign w={W} h={H} n={wpNo.get(n.id)!} />}
-                  {wpEnd === n.id && !wpNo.has(n.id) && <WaypointSign w={W} h={H} n="D" />}
-                  {/* bug 89: a faint swirl in the storm's colour behind the text (strong storm = stronger) */}
-                  {sHits.length > 0 && (
+              })}
+              {/* bug 92 (4 Nov 2026): a soft swirl round the OUTSIDE of every box in a storm, behind the boxes */}
+              {/* bug 103 (7 Nov 2026): drawn BEFORE the gate lines, so the swirls never cover them */}
+              {storms.on &&
+                nodes.map(n => {
+                  if (n.hub) return null;
+                  const h = storms.hitsFor(n.id);
+                  if (!h.length) return null;
+                  return (
                     <image
-                      href={stormSwirlUrl(sHits[0].storm.type, sHits[0].strong)}
-                      width={W}
-                      height={H}
+                      key={`storm${n.id}`}
+                      href={stormHaloUrl(h[0].storm.type, h[0].strong)}
+                      x={n.x - W / 2 - 70}
+                      y={n.y - H / 2 - 60}
+                      width={W + 140}
+                      height={H + 120}
                       preserveAspectRatio="none"
-                      clipPath="url(#alStormClip)"
                       pointerEvents="none"
                     />
-                  )}
-                  {pinged && (
-                    <rect
-                      className={classes.PingStripes}
-                      width={W}
-                      height={H}
-                      rx={5}
-                      fill={pingDraw.rallyOnly.has(n.id) ? 'url(#alRegionRallyStripes)' : 'url(#alRegionPingStripes)'}
+                  );
+                })}
+              {routeDraw?.lines.map(l => routeBand(`band${l.key}`, l.kind, pathD(l.pts ?? [l.a, l.b]), l.vis))}
+              {links.map(l => {
+                // from foot to foot (the middle of each half-circle); boxes touching = no feet = centre to centre
+                const fa = dotBy.get(`${l.a.id}>${l.b.id}`);
+                const fb = dotBy.get(`${l.b.id}>${l.a.id}`);
+                const a = fa && fb ? footMid(fa) : l.a;
+                const b = fa && fb ? footMid(fb) : l.b;
+                const r = bends.get(`${l.a.id}-${l.b.id}`);
+                if (r?.bent)
+                  return (
+                    <path
+                      key={`${l.a.id}-${l.b.id}`}
+                      className={clsx(classes.Gate, l.cross && classes.Cross)}
+                      style={{ fill: 'none', strokeWidth: gateW }}
+                      d={pathD([a, ...offFeet(visible(r.pts, boxOf(l.a), boxOf(l.b)), l.a, l.b), b])}
                     />
-                  )}
-                  {/* on the route: a red / blue border drawn INSIDE the box edge, so the amber band keeps exactly
-                      its place and size (19 Oct 2026: a band reaching further out looks busier) */}
-                  {onRoute && (
-                    <rect
-                      className={clsx(classes.RouteLine, onRoute === 'red' ? classes.RouteRed : classes.RouteBlue)}
-                      x={routeW / 2}
-                      y={routeW / 2}
-                      width={W - routeW}
-                      height={H - routeW}
-                      rx={Math.max(1, 5 - routeW / 2)}
-                      style={{ strokeWidth: routeW }}
-                    />
-                  )}
-                  {/* bigger name, easier to read zoomed out (31 Oct 2026) */}
-                  <text className={clsx(classes.Name, classes.NameBig)} x={8} y={21 + TDY}>
-                    {short(n.name, 11)}
-                  </text>
-                  <text className={classes.Sec} x={W - 8} y={21 + TDY} textAnchor="end">
-                    {sec}
-                  </text>
-                  {/* bug 23 (31 Oct 2026): ONE chosen info, bigger, on the left; "Kills N" small on the right */}
-                  {!quad && (
-                    <text className={clsx(classes.StatBig, v === 0 && classes.Zero)} x={8} y={INFO_Y}>
-                      {infoSpans(left, stat)}
-                    </text>
-                  )}
-                  {friendsOn &&
-                    names.length > 0 &&
-                    friendsMark(
-                      friendRows[n.id] ?? [],
-                      many
-                        ? W / 2
-                        : friendsX(
-                            stat === 'sov' && kind === 'ns' && stats?.sov?.[n.id] ? 100 : 8 + infoWidth(left),
-                            dual ? W - 8 - infoWidth(infoOf(shown[1])) : W - 8 - (6 + String(killsN).length) * 7.3,
-                            W,
-                            friendsR(names.length),
-                          ),
-                      many ? H + friendsR(names.length) - 5 : friendsY(INFO_Y - 1, names.length),
-                      classes,
-                      friendsMenu,
-                    )}
-                  {triple && (
-                    // three choices: the second one in the middle of the line
-                    <text
-                      className={clsx(classes.StatBig, valueOf(n.id, shown[1]) === 0 && classes.Zero)}
-                      x={W / 2}
-                      y={INFO_Y}
-                      textAnchor="middle"
-                    >
-                      {infoSpans(infoOf(shown[1]), shown[1])}
-                    </text>
-                  )}
-                  {quad ? (
-                    quadRow.map(q => (
-                      <text
-                        key={q.k}
-                        className={clsx(classes.StatBig, classes.StatQuad, valueOf(n.id, q.k) === 0 && classes.Zero)}
-                        x={q.x}
-                        y={INFO_Y}
-                      >
-                        {infoSpans(q.parts, q.k)}
+                  );
+                return (
+                  <line
+                    key={`${l.a.id}-${l.b.id}`}
+                    className={clsx(classes.Gate, l.cross && classes.Cross)}
+                    style={{ strokeWidth: gateW }}
+                    x1={a.x}
+                    y1={a.y}
+                    x2={b.x}
+                    y2={b.y}
+                  />
+                );
+              })}
+              {/* bugs 74–76 (2 Nov 2026): the hub view's lines, like the wormhole map's connections — a foot at
+                both ends, bent round the boxes, purple under 4 hours left (pink under 1), and a label in the middle:
+                the signature IN Thera/Turnur, the size letter (wormhole map colours) and the hours left */}
+              {hub &&
+                hubLinks.map(({ a: c, b: n }) => {
+                  const r = bends.get(`${c.id}-${n.id}`);
+                  const fa = dotBy.get(`${c.id}>${n.id}`);
+                  const fb = dotBy.get(`${n.id}>${c.id}`);
+                  const pa = fa ? footMid(fa) : c;
+                  const pb = fb ? footMid(fb) : n;
+                  const pts = [pa, ...(r ? offFeet(visible(r.pts, boxOf(c), boxOf(n)), c, n) : []), pb];
+                  const holes = n.hub?.holes ?? [];
+                  const h0 = holes[0];
+                  const hl = h0 ? hoursLeft(h0, nowMs) : null;
+                  const life =
+                    hl != null && hl < 1 ? classes.HubLife1 : hl != null && hl < 4 ? classes.HubLife4 : undefined;
+                  // bug 82 follow-up (4 Nov 2026): the signature in Thera/Turnur at the Thera end, the far
+                  // system's signature at the far end, the size box + time badge between them. Measured: the Thera
+                  // signature right at Thera's box crowds the neighbouring lines' signatures, so it sits 30% along
+                  // the line (with the boxes spread 25% further, nothing on one line touches for 5-45 holes)
+                  const m = pathMiddle(pts);
+                  const hubSig = holes.length > 1 ? `${holes.length} holes` : (h0?.hub_sig ?? '');
+                  const farSig = holes.length > 1 ? '' : (h0?.other_sig ?? '');
+                  const letter = shipLetter(h0);
+                  const tb = timeBadge(hl);
+                  const sigW = (t: string) => (t ? t.length * 6.7 + 8 : 0);
+                  const hw = sigW(hubSig);
+                  const fw = sigW(farSig);
+                  const bw = letter.t.length * 7.5 + 8;
+                  const tw = tb ? tb.t.length * 6.7 + 8 : 0;
+                  const rad = (m.angle * Math.PI) / 180;
+                  const ax = Math.abs(Math.cos(rad));
+                  const ay = Math.abs(Math.sin(rad));
+                  // how far along the line two pieces must be apart so their boxes (14 tall) don't touch
+                  const apart = (w1: number, w2: number) =>
+                    Math.min(ax > 0.01 ? ((w1 + w2) / 2 + 4) / ax : 1e9, ay > 0.01 ? 18 / ay : 1e9);
+                  const len = pts.length > 1 ? pathLen(pts) : 0;
+                  // how far from a box (the line's end) a piece w wide must be so it doesn't touch that box
+                  const endAngle = (fromEnd: boolean) => {
+                    const p0 = pointAlong(pts, fromEnd ? len : 0);
+                    const p1 = pointAlong(pts, fromEnd ? len - 20 : 20);
+                    const d = Math.hypot(p1.x - p0.x, p1.y - p0.y) || 1;
+                    return { ex: Math.abs(p1.x - p0.x) / d, ey: Math.abs(p1.y - p0.y) / d };
+                  };
+                  const clear = (w: number, fromEnd: boolean) => {
+                    const { ex, ey } = endAngle(fromEnd);
+                    return Math.min(ex > 0.01 ? (w / 2 + 6) / ex : 1e9, ey > 0.01 ? 14 / ey : 1e9);
+                  };
+                  const hubD = Math.max(clear(Math.max(hw, 40), false), 0.3 * len);
+                  const farD = len - clear(Math.max(fw, 40), true);
+                  const mid = (hubD + farD) / 2;
+                  const gap = tb ? apart(bw, tw) / 2 : 0;
+                  const hp = hubSig ? pointAlong(pts, hubD) : null;
+                  const fp = farSig ? pointAlong(pts, farD) : null;
+                  const zp = pointAlong(pts, mid - gap);
+                  const tp = tb ? pointAlong(pts, mid + gap) : null;
+                  // bug 98: this hole is on the route — red / blue line + arrow pointing the way the route goes
+                  const rd = routeDraw?.hubRoute.get(n.id);
+                  const sigLabel = (p: BendPt, t: string, w: number) => (
+                    <>
+                      <rect className={classes.HubLabelBack} x={p.x - w / 2} y={p.y - 8} width={w} height={16} rx={4} />
+                      <text className={classes.HubLabelText} x={p.x} y={p.y + 4} textAnchor="middle">
+                        {t}
                       </text>
-                    ))
-                  ) : dual ? (
-                    // bug 83: the second choice on the right, the same size as the first
-                    <text
-                      className={clsx(classes.StatBig, valueOf(n.id, shown[shown.length - 1]) === 0 && classes.Zero)}
-                      x={W - 8}
-                      y={INFO_Y}
-                      textAnchor="end"
-                    >
-                      {infoSpans(infoOf(shown[shown.length - 1]), shown[shown.length - 1])}
-                    </text>
-                  ) : (
-                    <text className={classes.Stat} x={W - 8} y={INFO_Y} textAnchor="end">
-                      {'Kills '}
+                    </>
+                  );
+                  return (
+                    <g key={`hubl${n.id}`} data-al-tip={hubHoleTip(n)}>
+                      {rd && routeBand('band', routeDraw?.kind ?? 'red', pathD(pts), pts, rd === 'in')}
+                      <path className={classes.HubHit} d={pathD(pts)} />
+                      <path className={clsx(classes.HubLine, life)} d={pathD(pts)} />
+                      <g className={classes.HubLabel}>
+                        {hp && sigLabel(hp, hubSig, hw)}
+                        {fp && sigLabel(fp, farSig, fw)}
+                        <rect
+                          x={zp.x - bw / 2}
+                          y={zp.y - 7}
+                          width={bw}
+                          height={14}
+                          rx={3}
+                          style={{ fill: letter.bg }}
+                        />
+                        <text
+                          className={classes.HubLabelSize}
+                          x={zp.x}
+                          y={zp.y + 4}
+                          textAnchor="middle"
+                          style={{ fill: letter.fg }}
+                        >
+                          {letter.t}
+                        </text>
+                        {tp && tb && (
+                          <>
+                            <rect
+                              x={tp.x - tw / 2}
+                              y={tp.y - 7}
+                              width={tw}
+                              height={14}
+                              rx={3}
+                              style={{ fill: tb.bg }}
+                            />
+                            <text
+                              className={classes.HubLabelSize}
+                              x={tp.x}
+                              y={tp.y + 4}
+                              textAnchor="middle"
+                              style={{ fill: '#0d1117' }}
+                            >
+                              {tb.t}
+                            </text>
+                          </>
+                        )}
+                      </g>
+                    </g>
+                  );
+                })}
+              {whCards.map(c => {
+                const r = bends.get(`whl${c.key}`);
+                const d = r?.bent ? pathD(r.pts) : `M${c.k.x} ${c.k.y}L${c.x} ${c.y}`;
+                const cls = clsx(
+                  classes.WhLink,
+                  c.life === 'h4' && classes.WhLife4h,
+                  c.life === 'h1' && classes.WhLife1h,
+                  c.life === 'immq' && classes.WhLifeImm,
+                  c.life === 'over' && classes.WhLifeOver,
+                );
+                return (
+                  <g key={`whl${c.key}`}>
+                    <path className={cls} style={{ fill: 'none' }} d={d} />
+                    {c.life === 'immq' && <path className={classes.WhLifeImmBars} style={{ fill: 'none' }} d={d} />}
+                  </g>
+                );
+              })}
+              {/* blips (job R): the purple splash, behind the boxes */}
+              {nodes.map(n => {
+                const b = blips.bySystem.get(n.id);
+                if (!b) return null;
+                return (
+                  <g
+                    key={`blip${n.id}`}
+                    className={clsx(classes.Blip, b.fading && classes.BlipFade)}
+                    transform={`translate(${n.x},${n.y})`}
+                  >
+                    {b.items.map(it => (
+                      <rect
+                        key={it.key}
+                        className={classes.BlipGlow}
+                        x={-drawW(n) / 2}
+                        y={-drawH(n) / 2}
+                        width={drawW(n)}
+                        height={drawH(n)}
+                        rx={12}
+                      />
+                    ))}
+                  </g>
+                );
+              })}
+              {nodes.map(n => {
+                if (n.hub) return hubBox(n); // bug 19: the Thera / Turnur view
+                const kind = secKind(n.sec);
+                const sec = secShown(n.sec).toFixed(1);
+                const rName = data?.regions[String(n.region)] ?? '';
+                const focus = n.id === focusId;
+                const kills = stats?.kills[n.id] ?? [0, 0];
+                const killsN = kills[0] + kills[1];
+                const names = pilots[n.id] ?? [];
+                const sHits = storms.hitsFor(n.id); // bug 89
+                const hooks = skyhooks.bySys.get(n.id); // bug 172
+                const v = valueOf(n.id, stat);
+                const pinged = pingDraw.boxes.has(n.id);
+                // on the route: the box border itself turns red / blue, thicker (19 Oct 2026: no dotted rings)
+                const onRoute = ROUTE_EDGE && routeDraw?.on.has(n.id) ? routeDraw.kind : null;
+                const routeW = onRoute ? Math.min(3.5 * u, 4) : 0; // max 4: the text starts 5 in from the box edge, never covered
+                // bug 99 (5 Nov 2026): with Assets ticked, the hover is about assets only: no jumps, rats, kills,
+                // friends; the region in brackets after the security number (in its colour) to save a line
+                const assetsTitle = assetsWho
+                  ? ((assets.reply?.characters ?? []).find(c => c.eve_id === assetsWho)?.name ?? 'Your character')
+                  : 'All characters';
+                const lines = [
+                  ...(assetsOn ? [] : [`Jumps ${valueOf(n.id, 'jumps')}`]),
+                  ...(assetsOn
+                    ? assetTipLines(assetsBySys.get(n.id), assetsTitle, !!assetsWho)
+                    : [
+                        `Rats ${valueOf(n.id, 'rats')}`,
+                        ...(picks.includes('target') || jumpRange.active
+                          ? [`Target score ${valueOf(n.id, 'target')}`]
+                          : []),
+                        `Kills ${killsN}` + (killsN ? ` (ships ${kills[0]}, pods ${kills[1]})` : ''),
+                        names.length ? `Friends: <b>${names.join(', ')}</b>` : 'Friends 0',
+                      ]),
+                  ...sHits.map(stormLine), // bug 89
+                  ...(hooks ? [skyhookTip(hooks, skyhooks.now)] : []), // bug 172: planet, kind, window times
+                  // bug 82: each public Thera / Turnur hole shown from this system: its signature here + time left
+                  // Turnur's own box: the signature IN Turnur of each public hole, and where it leads
+                  ...(n.id === TURNUR_ID ? publicHoles.filter(h => h.hub === n.id) : []).map(
+                    h => `Sig <y>${h.hub_sig || '?'}</y> to ${sigTo(sysName(h.other))}${leftWord(hoursLeft(h, nowMs))}`,
+                  ),
+                  ...(publicByK.get(n.id) ?? []).map(h => {
+                    const left = leftWord(hoursLeft(h, nowMs));
+                    const home = whCards.some(c => !c.public && c.k.id === n.id && c.otherId === h.hub && c.toHome);
+                    return `Sig <y>${h.other_sig || '?'}</y> to ${sigTo(hubName(h.hub))}${left}${home ? homeChainLine(hubName(h.hub)) : ''}`;
+                  }),
+                  // bug 221: each wormhole on our map from this system: its signature here, when known
+                  // (not a second time when the line above already has that signature)
+                  ...whCards
+                    .filter(c => !c.public && c.k.id === n.id && c.kSig)
+                    .filter(c => !(publicByK.get(n.id) ?? []).some(h => h.hub === c.otherId && h.other_sig))
+                    .map(c => `Sig ${c.kSig}`),
+                ].join('\n');
+                const head = `<y>${n.name}</y> <${kind}>${sec}</${kind}> ${rName}`;
+                const tip =
+                  (n.outside
+                    ? `${head}\n${lines}\n<g>Opens the ${rName} map</g>`
+                    : `${head}\n${lines}` + (focus ? '\n<g>The map was opened on this system</g>' : '')) +
+                  '\n<g>Right-click to show route here, or to set a rally here</g>';
+                // the chosen info: the NUMBER big, its word small after it, so it fits beside "Kills N"
+                // (bug 23, 31 Oct 2026); [text, true = the number]. Bug 83: with two choices, the first on the
+                // left and the second on the right (in place of the small "Kills N"), kills as one number
+                // bug 172: "47m left" (green, open now) or "in 40m" (blue, opens soon); nothing when there is none
+                const sky = hooks && skyhooksOn ? skyhookInfo(hooks, skyhooks.now) : null;
+                const skyInfo: [string, boolean, string?][] = !sky
+                  ? []
+                  : sky.open
+                    ? [
+                        [sky.time, true, classes.SkyOpen],
+                        [` left${sky.more}`, false],
+                      ]
+                    : [
+                        ['in ', false],
+                        [sky.time, true, classes.SkySoon],
+                        [sky.more, false],
+                      ];
+                const infoOf = (k: StatKey): [string, boolean, string?][] =>
+                  k === 'none' || k === 'sov'
+                    ? []
+                    : k === 'skyhooks'
+                      ? skyInfo // bug 172
+                      : k === 'assets'
+                        ? [
+                            // bug 99: billions cyan, millions green (5 Nov 2026)
+                            [
+                              iskShort(valueOf(n.id, k)),
+                              true,
+                              { b: classes.IskB, m: classes.IskM, '': undefined }[iskTier(valueOf(n.id, k))],
+                            ],
+                            [quad ? ' A' : ' assets', false],
+                          ]
+                        : k === 'kills'
+                          ? dual
+                            ? [
+                                [String(killsN), true],
+                                [friendsOn || many ? ' K' : ' kills', false],
+                              ]
+                            : [
+                                [String(kills[0]), true],
+                                [' ships ', false],
+                                [String(kills[1]), true],
+                                [' pods', false],
+                              ]
+                          : [
+                              [String(valueOf(n.id, k)), true],
+                              [
+                                ` ${((friendsOn || many) && SHORT_WORD[k]) || (k === 'target' ? 'target' : STAT_LABEL[k].toLowerCase())}`,
+                                false,
+                              ],
+                            ];
+                const left = infoOf(stat);
+                // four choices: smaller numbers along the second line, in the order left, top, bottom, right
+                const quadRow = quad
+                  ? (() => {
+                      const ks = [shown[0], shown[1], shown[3], shown[2]];
+                      const ps = ks.map(infoOf);
+                      const ws = ps.map(p => p.reduce((t, [s, num]) => t + s.length * (num ? 8.4 : 5.2), 0));
+                      const gap = Math.max(2, (W - 16 - ws.reduce((a, b) => a + b, 0)) / 3);
+                      let x = 8;
+                      return ks.map((k, i) => {
+                        const q = { k, parts: ps[i], x };
+                        x += ws[i] + gap;
+                        return q;
+                      });
+                    })()
+                  : [];
+                const openKills = (e: ReactMouseEvent) => {
+                  e.stopPropagation();
+                  if (moved.current) return;
+                  window.open(zkillUrl(n.id), '_blank', 'noopener');
+                };
+                const killsTip = `Opens zKillboard for ${n.name}\n<g>${killsN} player kills in the last hour</g>`;
+                const killsAttrs = killsListAttrs(
+                  killsN > 0 && stats?.kills_source === 'zkb',
+                  [[n.id, n.name]],
+                  killsN,
+                );
+                const infoSpans = (parts: [string, boolean, string?][], k: StatKey) =>
+                  parts.map(([t, num, cls], i) =>
+                    dual && k === 'kills' && num ? (
                       <tspan
+                        key={i}
                         className={clsx(classes.KillsLink, killsN > 0 && classes.KillsSome)}
                         data-al-tip={killsTip}
                         {...killsAttrs}
                         onClick={openKills}
                       >
-                        {killsN}
+                        {t}
                       </tspan>
+                    ) : (
+                      <tspan key={i} className={num ? cls : classes.StatWord}>
+                        {t}
+                      </tspan>
+                    ),
+                  );
+                return (
+                  <g
+                    key={n.id}
+                    className={clsx(
+                      classes.Node,
+                      classes[kind],
+                      classes.TrueSec,
+                      n.outside && classes.Outside,
+                      jumpBox === n.id && classes.Solid,
+                    )}
+                    style={trueSecStyle(n.sec)}
+                    transform={`translate(${n.x - W / 2},${n.y - H / 2})`}
+                    data-al-tip={
+                      tip +
+                      (avoidSet.has(n.id) ? '\n<o>Your route avoids this system</o>' : '') +
+                      jumpRange.tip(n.id) +
+                      (wpNo.has(n.id) ? `\n<o>Waypoint ${wpNo.get(n.id)} of your route</o>` : '') +
+                      (wpEnd === n.id ? '\n<o>Destination of your route</o>' : '')
+                    }
+                    data-al-pingbox={pinged ? n.id : undefined}
+                    onContextMenu={e => openMenu(e, n)}
+                    onClick={e => {
+                      if (!moved.current && e.shiftKey) {
+                        blips.send(n.id); // blip (job R) instead of anything else
+                        return;
+                      }
+                      if (!moved.current && n.outside) {
+                        if (jumpEnd.current) return; // a gate jump is already running (bug 14)
+                        endMyArea();
+                        setPing(null);
+                        rememberRegion(String(n.region));
+                        gateJump(n);
+                      }
+                    }}
+                  >
+                    {/* pinged: a green outline just OUTSIDE the box edge, as well as every other outline (
+                      29 Oct 2026 — not instead of them; the amber band moves out by pingGap to make room) */}
+                    {pinged && (
+                      <rect
+                        className={clsx(classes.PingOutline, pingDraw.rallyOnly.has(n.id) && classes.RallyOutline)}
+                        x={-4}
+                        y={-4}
+                        width={W + 8}
+                        height={H + 8}
+                        rx={9}
+                      />
+                    )}
+                    <rect className={classes.Box} width={W} height={H} rx={5} />
+                    {/* 8 Dec 2026: on the avoid list: a big no-entry sign on the system (was: yellow dashes) */}
+                    {avoidSet.has(n.id) && <NoEntrySign w={W} h={H} />}
+                    {jumpRange.active && (jumpRange.originId === n.id || jumpRange.inRange.has(n.id)) && (
+                      <JumpRangeSign w={W} h={H} origin={jumpRange.originId === n.id} id={n.id} />
+                    )}
+                    {wpNo.has(n.id) && <WaypointSign w={W} h={H} n={wpNo.get(n.id)!} />}
+                    {wpEnd === n.id && !wpNo.has(n.id) && <WaypointSign w={W} h={H} n="D" />}
+                    {/* bug 89: a faint swirl in the storm's colour behind the text (strong storm = stronger) */}
+                    {sHits.length > 0 && (
+                      <image
+                        href={stormSwirlUrl(sHits[0].storm.type, sHits[0].strong)}
+                        width={W}
+                        height={H}
+                        preserveAspectRatio="none"
+                        clipPath="url(#alStormClip)"
+                        pointerEvents="none"
+                      />
+                    )}
+                    {pinged && (
+                      <rect
+                        className={classes.PingStripes}
+                        width={W}
+                        height={H}
+                        rx={5}
+                        fill={pingDraw.rallyOnly.has(n.id) ? 'url(#alRegionRallyStripes)' : 'url(#alRegionPingStripes)'}
+                      />
+                    )}
+                    {/* on the route: a red / blue border drawn INSIDE the box edge, so the amber band keeps exactly
+                      its place and size (19 Oct 2026: a band reaching further out looks busier) */}
+                    {onRoute && (
+                      <rect
+                        className={clsx(classes.RouteLine, onRoute === 'red' ? classes.RouteRed : classes.RouteBlue)}
+                        x={routeW / 2}
+                        y={routeW / 2}
+                        width={W - routeW}
+                        height={H - routeW}
+                        rx={Math.max(1, 5 - routeW / 2)}
+                        style={{ strokeWidth: routeW }}
+                      />
+                    )}
+                    {/* bigger name, easier to read zoomed out (31 Oct 2026) */}
+                    <text className={clsx(classes.Name, classes.NameBig)} x={8} y={21 + TDY}>
+                      {short(n.name, 11)}
                     </text>
-                  )}
-                  {stat === 'sov' &&
-                    kind === 'ns' &&
-                    (() => {
-                      // bug 23: the holder's logo + ticker in the info spot on the left (no square round the logo)
-                      const sv = stats?.sov?.[n.id];
-                      const ow = sv ? stats?.sov_owners?.[sv.o] : undefined;
-                      if (!sv || !ow) return null;
-                      const npc = sv.o.startsWith('f');
-                      const oid = sv.o.slice(1);
-                      const name = ow.n ?? (npc ? 'NPC faction' : 'Unknown alliance');
-                      // only logo + ticker on the box; the name is in the hover tip. NPC: "(NPC)" (31 Oct 2026)
-                      const label = npc ? '(NPC)' : ow.t ? `[${ow.t}]` : '';
-                      const here = n.outside ? 0 : (sovHere[sv.o] ?? 0);
-                      const sTip = [
-                        `${name}${ow.t ? ` [${ow.t}]` : ''}${npc ? ' (NPC)' : ''}`,
-                        `<g>Holds ${ow.c} system${ow.c === 1 ? '' : 's'} in all of EVE${here ? `, ${here} in this region` : ''}</g>`,
-                        ...(ow.ex ? [`<g>Executor: ${ow.ex}</g>`] : []),
-                        ...(sv.h ? [`<g>Holding corporation here: ${sv.h}</g>`] : []),
-                        ...(ow.fd ? [`<g>Founded: ${ow.fd}</g>`] : []),
-                      ].join('\n');
-                      return (
-                        <g className={classes.Sov} data-al-tip={sTip}>
-                          {/* a borderless square behind the logo, so a see-through logo doesn't blend into the box colour */}
-                          <rect className={classes.SovBack} x={5} y={24} width={34} height={34} rx={3} />
-                          <image
-                            href={`https://images.evetech.net/${npc ? 'corporations' : 'alliances'}/${oid}/logo?size=64`}
-                            x={6}
-                            y={25}
-                            width={32}
-                            height={32}
-                          />
-                          <text className={classes.SovText} x={45} y={INFO_Y}>
-                            {label}
-                          </text>
-                        </g>
-                      );
-                    })()}
-                  {/* bugs 89-91 (4 Nov 2026): ONE storm cloud inside the box, between the name and the sec number
+                    <text className={classes.Sec} x={W - 8} y={21 + TDY} textAnchor="end">
+                      {sec}
+                    </text>
+                    {/* bug 23 (31 Oct 2026): ONE chosen info, bigger, on the left; "Kills N" small on the right */}
+                    {!quad && (
+                      <text className={clsx(classes.StatBig, v === 0 && classes.Zero)} x={8} y={INFO_Y}>
+                        {infoSpans(left, stat)}
+                      </text>
+                    )}
+                    {friendsOn &&
+                      names.length > 0 &&
+                      friendsMark(
+                        friendRows[n.id] ?? [],
+                        many
+                          ? W / 2
+                          : friendsX(
+                              stat === 'sov' && kind === 'ns' && stats?.sov?.[n.id] ? 100 : 8 + infoWidth(left),
+                              dual ? W - 8 - infoWidth(infoOf(shown[1])) : W - 8 - (6 + String(killsN).length) * 7.3,
+                              W,
+                              friendsR(names.length),
+                            ),
+                        many ? H + friendsR(names.length) - 5 : friendsY(INFO_Y - 1, names.length),
+                        classes,
+                        friendsMenu,
+                      )}
+                    {triple && (
+                      // three choices: the second one in the middle of the line
+                      <text
+                        className={clsx(classes.StatBig, valueOf(n.id, shown[1]) === 0 && classes.Zero)}
+                        x={W / 2}
+                        y={INFO_Y}
+                        textAnchor="middle"
+                      >
+                        {infoSpans(infoOf(shown[1]), shown[1])}
+                      </text>
+                    )}
+                    {quad ? (
+                      quadRow.map(q => (
+                        <text
+                          key={q.k}
+                          className={clsx(classes.StatBig, classes.StatQuad, valueOf(n.id, q.k) === 0 && classes.Zero)}
+                          x={q.x}
+                          y={INFO_Y}
+                        >
+                          {infoSpans(q.parts, q.k)}
+                        </text>
+                      ))
+                    ) : dual ? (
+                      // bug 83: the second choice on the right, the same size as the first
+                      <text
+                        className={clsx(classes.StatBig, valueOf(n.id, shown[shown.length - 1]) === 0 && classes.Zero)}
+                        x={W - 8}
+                        y={INFO_Y}
+                        textAnchor="end"
+                      >
+                        {infoSpans(infoOf(shown[shown.length - 1]), shown[shown.length - 1])}
+                      </text>
+                    ) : (
+                      <text className={classes.Stat} x={W - 8} y={INFO_Y} textAnchor="end">
+                        {'Kills '}
+                        <tspan
+                          className={clsx(classes.KillsLink, killsN > 0 && classes.KillsSome)}
+                          data-al-tip={killsTip}
+                          {...killsAttrs}
+                          onClick={openKills}
+                        >
+                          {killsN}
+                        </tspan>
+                      </text>
+                    )}
+                    {stat === 'sov' &&
+                      kind === 'ns' &&
+                      (() => {
+                        // bug 23: the holder's logo + ticker in the info spot on the left (no square round the logo)
+                        const sv = stats?.sov?.[n.id];
+                        const ow = sv ? stats?.sov_owners?.[sv.o] : undefined;
+                        if (!sv || !ow) return null;
+                        const npc = sv.o.startsWith('f');
+                        const oid = sv.o.slice(1);
+                        const name = ow.n ?? (npc ? 'NPC faction' : 'Unknown alliance');
+                        // only logo + ticker on the box; the name is in the hover tip. NPC: "(NPC)" (31 Oct 2026)
+                        const label = npc ? '(NPC)' : ow.t ? `[${ow.t}]` : '';
+                        const here = n.outside ? 0 : (sovHere[sv.o] ?? 0);
+                        const sTip = [
+                          `${name}${ow.t ? ` [${ow.t}]` : ''}${npc ? ' (NPC)' : ''}`,
+                          `<g>Holds ${ow.c} system${ow.c === 1 ? '' : 's'} in all of EVE${here ? `, ${here} in this region` : ''}</g>`,
+                          ...(ow.ex ? [`<g>Executor: ${ow.ex}</g>`] : []),
+                          ...(sv.h ? [`<g>Holding corporation here: ${sv.h}</g>`] : []),
+                          ...(ow.fd ? [`<g>Founded: ${ow.fd}</g>`] : []),
+                        ].join('\n');
+                        return (
+                          <g className={classes.Sov} data-al-tip={sTip}>
+                            {/* a borderless square behind the logo, so a see-through logo doesn't blend into the box colour */}
+                            <rect className={classes.SovBack} x={5} y={24} width={34} height={34} rx={3} />
+                            <image
+                              href={`https://images.evetech.net/${npc ? 'corporations' : 'alliances'}/${oid}/logo?size=64`}
+                              x={6}
+                              y={25}
+                              width={32}
+                              height={32}
+                            />
+                            <text className={classes.SovText} x={45} y={INFO_Y}>
+                              {label}
+                            </text>
+                          </g>
+                        );
+                      })()}
+                    {/* bugs 89-91 (4 Nov 2026): ONE storm cloud inside the box, between the name and the sec number
                       (or the friends icon), a bit down so it can be bigger; above it, on the box's top edge, one word
                       per storm ("No cloak" in red for Electrical, else the type). Measured 4 Nov: 18 px names end at
                       x 81-104, the sec number starts at 130, the second line's big text starts at y 29. The box
                       itself doesn't move or grow. */}
-                  {sHits.length > 0 &&
-                    (() => {
-                      const pills = stormPills(sHits);
-                      const shown = short(n.name, 11);
-                      const nameEnd = 8 + [...shown].reduce((t, ch) => t + (/[a-z]/.test(ch) ? 9.5 : 13.5), 0);
-                      const rightStart = W - 8 - 8 * sec.length;
-                      const iw = Math.max(18, Math.min(28, rightStart - nameEnd - 6));
-                      const ih = iw * (30 / 32);
-                      const cx = Math.max(iw / 2 + 4, Math.min(W - iw / 2 - 4, (nameEnd + rightStart) / 2));
-                      const widths = pills.map(p => p.text.length * 7.4 + 12);
-                      const total = widths.reduce((t, w) => t + w, 0) + 3 * (pills.length - 1);
-                      let px = Math.max(2, Math.min(W - 2 - total, cx - total / 2));
-                      return (
-                        <g className={classes.StormMark} data-al-tip={stormTip(sHits)}>
-                          <AllianceStormIcon
-                            type={sHits[0].storm.type}
-                            strong={sHits[0].strong}
-                            x={cx - iw / 2}
-                            y={29 - ih}
-                            width={iw}
-                            height={ih}
-                          />
-                          {pills.map((p, i) => {
-                            const x = px;
-                            px += widths[i] + 3;
-                            return (
-                              <g key={p.text} opacity={p.weak ? 0.75 : 1}>
-                                <rect x={x} y={-13} width={widths[i]} height={18} rx={5} fill={p.bg} />
-                                <text className={classes.StormPill} x={x + widths[i] / 2} y={0.6} textAnchor="middle">
-                                  {p.text}
-                                </text>
-                              </g>
-                            );
-                          })}
-                        </g>
-                      );
-                    })()}
-                  {n.outside && (
-                    <text className={classes.RegionName} x={4} y={-7}>
-                      {short(rName, 22)}
-                    </text>
-                  )}
-                  {/* bug 47 (1 Nov 2026): arriving from the wormhole map, the real card's copy fades out */}
-                  {entryCard?.id === n.id && (
-                    <foreignObject
-                      x={0}
-                      y={0}
-                      width={W}
-                      height={H}
-                      style={{ opacity: Math.max(0, Math.min(1, entryCard.o)), pointerEvents: 'none' }}
-                    >
-                      <RealCardCopy look={entryCard.look} w={W} h={H} />
-                    </foreignObject>
-                  )}
-                </g>
-              );
-            })}
-            {(grow
-              ? [...whCards.filter(x => x.key !== grow.key), ...whCards.filter(x => x.key === grow.key)]
-              : whCards
-            ).map(c => {
-              const [vx, vy] = SIDE_VEC[c.side];
-              // bug 26: the growing card is drawn last (on top) and wider
-              // round 2: a public (Thera/Turnur) card grows into the bigger middle box of the hub view
-              // a card for Thera grows into the Thera view's bigger middle box; any other into a normal box
-              const toHubBox = c.otherId === THERA_ID;
-              const cardW = grow?.key === c.key ? CARD_W + ((toHubBox ? CW : W) - CARD_W) * grow.f : CARD_W;
-              const cardH = grow?.key === c.key && toHubBox ? CARD_H + (CH - CARD_H) * grow.f : CARD_H;
-              // short dotted stubs out of the far side: the chain goes on (one per other connection)
-              const ex = c.x + (vx * cardW) / 2;
-              const ey = c.y + (vy * cardH) / 2;
-              const ns = Math.min(c.stubs, MAX_STUBS);
-              const x0 = c.x - cardW / 2;
-              const y0 = c.y - cardH / 2;
-              return (
-                <g
-                  key={`whc${c.key}`}
-                  className={clsx(classes.WhCard, c.kspace && c.kind && classes[c.kind])}
-                  data-al-tip={c.tip}
-                  data-al-pingbox={pingDraw.cards.has(c.key) ? `card:${c.key}` : undefined}
-                  // bug 38 (1 Nov 2026): left-click goes there again (wormhole map / Thera view), like a
-                  // neighbour region's box; the right-click menu keeps the same item
-                  onClick={e => {
-                    if (moved.current || e.shiftKey) return; // the end of a drag / a blip try
-                    // a card for a k-space system that has a region map (public or from our wormhole map): that
-                    // map, with the same jump as clicking a neighbour region's box. The wormhole map is a
-                    // right-click row for the ones from our own map
-                    const r = c.kspace ? data?.systems[c.otherId]?.[2] : undefined;
-                    if (r != null && data?.layouts[String(r)]) {
-                      if (jumpEnd.current) return;
-                      endMyArea();
-                      setPing(null);
-                      rememberRegion(String(r));
-                      gateJump({ id: c.otherId, x: c.x, y: c.y }, null, c.key);
-                    } else if (c.fromHub)
-                      return; // a wormhole system behind a public hole: nothing to open
-                    else if (c.public && !hubOnWhMap(c)) goToHub(c.otherId, c, c.key);
-                    else goToWhMap(c);
-                  }}
-                  // (was: no click — going back to the wormhole map is a right-click item, 29 Oct 2026): going back to the wormhole map is a right-click item (29 Oct 2026);
-                  // only the card's own system in the menu — the k-space part is on the k-space box itself (bug list)
-                  // 3 Dec 2026: the two route rows too, with the half system's own system as the destination
-                  onContextMenu={e =>
-                    openMenu(
-                      e,
-                      {
-                        id: c.otherId,
-                        name: c.fromHub
-                          ? c.kspace
-                            ? sysName(c.otherId)
-                            : c.bottom
-                          : c.public
-                            ? hubName(c.otherId)
-                            : sysName(c.otherId),
-                      },
-                      false,
-                      c.fromHub
-                        ? [
-                            nameItem(c.kspace ? sysName(c.otherId) : c.bottom),
-                            { label: 'From EVE Scout, not on our wormhole map', disabled: true },
-                          ]
-                        : c.public
-                          ? [
-                              ...(hubOnWhMap(c)
-                                ? [
-                                    {
-                                      label: 'Go to wormhole map',
-                                      icon: PrimeIcons.SITEMAP,
-                                      command: () => goToWhMap(c),
-                                    },
-                                  ]
-                                : []),
-                              {
-                                label: `Go to ${hubName(c.otherId)}`,
-                                icon: PrimeIcons.ARROW_CIRCLE_RIGHT,
-                                command: () => goToHub(c.otherId, c, c.key),
-                              },
-                              { separator: true },
-                              nameItem(`${hubName(c.otherId)} (public hole)`, hubName(c.otherId)),
-                              {
-                                label: hubOnWhMap(c) ? 'From EVE Scout' : 'From EVE Scout, not on our wormhole map',
-                                disabled: true,
-                              },
-                            ]
-                          : [
-                              { label: 'Go to wormhole map', icon: PrimeIcons.SITEMAP, command: () => goToWhMap(c) },
-                              { separator: true },
-                              nameItem(sysName(c.otherId)),
-                            ],
-                      true,
-                      c.public ? [] : pingMenu({ id: c.otherId, name: sysName(c.otherId) }),
-                    )
-                  }
-                >
-                  {Array.from({ length: ns }, (_, i) => {
-                    const a = ((i - (ns - 1) / 2) * 30 * Math.PI) / 180;
-                    const dx = vx * Math.cos(a) - vy * Math.sin(a);
-                    const dy = vx * Math.sin(a) + vy * Math.cos(a);
-                    return (
-                      <line key={i} className={classes.WhStub} x1={ex} y1={ey} x2={ex + dx * 20} y2={ey + dy * 20} />
-                    );
-                  })}
-                  {pingDraw.cards.has(c.key) && (
-                    <rect
-                      className={clsx(
-                        classes.PingOutline,
-                        pingDraw.rallyOnly.has(`card:${c.key}`) && classes.RallyOutline,
-                      )}
-                      x={x0 - 4}
-                      y={y0 - 4}
-                      width={cardW + 8}
-                      height={CARD_H + 8}
-                      rx={9}
-                    />
-                  )}
-                  <rect
-                    className={c.kspace ? classes.Box : classes.WhBox}
-                    x={x0}
-                    y={y0}
-                    width={cardW}
-                    height={cardH}
-                    rx={5}
-                    style={{
-                      ...(c.kspace ? {} : { stroke: c.colour }),
-                      // bug 38: dashed = click to go there; solid once clicked (it widens into a full box)
-                      ...(grow?.key === c.key ? {} : { strokeDasharray: '7 4' }),
-                      // bug 41: the half card's own outline fades out as the real card's look fades in
-                      ...(grow?.key === c.key && grow.look ? { strokeOpacity: 1 - grow.f } : {}),
+                    {sHits.length > 0 &&
+                      (() => {
+                        const pills = stormPills(sHits);
+                        const shown = short(n.name, 11);
+                        const nameEnd = 8 + [...shown].reduce((t, ch) => t + (/[a-z]/.test(ch) ? 9.5 : 13.5), 0);
+                        const rightStart = W - 8 - 8 * sec.length;
+                        const iw = Math.max(18, Math.min(28, rightStart - nameEnd - 6));
+                        const ih = iw * (30 / 32);
+                        const cx = Math.max(iw / 2 + 4, Math.min(W - iw / 2 - 4, (nameEnd + rightStart) / 2));
+                        const widths = pills.map(p => p.text.length * 7.4 + 12);
+                        const total = widths.reduce((t, w) => t + w, 0) + 3 * (pills.length - 1);
+                        let px = Math.max(2, Math.min(W - 2 - total, cx - total / 2));
+                        return (
+                          <g className={classes.StormMark} data-al-tip={stormTip(sHits)}>
+                            <AllianceStormIcon
+                              type={sHits[0].storm.type}
+                              strong={sHits[0].strong}
+                              x={cx - iw / 2}
+                              y={29 - ih}
+                              width={iw}
+                              height={ih}
+                            />
+                            {pills.map((p, i) => {
+                              const x = px;
+                              px += widths[i] + 3;
+                              return (
+                                <g key={p.text} opacity={p.weak ? 0.75 : 1}>
+                                  <rect x={x} y={-13} width={widths[i]} height={18} rx={5} fill={p.bg} />
+                                  <text className={classes.StormPill} x={x + widths[i] / 2} y={0.6} textAnchor="middle">
+                                    {p.text}
+                                  </text>
+                                </g>
+                              );
+                            })}
+                          </g>
+                        );
+                      })()}
+                    {n.outside && (
+                      <text className={classes.RegionName} x={4} y={-7}>
+                        {short(rName, 22)}
+                      </text>
+                    )}
+                    {/* bug 47 (1 Nov 2026): arriving from the wormhole map, the real card's copy fades out */}
+                    {entryCard?.id === n.id && (
+                      <foreignObject
+                        ref={entryCardEl}
+                        x={0}
+                        y={0}
+                        width={W}
+                        height={H}
+                        style={{ opacity: jumpFade.current.card, pointerEvents: 'none' }}
+                      >
+                        <RealCardCopy look={entryCard.look} w={W} h={H} />
+                      </foreignObject>
+                    )}
+                  </g>
+                );
+              })}
+              {(grow
+                ? [...whCards.filter(x => x.key !== grow.key), ...whCards.filter(x => x.key === grow.key)]
+                : whCards
+              ).map(c => {
+                const [vx, vy] = SIDE_VEC[c.side];
+                // bug 26: the growing card is drawn last (on top) and wider
+                // round 2: a public (Thera/Turnur) card grows into the bigger middle box of the hub view
+                // a card for Thera grows into the Thera view's bigger middle box; any other into a normal box
+                const toHubBox = c.otherId === THERA_ID;
+                const cardW = grow?.key === c.key ? CARD_W + ((toHubBox ? CW : W) - CARD_W) * grow.f : CARD_W;
+                const cardH = grow?.key === c.key && toHubBox ? CARD_H + (CH - CARD_H) * grow.f : CARD_H;
+                // short dotted stubs out of the far side: the chain goes on (one per other connection)
+                const ex = c.x + (vx * cardW) / 2;
+                const ey = c.y + (vy * cardH) / 2;
+                const ns = Math.min(c.stubs, MAX_STUBS);
+                const x0 = c.x - cardW / 2;
+                const y0 = c.y - cardH / 2;
+                return (
+                  <g
+                    key={`whc${c.key}`}
+                    className={clsx(classes.WhCard, c.kspace && c.kind && classes[c.kind])}
+                    data-al-tip={c.tip}
+                    data-al-pingbox={pingDraw.cards.has(c.key) ? `card:${c.key}` : undefined}
+                    // bug 38 (1 Nov 2026): left-click goes there again (wormhole map / Thera view), like a
+                    // neighbour region's box; the right-click menu keeps the same item
+                    onClick={e => {
+                      if (moved.current || e.shiftKey) return; // the end of a drag / a blip try
+                      // a card for a k-space system that has a region map (public or from our wormhole map): that
+                      // map, with the same jump as clicking a neighbour region's box. The wormhole map is a
+                      // right-click row for the ones from our own map
+                      const r = c.kspace ? data?.systems[c.otherId]?.[2] : undefined;
+                      if (r != null && data?.layouts[String(r)]) {
+                        if (jumpEnd.current) return;
+                        endMyArea();
+                        setPing(null);
+                        rememberRegion(String(r));
+                        gateJump({ id: c.otherId, x: c.x, y: c.y }, null, c.key);
+                      } else if (c.fromHub)
+                        return; // a wormhole system behind a public hole: nothing to open
+                      else if (c.public && !hubOnWhMap(c)) goToHub(c.otherId, c, c.key);
+                      else goToWhMap(c);
                     }}
-                  />
-                  {/* bug 41 (1 Nov 2026): the real wormhole-map card fades in while it grows (bug 46: all of it) */}
-                  {grow?.key === c.key && grow.look && (
-                    <foreignObject
-                      x={x0}
-                      y={y0}
-                      width={cardW}
-                      height={cardH}
-                      style={{ opacity: Math.max(0, Math.min(1, grow.f)), pointerEvents: 'none' }}
-                    >
-                      {/* bug 46: an exact copy of the real card (border, fill, text, icons) */}
-                      <RealCardCopy look={grow.look} w={cardW} h={CARD_H} />
-                    </foreignObject>
-                  )}
-                  {/* on the route: the same red / blue border inside the edge as a k-space box (29 Oct 2026) */}
-                  {ROUTE_EDGE && routeDraw?.cards.has(c.key) && (
+                    // (was: no click — going back to the wormhole map is a right-click item, 29 Oct 2026): going back to the wormhole map is a right-click item (29 Oct 2026);
+                    // only the card's own system in the menu — the k-space part is on the k-space box itself (bug list)
+                    // 3 Dec 2026: the two route rows too, with the half system's own system as the destination
+                    onContextMenu={e =>
+                      openMenu(
+                        e,
+                        {
+                          id: c.otherId,
+                          name: c.fromHub
+                            ? c.kspace
+                              ? sysName(c.otherId)
+                              : c.bottom
+                            : c.public
+                              ? hubName(c.otherId)
+                              : sysName(c.otherId),
+                        },
+                        false,
+                        c.fromHub
+                          ? [
+                              nameItem(c.kspace ? sysName(c.otherId) : c.bottom),
+                              { label: 'From EVE Scout, not on our wormhole map', disabled: true },
+                            ]
+                          : c.public
+                            ? [
+                                ...(hubOnWhMap(c)
+                                  ? [
+                                      {
+                                        label: 'Go to wormhole map',
+                                        icon: PrimeIcons.SITEMAP,
+                                        command: () => goToWhMap(c),
+                                      },
+                                    ]
+                                  : []),
+                                {
+                                  label: `Go to ${hubName(c.otherId)}`,
+                                  icon: PrimeIcons.ARROW_CIRCLE_RIGHT,
+                                  command: () => goToHub(c.otherId, c, c.key),
+                                },
+                                { separator: true },
+                                nameItem(`${hubName(c.otherId)} (public hole)`, hubName(c.otherId)),
+                                {
+                                  label: hubOnWhMap(c) ? 'From EVE Scout' : 'From EVE Scout, not on our wormhole map',
+                                  disabled: true,
+                                },
+                              ]
+                            : [
+                                { label: 'Go to wormhole map', icon: PrimeIcons.SITEMAP, command: () => goToWhMap(c) },
+                                { separator: true },
+                                nameItem(sysName(c.otherId)),
+                              ],
+                        true,
+                        c.public ? [] : [...pingMenu({ id: c.otherId, name: sysName(c.otherId) }), ...removeRow(c)],
+                      )
+                    }
+                  >
+                    {Array.from({ length: ns }, (_, i) => {
+                      const a = ((i - (ns - 1) / 2) * 30 * Math.PI) / 180;
+                      const dx = vx * Math.cos(a) - vy * Math.sin(a);
+                      const dy = vx * Math.sin(a) + vy * Math.cos(a);
+                      return (
+                        <line key={i} className={classes.WhStub} x1={ex} y1={ey} x2={ex + dx * 20} y2={ey + dy * 20} />
+                      );
+                    })}
+                    {pingDraw.cards.has(c.key) && (
+                      <rect
+                        className={clsx(
+                          classes.PingOutline,
+                          pingDraw.rallyOnly.has(`card:${c.key}`) && classes.RallyOutline,
+                        )}
+                        x={x0 - 4}
+                        y={y0 - 4}
+                        width={cardW + 8}
+                        height={CARD_H + 8}
+                        rx={9}
+                      />
+                    )}
                     <rect
-                      className={clsx(
-                        classes.RouteLine,
-                        routeDraw.kind === 'red' ? classes.RouteRed : classes.RouteBlue,
-                      )}
-                      x={x0 + Math.min(3.5 * u, 4) / 2}
-                      y={y0 + Math.min(3.5 * u, 4) / 2}
-                      width={cardW - Math.min(3.5 * u, 4)}
-                      height={CARD_H - Math.min(3.5 * u, 4)}
-                      rx={Math.max(1, 5 - Math.min(3.5 * u, 4) / 2)}
-                      style={{ strokeWidth: Math.min(3.5 * u, 4) }}
-                    />
-                  )}
-                  {pingDraw.cards.has(c.key) && (
-                    <rect
-                      className={classes.PingStripes}
+                      className={c.kspace ? classes.Box : classes.WhBox}
                       x={x0}
                       y={y0}
                       width={cardW}
                       height={cardH}
                       rx={5}
-                      fill={
-                        pingDraw.rallyOnly.has(`card:${c.key}`)
-                          ? 'url(#alRegionRallyStripes)'
-                          : 'url(#alRegionPingStripes)'
-                      }
+                      style={{
+                        ...(c.kspace ? {} : { stroke: c.colour }),
+                        // bug 38: dashed = click to go there; solid once clicked (it widens into a full box)
+                        ...(grow?.key === c.key ? {} : { strokeDasharray: '7 4' }),
+                        // bug 41: the half card's own outline fades out as the real card's look fades in
+                        ...(grow?.key === c.key && grow.look ? { strokeOpacity: 1 - grow.f } : {}),
+                      }}
                     />
-                  )}
-                  <text
-                    className={c.kspace ? classes.Name : classes.WhClass}
-                    x={x0 + 7}
-                    y={y0 + 21 + TDY}
-                    style={{
-                      ...(c.kspace ? {} : { fill: c.colour }),
-                      // bug 46: the half card's own words fade out as the real card's copy fades in
-                      ...(grow?.key === c.key && grow.look ? { opacity: 1 - grow.f } : {}),
-                    }}
-                  >
-                    {c.top}
-                  </text>
-                  <text
-                    className={c.kspace && (!c.public || c.fromHub) ? classes.Sec : classes.WhName}
-                    x={x0 + 7}
-                    y={y0 + 41 + TDY}
-                    style={grow?.key === c.key && grow.look ? { opacity: 1 - grow.f } : undefined}
-                  >
-                    {c.bottom}
-                  </text>
-                  {(c.label || c.toHome) && (
-                    <text className={classes.WhHome} x={c.x} y={y0 - 4} textAnchor="middle">
-                      {c.label ?? 'To Home'}
+                    {/* bug 41 (1 Nov 2026): the real wormhole-map card fades in while it grows (bug 46: all of it) */}
+                    {grow?.key === c.key && grow.look && (
+                      <foreignObject
+                        x={x0}
+                        y={y0}
+                        width={cardW}
+                        height={cardH}
+                        style={{ opacity: Math.max(0, Math.min(1, grow.f)), pointerEvents: 'none' }}
+                      >
+                        {/* bug 46: an exact copy of the real card (border, fill, text, icons) */}
+                        <RealCardCopy look={grow.look} w={cardW} h={CARD_H} />
+                      </foreignObject>
+                    )}
+                    {/* on the route: the same red / blue border inside the edge as a k-space box (29 Oct 2026) */}
+                    {ROUTE_EDGE && routeDraw?.cards.has(c.key) && (
+                      <rect
+                        className={clsx(
+                          classes.RouteLine,
+                          routeDraw.kind === 'red' ? classes.RouteRed : classes.RouteBlue,
+                        )}
+                        x={x0 + Math.min(3.5 * u, 4) / 2}
+                        y={y0 + Math.min(3.5 * u, 4) / 2}
+                        width={cardW - Math.min(3.5 * u, 4)}
+                        height={CARD_H - Math.min(3.5 * u, 4)}
+                        rx={Math.max(1, 5 - Math.min(3.5 * u, 4) / 2)}
+                        style={{ strokeWidth: Math.min(3.5 * u, 4) }}
+                      />
+                    )}
+                    {pingDraw.cards.has(c.key) && (
+                      <rect
+                        className={classes.PingStripes}
+                        x={x0}
+                        y={y0}
+                        width={cardW}
+                        height={cardH}
+                        rx={5}
+                        fill={
+                          pingDraw.rallyOnly.has(`card:${c.key}`)
+                            ? 'url(#alRegionRallyStripes)'
+                            : 'url(#alRegionPingStripes)'
+                        }
+                      />
+                    )}
+                    <text
+                      className={c.kspace ? classes.Name : classes.WhClass}
+                      x={x0 + 7}
+                      y={y0 + 21 + TDY}
+                      style={{
+                        ...(c.kspace ? {} : { fill: c.colour }),
+                        // bug 46: the half card's own words fade out as the real card's copy fades in
+                        ...(grow?.key === c.key && grow.look ? { opacity: 1 - grow.f } : {}),
+                      }}
+                    >
+                      {c.top}
                     </text>
-                  )}
-                </g>
-              );
-            })}
-            <g className={classes.Dots}>
-              {dots.map(d => {
-                // half a circle, flat side just OUTSIDE the box's border, round side outwards (31 Oct 2026):
-                // moved out by half the border's thickness (normal 1.5, focus 4, route border routeW)
-                const r = footR;
-                const off = footOff(d.id);
-                const fx = d.x + d.nx * off;
-                const fy = d.y + d.ny * off;
-                const px = -d.ny * r;
-                const py = d.nx * r;
-                return <path key={d.key} d={`M ${fx + px} ${fy + py} A ${r} ${r} 0 0 0 ${fx - px} ${fy - py} Z`} />;
+                    <text
+                      className={c.kspace && (!c.public || c.fromHub) ? classes.Sec : classes.WhName}
+                      x={x0 + 7}
+                      y={y0 + 41 + TDY}
+                      style={grow?.key === c.key && grow.look ? { opacity: 1 - grow.f } : undefined}
+                    >
+                      {c.bottom}
+                    </text>
+                    {(c.label || c.toHome) && (
+                      <text className={classes.WhHome} x={c.x} y={y0 - 4} textAnchor="middle">
+                        {c.label ?? 'To Home'}
+                      </text>
+                    )}
+                  </g>
+                );
               })}
-            </g>
-            {/* bubbles and 'eyes' on both ends of the short wormhole line to a half system: the same ones as on the
+              <g className={classes.Dots}>
+                {dots.map(d => {
+                  // half a circle, flat side just OUTSIDE the box's border, round side outwards (31 Oct 2026):
+                  // moved out by half the border's thickness (normal 1.5, focus 4, route border routeW)
+                  const r = footR;
+                  const off = footOff(d.id);
+                  const fx = d.x + d.nx * off;
+                  const fy = d.y + d.ny * off;
+                  const px = -d.ny * r;
+                  const py = d.nx * r;
+                  return <path key={d.key} d={`M ${fx + px} ${fy + py} A ${r} ${r} 0 0 0 ${fx - px} ${fy - py} Z`} />;
+                })}
+              </g>
+              {/* bubbles and 'eyes' on both ends of the short wormhole line to a half system: the same ones as on the
                 wormhole map */}
-            <AllianceRegionEnds
-              cards={whCards
-                .filter(c => !c.public)
-                .map(c => ({
-                  key: c.key,
-                  kId: c.k.id,
-                  otherId: c.otherId,
-                  kName: c.k.name,
-                  otherName: sysName(c.otherId),
-                  pts: bends.get(`whl${c.key}`)?.pts ?? [c.k, c],
-                  kBox: boxOf(c.k),
-                  cardBox: cardBoxOf(c),
-                }))}
-              gates={links.flatMap(l => {
-                const fa = dotBy.get(`${l.a.id}>${l.b.id}`);
-                const fb = dotBy.get(`${l.b.id}>${l.a.id}`);
-                if (!fa || !fb) return [];
-                const end = (n: RNode, o: RNode, at: typeof fa, far: typeof fa) => ({
-                  a: l.a.id,
-                  b: l.b.id,
-                  sys: n.id,
-                  name: n.name,
-                  other: o.name,
-                  at,
-                  far,
-                  own: boxOf(n),
-                  bubbleOk: bubbleOk(SOLAR_SYSTEM_CLASS_IDS[secKind(n.sec)]),
-                });
-                return [end(l.a, l.b, fa, fb), end(l.b, l.a, fb, fa)];
+              <AllianceRegionEnds
+                cards={whCards
+                  .filter(c => !c.public)
+                  .map(c => ({
+                    key: c.key,
+                    kId: c.k.id,
+                    otherId: c.otherId,
+                    kName: c.k.name,
+                    otherName: sysName(c.otherId),
+                    pts: bends.get(`whl${c.key}`)?.pts ?? [c.k, c],
+                    kBox: boxOf(c.k),
+                    cardBox: cardBoxOf(c),
+                  }))}
+                gates={links.flatMap(l => {
+                  const fa = dotBy.get(`${l.a.id}>${l.b.id}`);
+                  const fb = dotBy.get(`${l.b.id}>${l.a.id}`);
+                  if (!fa || !fb) return [];
+                  const end = (n: RNode, o: RNode, at: typeof fa, far: typeof fa) => ({
+                    a: l.a.id,
+                    b: l.b.id,
+                    sys: n.id,
+                    name: n.name,
+                    other: o.name,
+                    at,
+                    far,
+                    own: boxOf(n),
+                    bubbleOk: bubbleOk(SOLAR_SYSTEM_CLASS_IDS[secKind(n.sec)]),
+                  });
+                  return [end(l.a, l.b, fa, fb), end(l.b, l.a, fb, fa)];
+                })}
+                boxes={[...nodes.map(boxOf), ...whCards.map(cardBoxOf)]}
+                lines={[
+                  ...links.map(l => bends.get(`${l.a.id}-${l.b.id}`)?.pts ?? [l.a, l.b]),
+                  ...whCards.map(c => bends.get(`whl${c.key}`)?.pts ?? [c.k, c]),
+                ].flatMap(pts =>
+                  pts.slice(1).map((q, i): [number, number, number, number] => [pts[i].x, pts[i].y, q.x, q.y]),
+                )}
+                conns={mapConns}
+                characters={characters}
+                userCharacters={userCharacters}
+                mainCharacterEveId={mainCharacterEveId}
+                classOf={id =>
+                  (mapSystems ?? []).find(s => String(s.id) === id)?.system_static_info?.system_class ??
+                  getSystemStaticInfo(id)?.system_class
+                }
+                outCommand={outCommand}
+                openMenu={(e, items) => openMenu(e, { id: '', name: '' }, false, items, true)}
+              />
+              {/* blips (job R): number(s) on the box corner + the pilot's name under the box, on top of everything */}
+              {nodes.map(n => {
+                const b = blips.bySystem.get(n.id);
+                if (!b) return null;
+                const names = [...new Set(b.items.map(it => it.name))];
+                return (
+                  <g
+                    key={`blipn${n.id}`}
+                    className={clsx(classes.Blip, b.fading && classes.BlipFade)}
+                    transform={`translate(${n.x},${n.y})`}
+                  >
+                    {b.items.map((it, i) => (
+                      <g key={it.key} transform={`translate(${drawW(n) / 2 - i * 24},${-drawH(n) / 2})`}>
+                        {it.num && <circle className={classes.BlipNum} r={11} />}
+                        {it.num && (
+                          <text className={classes.BlipNumText} textAnchor="middle" dy={4.5}>
+                            {it.n}
+                          </text>
+                        )}
+                        {blipSecsText(it) && (
+                          <text className={classes.BlipSecs} textAnchor="middle" y={it.num ? -15 : 4.5}>
+                            {blipSecsText(it)}
+                          </text>
+                        )}
+                      </g>
+                    ))}
+                    {names.map((nm, i) => (
+                      <text key={nm} className={classes.BlipName} textAnchor="middle" y={drawH(n) / 2 + 26 + i * 13}>
+                        {nm}
+                      </text>
+                    ))}
+                  </g>
+                );
               })}
-              boxes={[...nodes.map(boxOf), ...whCards.map(cardBoxOf)]}
-              lines={[
-                ...links.map(l => bends.get(`${l.a.id}-${l.b.id}`)?.pts ?? [l.a, l.b]),
-                ...whCards.map(c => bends.get(`whl${c.key}`)?.pts ?? [c.k, c]),
-              ].flatMap(pts =>
-                pts.slice(1).map((q, i): [number, number, number, number] => [pts[i].x, pts[i].y, q.x, q.y]),
-              )}
-              conns={mapConns}
-              characters={characters}
-              userCharacters={userCharacters}
-              mainCharacterEveId={mainCharacterEveId}
-              classOf={id =>
-                (mapSystems ?? []).find(s => String(s.id) === id)?.system_static_info?.system_class ??
-                getSystemStaticInfo(id)?.system_class
-              }
-              outCommand={outCommand}
-              openMenu={(e, items) => openMenu(e, { id: '', name: '' }, false, items, true)}
-            />
-            {/* blips (job R): number(s) on the box corner + the pilot's name under the box, on top of everything */}
-            {nodes.map(n => {
-              const b = blips.bySystem.get(n.id);
-              if (!b) return null;
-              const names = [...new Set(b.items.map(it => it.name))];
-              return (
-                <g
-                  key={`blipn${n.id}`}
-                  className={clsx(classes.Blip, b.fading && classes.BlipFade)}
-                  transform={`translate(${n.x},${n.y})`}
-                >
-                  {b.items.map((it, i) => (
-                    <g key={it.key} transform={`translate(${drawW(n) / 2 - i * 24},${-drawH(n) / 2})`}>
-                      {it.num && <circle className={classes.BlipNum} r={11} />}
-                      {it.num && (
-                        <text className={classes.BlipNumText} textAnchor="middle" dy={4.5}>
-                          {it.n}
-                        </text>
+              {/* region map pings: the wormhole map's rally look (rings shrinking onto the spot, label box, dotted line) */}
+              {pingDraw.marks.map((m, mi) => {
+                const R = (m.gate ? 70 : m.own.startsWith('card:') ? 90 : 110) * u;
+                const lab = pingLabelOf(m);
+                const at = pingLabels.get(m.key);
+                return (
+                  <g key={`pm${m.key}`} className={clsx(classes.PingMark, isRally(m.p) && classes.RallyMark)}>
+                    {/* job T (29 Oct 2026): the rings are hidden over every OTHER system box and half wormhole card,
+                      so they never cover a neighbour's text; over the pinged box itself they stay on top */}
+                    <mask
+                      id={`alRegionPingMask${mi}`}
+                      maskUnits="userSpaceOnUse"
+                      x={-1e6}
+                      y={-1e6}
+                      width={2e6}
+                      height={2e6}
+                    >
+                      <rect x={-1e6} y={-1e6} width={2e6} height={2e6} fill="white" />
+                      {nodes.map(o =>
+                        o.id === m.own ? null : (
+                          <rect
+                            key={o.id}
+                            x={o.x - drawW(o) / 2 - 1}
+                            y={o.y - drawH(o) / 2 - 1}
+                            width={drawW(o) + 2}
+                            height={drawH(o) + 2}
+                            rx={6}
+                            fill="black"
+                          />
+                        ),
                       )}
-                      {blipSecsText(it) && (
-                        <text className={classes.BlipSecs} textAnchor="middle" y={it.num ? -15 : 4.5}>
-                          {blipSecsText(it)}
-                        </text>
+                      {pingTextRects.map(([x, y, w, h], ti) => (
+                        <rect key={`t${ti}`} x={x - 2} y={y - 1} width={w + 4} height={h + 2} rx={3} fill="black" />
+                      ))}
+                      {whCards.map(c =>
+                        m.own === `card:${c.key}` ? null : (
+                          <rect
+                            key={`c${c.key}`}
+                            x={c.x - CARD_W / 2 - 1}
+                            y={c.y - CARD_H / 2 - 1}
+                            width={CARD_W + 2}
+                            height={CARD_H + 2}
+                            rx={6}
+                            fill="black"
+                          />
+                        ),
                       )}
+                    </mask>
+                    <g mask={`url(#alRegionPingMask${mi})`}>
+                      {[0, 1, 2, 3].map(i => (
+                        <circle
+                          key={i}
+                          className={classes.PingRingAnim}
+                          style={{ animationDelay: `${-i * 0.6}s` }}
+                          cx={m.sx}
+                          cy={m.sy}
+                          r={R}
+                          strokeWidth={7 * u}
+                        />
+                      ))}
+                    </g>
+                    {m.gate && (
+                      <circle className={classes.PingCentre} cx={m.sx} cy={m.sy} r={9 * u} strokeWidth={3 * u} />
+                    )}
+                    {at && (
+                      <>
+                        <line
+                          className={classes.PingLeadUnder}
+                          x1={at.lx0}
+                          y1={at.ly0}
+                          x2={at.lx1}
+                          y2={at.ly1}
+                          strokeWidth={2.6 * u}
+                        />
+                        <line
+                          className={classes.PingLead}
+                          x1={at.lx0}
+                          y1={at.ly0}
+                          x2={at.lx1}
+                          y2={at.ly1}
+                          strokeWidth={2.6 * u}
+                          strokeDasharray={`${6 * u} ${5 * u}`}
+                        />
+                        <g transform={`translate(${at.cx},${at.cy}) scale(${u})`}>
+                          <rect
+                            className={classes.PingLabelBox}
+                            x={-lab.w / 2}
+                            y={-lab.h / 2}
+                            width={lab.w}
+                            height={lab.h}
+                            rx={10}
+                          />
+                          {lab.rows.map((row, ri) => (
+                            <text
+                              key={ri}
+                              className={ri === 0 ? classes.PingMsg : classes.PingIn}
+                              x={0}
+                              y={-lab.h / 2 + 20 + ri * 19}
+                              textAnchor="middle"
+                            >
+                              {row.map((part, pi) =>
+                                part.link ? (
+                                  <tspan
+                                    key={pi}
+                                    className={classes.PingLink}
+                                    data-al-tip={`Sets ${part.t} as your destination in EVE`}
+                                    onPointerDown={e => e.stopPropagation()}
+                                    onClick={e => setDestFromPing(e, part.link!)}
+                                  >
+                                    {part.t}
+                                  </tspan>
+                                ) : part.col || part.num ? (
+                                  <tspan
+                                    key={pi}
+                                    className={part.num ? classes.PingWhNum : undefined}
+                                    style={part.col ? { fill: part.col } : undefined}
+                                  >
+                                    {part.t}
+                                  </tspan>
+                                ) : (
+                                  <Fragment key={pi}>{part.t}</Fragment>
+                                ),
+                              )}
+                            </text>
+                          ))}
+                          <text className={classes.PingSub} x={0} y={lab.h / 2 - 9} textAnchor="middle">
+                            <tspan className={classes.PingWho}>{pingWho(m.p)}</tspan>, {rp.age(m.p)}, {rp.left(m.p)}
+                          </text>
+                        </g>
+                      </>
+                    )}
+                  </g>
+                );
+              })}
+              {ping &&
+                nodes
+                  // bug 124: the system that keeps its orange crosshair draws it below instead (no fade)
+                  .filter(m => ping.ids.includes(m.id))
+                  .map(n => (
+                    <g key={`${ping.seq}-${n.id}`} className={classes.Ping} transform={`translate(${n.x},${n.y})`}>
+                      <PingBoxShape w={W} h={H} gap={ORANGE_GAP} len={ORANGE_ARM} />
                     </g>
                   ))}
-                  {names.map((nm, i) => (
-                    <text key={nm} className={classes.BlipName} textAnchor="middle" y={drawH(n) / 2 + 26 + i * 13}>
-                      {nm}
-                    </text>
+              {stay &&
+                !layoutEditing &&
+                nodes
+                  .filter(m => m.id === stay.id && !m.outside)
+                  .map(n => (
+                    <g
+                      key={`stay-${stay.seq}`}
+                      className={clsx(classes.Ping, classes.PickMark)}
+                      transform={`translate(${n.x},${n.y})`}
+                      // 25 Nov 2026: the crosshair's thickness and see-through settings apply to this outline too
+                      opacity={1 - followAp.followSeeThru / 100}
+                    >
+                      // the picked system: only the box of the crosshair stays, thin, without arms
+                      <rect
+                        x={-W / 2 - ORANGE_GAP}
+                        y={-H / 2 - ORANGE_GAP}
+                        width={W + 2 * ORANGE_GAP}
+                        height={H + 2 * ORANGE_GAP}
+                        rx={5 + ORANGE_GAP}
+                        style={{ strokeWidth: followAp.followThick }}
+                      />
+                    </g>
                   ))}
-                </g>
-              );
-            })}
-            {/* region map pings: the wormhole map's rally look (rings shrinking onto the spot, label box, dotted line) */}
-            {pingDraw.marks.map((m, mi) => {
-              const R = (m.gate ? 70 : m.own.startsWith('card:') ? 90 : 110) * u;
-              const lab = pingLabelOf(m);
-              const at = pingLabels.get(m.key);
-              return (
-                <g key={`pm${m.key}`} className={clsx(classes.PingMark, isRally(m.p) && classes.RallyMark)}>
-                  {/* job T (29 Oct 2026): the rings are hidden over every OTHER system box and half wormhole card,
-                      so they never cover a neighbour's text; over the pinged box itself they stay on top */}
-                  <mask
-                    id={`alRegionPingMask${mi}`}
-                    maskUnits="userSpaceOnUse"
-                    x={-1e6}
-                    y={-1e6}
-                    width={2e6}
-                    height={2e6}
-                  >
-                    <rect x={-1e6} y={-1e6} width={2e6} height={2e6} fill="white" />
-                    {nodes.map(o =>
-                      o.id === m.own ? null : (
-                        <rect
-                          key={o.id}
-                          x={o.x - drawW(o) / 2 - 1}
-                          y={o.y - drawH(o) / 2 - 1}
-                          width={drawW(o) + 2}
-                          height={drawH(o) + 2}
-                          rx={6}
-                          fill="black"
-                        />
-                      ),
-                    )}
-                    {pingTextRects.map(([x, y, w, h], ti) => (
-                      <rect key={`t${ti}`} x={x - 2} y={y - 1} width={w + 4} height={h + 2} rx={3} fill="black" />
-                    ))}
-                    {whCards.map(c =>
-                      m.own === `card:${c.key}` ? null : (
-                        <rect
-                          key={`c${c.key}`}
-                          x={c.x - CARD_W / 2 - 1}
-                          y={c.y - CARD_H / 2 - 1}
-                          width={CARD_W + 2}
-                          height={CARD_H + 2}
-                          rx={6}
-                          fill="black"
-                        />
-                      ),
-                    )}
-                  </mask>
-                  <g mask={`url(#alRegionPingMask${mi})`}>
-                    {[0, 1, 2, 3].map(i => (
-                      <circle
-                        key={i}
-                        className={classes.PingRingAnim}
-                        style={{ animationDelay: `${-i * 0.6}s` }}
-                        cx={m.sx}
-                        cy={m.sy}
-                        r={R}
-                        strokeWidth={7 * u}
-                      />
-                    ))}
-                  </g>
-                  {m.gate && (
-                    <circle className={classes.PingCentre} cx={m.sx} cy={m.sy} r={9 * u} strokeWidth={3 * u} />
-                  )}
-                  {at && (
-                    <>
-                      <line
-                        className={classes.PingLeadUnder}
-                        x1={at.lx0}
-                        y1={at.ly0}
-                        x2={at.lx1}
-                        y2={at.ly1}
-                        strokeWidth={2.6 * u}
-                      />
-                      <line
-                        className={classes.PingLead}
-                        x1={at.lx0}
-                        y1={at.ly0}
-                        x2={at.lx1}
-                        y2={at.ly1}
-                        strokeWidth={2.6 * u}
-                        strokeDasharray={`${6 * u} ${5 * u}`}
-                      />
-                      <g transform={`translate(${at.cx},${at.cy}) scale(${u})`}>
-                        <rect
-                          className={classes.PingLabelBox}
-                          x={-lab.w / 2}
-                          y={-lab.h / 2}
-                          width={lab.w}
-                          height={lab.h}
-                          rx={10}
-                        />
-                        {lab.rows.map((row, ri) => (
-                          <text
-                            key={ri}
-                            className={ri === 0 ? classes.PingMsg : classes.PingIn}
-                            x={0}
-                            y={-lab.h / 2 + 20 + ri * 19}
-                            textAnchor="middle"
-                          >
-                            {row.map((part, pi) =>
-                              part.link ? (
-                                <tspan
-                                  key={pi}
-                                  className={classes.PingLink}
-                                  data-al-tip={`Sets ${part.t} as your destination in EVE`}
-                                  onPointerDown={e => e.stopPropagation()}
-                                  onClick={e => setDestFromPing(e, part.link!)}
-                                >
-                                  {part.t}
-                                </tspan>
-                              ) : part.col || part.num ? (
-                                <tspan
-                                  key={pi}
-                                  className={part.num ? classes.PingWhNum : undefined}
-                                  style={part.col ? { fill: part.col } : undefined}
-                                >
-                                  {part.t}
-                                </tspan>
-                              ) : (
-                                <Fragment key={pi}>{part.t}</Fragment>
-                              ),
-                            )}
-                          </text>
-                        ))}
-                        <text className={classes.PingSub} x={0} y={lab.h / 2 - 9} textAnchor="middle">
-                          <tspan className={classes.PingWho}>{pingWho(m.p)}</tspan>, {rp.age(m.p)}, {rp.left(m.p)}
-                        </text>
-                      </g>
-                    </>
-                  )}
-                </g>
-              );
-            })}
-            {ping &&
-              nodes
-                // bug 124: the system that keeps its orange crosshair draws it below instead (no fade)
-                .filter(m => ping.ids.includes(m.id))
-                .map(n => (
-                  <g key={`${ping.seq}-${n.id}`} className={classes.Ping} transform={`translate(${n.x},${n.y})`}>
-                    <PingBoxShape w={W} h={H} gap={ORANGE_GAP} len={ORANGE_ARM} />
-                  </g>
-                ))}
-            {stay &&
-              !layoutEditing &&
-              nodes
-                .filter(m => m.id === stay.id && !m.outside)
-                .map(n => (
-                  <g
-                    key={`stay-${stay.seq}`}
-                    className={clsx(classes.Ping, classes.PickMark)}
-                    transform={`translate(${n.x},${n.y})`}
-                    // 25 Nov 2026: the crosshair's thickness and see-through settings apply to this outline too
-                    opacity={1 - followAp.followSeeThru / 100}
-                  >
-                    // the picked system: only the box of the crosshair stays, thin, without arms
-                    <rect
-                      x={-W / 2 - ORANGE_GAP}
-                      y={-H / 2 - ORANGE_GAP}
-                      width={W + 2 * ORANGE_GAP}
-                      height={H + 2 * ORANGE_GAP}
-                      rx={5 + ORANGE_GAP}
-                      style={{ strokeWidth: followAp.followThick }}
-                    />
-                  </g>
-                ))}
-            {/* bug 64 (2 Nov 2026): the focused system gets four thin, short purple arms pointing at it
+              {/* bug 64 (2 Nov 2026): the focused system gets four thin, short purple arms pointing at it
                 (instead of the thick purple outline, which got lost among the other borders); hidden while a
                 crosshair is shrinking onto that same system */}
-            {outline &&
-              !layoutEditing && // not in the layout editor (8 Nov 2026)
-              (purpleId ?? purpleFade) &&
-              !ping?.ids.includes(purpleId ?? purpleFade ?? '') &&
-              nodes
-                .filter(m => m.id === (purpleId ?? purpleFade) && !m.outside)
-                .map(n => {
-                  const bx = boxOf(n);
-                  // a thin box just outside the widest Additional Info band (+ the crosshair gap), the arms
-                  // start from it (3 Nov 2026)
-                  // 25 Nov 2026: the same thin, see-through crosshair as on the wormhole map, with the same
-                  // Appearance settings (thickness, colour, see-through, gap, leg length)
-                  const fu = (2 * bx.hh) / 50;
-                  const gap = BAND_MAX + followAp.followGap * fu;
-                  const len = followAp.followLegs * fu; // arm length
-                  const fcol =
-                    Math.round(followAp.followCol) > 0 ? FOLLOW_COLOURS[Math.round(followAp.followCol)]?.c : undefined;
-                  const fline = fcol
-                    ? { strokeWidth: followAp.followThick, stroke: fcol }
-                    : { strokeWidth: followAp.followThick };
-                  const fr = Math.min(bx.hw + gap, bx.hh + gap, 5 + gap); // the box's rounded corner
-                  return (
-                    <g key={`focus-${n.id}`} className={clsx(!purpleId && classes.FocusFade)}>
-                      <g className={classes.FocusMark} opacity={1 - followAp.followSeeThru / 100}>
-                        <rect
-                          x={bx.x - bx.hw - gap}
-                          y={bx.y - bx.hh - gap}
-                          width={2 * (bx.hw + gap)}
-                          height={2 * (bx.hh + gap)}
-                          rx={fr}
-                          style={fline}
-                        />
-                        {/* bug 100: four arms turned 45 degrees: each lies on the straight line from the middle of the box
+              {outline &&
+                !layoutEditing && // not in the layout editor (8 Nov 2026)
+                (purpleId ?? purpleFade) &&
+                !ping?.ids.includes(purpleId ?? purpleFade ?? '') &&
+                nodes
+                  .filter(m => m.id === (purpleId ?? purpleFade) && !m.outside)
+                  .map(n => {
+                    const bx = boxOf(n);
+                    // a thin box just outside the widest Additional Info band (+ the crosshair gap), the arms
+                    // start from it (3 Nov 2026)
+                    // 25 Nov 2026: the same thin, see-through crosshair as on the wormhole map, with the same
+                    // Appearance settings (thickness, colour, see-through, gap, leg length)
+                    const fu = (2 * bx.hh) / 50;
+                    const gap = BAND_MAX + followAp.followGap * fu;
+                    const len = followAp.followLegs * fu; // arm length
+                    const fcol =
+                      Math.round(followAp.followCol) > 0
+                        ? FOLLOW_COLOURS[Math.round(followAp.followCol)]?.c
+                        : undefined;
+                    const fline = fcol
+                      ? { strokeWidth: followAp.followThick, stroke: fcol }
+                      : { strokeWidth: followAp.followThick };
+                    const fr = Math.min(bx.hw + gap, bx.hh + gap, 5 + gap); // the box's rounded corner
+                    return (
+                      <g key={`focus-${n.id}`} className={clsx(!purpleId && classes.FocusFade)}>
+                        <g className={classes.FocusMark} opacity={1 - followAp.followSeeThru / 100}>
+                          <rect
+                            x={bx.x - bx.hw - gap}
+                            y={bx.y - bx.hh - gap}
+                            width={2 * (bx.hw + gap)}
+                            height={2 * (bx.hh + gap)}
+                            rx={fr}
+                            style={fline}
+                          />
+                          {/* bug 100: four arms turned 45 degrees: each lies on the straight line from the middle of the box
                           through its corner and points at the middle, so they don't cover the connection lines
                           that leave the box sideways, up or down */}
-                        {[
-                          [-1, -1],
-                          [1, -1],
-                          [-1, 1],
-                          [1, 1],
-                        ].map(([sx, sy]) => {
-                          const a = bx.hw + gap;
-                          const b = bx.hh + gap;
-                          const r = fr;
-                          // where the line from the middle to the corner meets the rounded corner (larger root)
-                          const qa = a * a + b * b;
-                          const qb = a * (a - r) + b * (b - r);
-                          const qc = (a - r) * (a - r) + (b - r) * (b - r) - r * r;
-                          const t = (qb + Math.sqrt(Math.max(0, qb * qb - qa * qc))) / qa;
-                          const L = Math.sqrt(qa);
-                          const ux = (sx * a) / L;
-                          const uy = (sy * b) / L;
-                          const x1 = bx.x + sx * a * t;
-                          const y1 = bx.y + sy * b * t;
-                          return len > 0 ? (
-                            <line
-                              key={`${sx}${sy}`}
-                              x1={x1}
-                              y1={y1}
-                              x2={x1 + ux * len}
-                              y2={y1 + uy * len}
-                              style={fline}
-                            />
-                          ) : null;
-                        })}
+                          {[
+                            [-1, -1],
+                            [1, -1],
+                            [-1, 1],
+                            [1, 1],
+                          ].map(([sx, sy]) => {
+                            const a = bx.hw + gap;
+                            const b = bx.hh + gap;
+                            const r = fr;
+                            // where the line from the middle to the corner meets the rounded corner (larger root)
+                            const qa = a * a + b * b;
+                            const qb = a * (a - r) + b * (b - r);
+                            const qc = (a - r) * (a - r) + (b - r) * (b - r) - r * r;
+                            const t = (qb + Math.sqrt(Math.max(0, qb * qb - qa * qc))) / qa;
+                            const L = Math.sqrt(qa);
+                            const ux = (sx * a) / L;
+                            const uy = (sy * b) / L;
+                            const x1 = bx.x + sx * a * t;
+                            const y1 = bx.y + sy * b * t;
+                            return len > 0 ? (
+                              <line
+                                key={`${sx}${sy}`}
+                                x1={x1}
+                                y1={y1}
+                                x2={x1 + ux * len}
+                                y2={y1 + uy * len}
+                                style={fline}
+                              />
+                            ) : null;
+                          })}
+                        </g>
                       </g>
-                    </g>
-                  );
-                })}
-          </g>
-        </svg>
+                    );
+                  })}
+            </g>
+          </svg>
+        </div>
       )}
       {/* blips (job R): while Shift is held — crosshair pointer + this note under the centred controls */}
       {data && shiftHeld && (

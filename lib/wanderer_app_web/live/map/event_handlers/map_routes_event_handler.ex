@@ -260,6 +260,8 @@ defmodule WandererAppWeb.MapRoutesEventHandler do
   # wormhole-exit cards. Safest route over STARGATES ONLY (avoid_wormholes: the chain is not used, so the number
   # is "from this exit by gates"), with Wanderer's own route-service helper. Several systems in one request.
   # Reply: %{hub_jumps: %{"<system id>" => %{"<hub id>" => jumps}}} — a hub with no route is left out.
+  # Also hub_danger: %{"<system id>" => %{"<hub id>" => [low-sec systems, null-sec systems]}} on that route
+  # (the start system is not counted; system class 8 = low-sec, 9 = null-sec).
   @alliance_trade_hubs [30_000_142, 30_002_187, 30_002_659, 30_002_510, 30_002_053]
 
   def handle_ui_event(
@@ -280,7 +282,24 @@ defmodule WandererAppWeb.MapRoutesEventHandler do
         fn id ->
           # a failure for one system must not stop the others (tasks are linked to this process)
           try do
-            {:ok, %{routes: routes}} = WandererApp.Map.Routes.find(map_id, hubs, id, settings, false)
+            {:ok, %{routes: routes, systems_static_data: static}} =
+              WandererApp.Map.Routes.find(map_id, hubs, id, settings, false)
+
+            class_of =
+              static
+              |> Enum.reject(&is_nil/1)
+              |> Map.new(fn s -> {s.solar_system_id, s.system_class} end)
+
+            danger =
+              routes
+              |> Enum.flat_map(fn
+                %{destination: dest, has_connection: true, systems: s} ->
+                  [{"#{dest}", [Enum.count(s, &(class_of[&1] == 8)), Enum.count(s, &(class_of[&1] == 9))]}]
+
+                _ ->
+                  []
+              end)
+              |> Map.new()
 
             jumps =
               routes
@@ -292,7 +311,7 @@ defmodule WandererAppWeb.MapRoutesEventHandler do
 
             # a hub system itself: 0 jumps to its own hub
             jumps = if id in hubs, do: Map.put(jumps, id, 0), else: jumps
-            {id, jumps}
+            {id, jumps, danger}
           rescue
             e ->
               Logger.error("[AllianceHubs] could not get hub jumps for #{id}: #{inspect(e)}")
@@ -304,12 +323,14 @@ defmodule WandererAppWeb.MapRoutesEventHandler do
         on_timeout: :kill_task
       )
       |> Enum.flat_map(fn
-        {:ok, {id, jumps}} -> [{id, jumps}]
+        {:ok, {id, jumps, danger}} -> [{id, jumps, danger}]
         _ -> []
       end)
-      |> Map.new()
 
-    {:reply, %{hub_jumps: hub_jumps}, socket}
+    hub_danger = hub_jumps |> Map.new(fn {id, _jumps, danger} -> {id, danger} end)
+    hub_jumps = hub_jumps |> Map.new(fn {id, jumps, _danger} -> {id, jumps} end)
+
+    {:reply, %{hub_jumps: hub_jumps, hub_danger: hub_danger}, socket}
   rescue
     e ->
       Logger.error("[AllianceHubs] could not get hub jumps: #{inspect(e)}")

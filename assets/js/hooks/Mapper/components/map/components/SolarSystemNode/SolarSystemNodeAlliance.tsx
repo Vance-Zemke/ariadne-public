@@ -1,6 +1,6 @@
 // Alliance Map theme — system box styled like a private EVE Dashboard map.
 // Based on Wanderer's SolarSystemNodeTheme.tsx (Wanderer, MIT licence, (c) Wanderer Industries).
-import { memo, ReactNode, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { Fragment, memo, ReactNode, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useMapRootState } from '@/hooks/Mapper/mapRootProvider'; // Alliance Map: effect hover text
 import { getSystemStaticInfo } from '@/hooks/Mapper/mapRootProvider/hooks/useLoadSystemStatic';
 import { MapSolarSystemType } from '../../map.types';
@@ -12,7 +12,7 @@ import { useSolarSystemNode } from '../../hooks';
 import { RoutePinIcon, useRouteEndId, useWaypointNumbers } from '../AllianceRegionMap/allianceStops'; // Alliance Map: route pins (9 Dec 2026)
 import { useAllianceKillsLastHour } from '../AllianceKills/allianceKillsLastHour'; // Alliance Map: own 1-hour kill count (job O)
 import { AllianceKillsHover } from '../AllianceKills/AllianceKillsHover'; // Alliance Map: Wanderer's kill list on hover
-import { HUB_MAX_JUMPS, useAllianceHubJumps } from '../AllianceHubs/allianceHubJumps'; // Alliance Map: trade-hub jumps (job M)
+import { HUB_MAX_JUMPS, hubParts, hubTipLines, useAllianceHubJumps } from '../AllianceHubs/allianceHubJumps'; // Alliance Map: trade-hub jumps (job M)
 import {
   shortCount,
   sovLabel,
@@ -172,9 +172,19 @@ const StructureRow = ({
       {hubLine && (
         <span
           className={classes.Hubs}
-          data-al-tip={`Jumps to the nearest trade hubs\n<g>Safest gate route, hubs within ${HUB_MAX_JUMPS} jumps only</g>`}
+          data-al-tip={`Jumps to the nearest trade hubs\n${hubTipLines(hubParts(hubLine))}\n<g>Safest gate route, hubs within ${HUB_MAX_JUMPS} jumps only</g>`}
         >
-          {hubLine}
+          {hubParts(hubLine).map((p, i, all) => (
+            <Fragment key={p.name}>
+              <span className={classes.HubName}>{p.name}</span>
+              <span className={classes.HubNum}>
+                {` ${p.jumps}J`}
+                {p.ls > 0 && <span className={classes.stcL}>{` ${p.ls}LS`}</span>}
+                {p.ns > 0 && <span className={classes.stcN}>{` ${p.ns}NS`}</span>}
+                {i < all.length - 1 && ', '}
+              </span>
+            </Fragment>
+          ))}
         </span>
       )}
       {/* the people icon (local pilot count) sits in the card's bottom-right corner (2 Nov 2026) */}

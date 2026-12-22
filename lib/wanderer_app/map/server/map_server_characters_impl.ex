@@ -955,6 +955,11 @@ defmodule WandererApp.Map.Server.CharactersImpl do
         location.solar_system_id
       )
 
+    # Alliance Map theme: a jump drive jump to a cyno is not a wormhole - no system, no connection (never raises)
+    # (asked on every move, so that it knows where each character last left from)
+    al_jump_drive = WandererApp.Server.AllianceJumpDrive.jump?(map_id, character_id, old_location, location)
+    is_valid = is_valid and not al_jump_drive
+
     Logger.debug(
       "[CharacterTracking] update_location: map=#{map_id}, " <>
         "from=#{old_location.solar_system_id}, to=#{location.solar_system_id}, " <>

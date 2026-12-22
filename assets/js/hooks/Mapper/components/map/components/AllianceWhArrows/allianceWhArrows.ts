@@ -22,6 +22,9 @@ let sides: Record<string, string> = {};
 // "<system>|<leads to>" → the wormhole type seen at that end when it is not K162 (for the Roll assistant: the hole's mass)
 let whTypes: Record<string, string> = {};
 export const getWhType = (a: number | string, b: number | string) => whTypes[`${a}|${b}`] ?? whTypes[`${b}|${a}`] ?? '';
+// WH prediction: what the end in `system` of its wormhole to `leadsTo` shows ('k', 't' or '')
+export const getWhSide = (system: number | string, leadsTo: number | string) => sides[`${system}|${leadsTo}`] ?? '';
+export const useWhSides = () => useSyncExternalStore(subscribe, () => sides);
 const subs = new Set<() => void>();
 const subscribe = (f: () => void) => {
   subs.add(f);
@@ -47,6 +50,8 @@ export const setWhEnds = (rows?: EndRow[] | null) => {
       types[key] = type;
     }
   }
+  // a type corrected to another type (H296 to C248) is a change too: "Looking for" reads the types
+  const sameTypes = JSON.stringify(types) === JSON.stringify(whTypes);
   whTypes = types;
   const next: Record<string, string> = {};
   Object.keys(seen)
@@ -56,7 +61,7 @@ export const setWhEnds = (rows?: EndRow[] | null) => {
       next[key] = k === t ? '' : k ? 'k' : 't';
     });
   const sameCodes = JSON.stringify(codes) === JSON.stringify(sigCodes);
-  if (JSON.stringify(next) === JSON.stringify(sides) && sameCodes) return;
+  if (JSON.stringify(next) === JSON.stringify(sides) && sameCodes && sameTypes) return;
   sides = next;
   if (!sameCodes) sigCodes = codes;
   subs.forEach(f => f());

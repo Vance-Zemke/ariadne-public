@@ -9,6 +9,7 @@ import { isUndoRestoredPair, setUndoMapState } from './allianceUndoMap';
 import { AllianceRegionMapButton } from '../AllianceRegionMap/AllianceRegionMapButton'; // bug 24
 import { AvailableThemes } from '@/hooks/Mapper/mapRootProvider/types.ts';
 import { backToMyMapZoom, useMapZoomPercent, useMyMapZoom } from '../AllianceZoom/AllianceZoom';
+import { AllianceWhSearchButton } from '../AllianceWhSearch/AllianceWhSearchWindow';
 
 const isTyping = (t: EventTarget | null) =>
   t instanceof HTMLInputElement ||
@@ -164,23 +165,26 @@ export const AllianceUndoButton = () => {
         </button>
         {isAlliance && (
           // hangs to the right of the row without taking room in it, so the other buttons stay where they were
-          <button
-            type="button"
-            aria-disabled={zoomOff}
+          <span
             data-al-row-end
-            data-al-tip={`Map zoom back to ${myZoom}%`}
-            onClick={backToMyMapZoom}
-            style={{
-              position: 'absolute',
-              left: 'calc(100% + 16px)',
-              top: 0,
-              borderColor: zoomOff ? undefined : '#4ade80', // bright green border while it has something to do
-            }}
-            className={BTN + 'rounded whitespace-nowrap ' + (zoomOff ? OFF : ON)}
+            className="flex gap-4"
+            style={{ position: 'absolute', left: 'calc(100% + 16px)', top: 0 }}
           >
-            <i className="pi pi-search-minus text-[12px]" />
-            <span>Reset zoom</span>
-          </button>
+            <button
+              type="button"
+              aria-disabled={zoomOff}
+              data-al-tip={`Map zoom back to ${myZoom}%`}
+              onClick={backToMyMapZoom}
+              style={{
+                borderColor: zoomOff ? undefined : '#4ade80', // bright green border while it has something to do
+              }}
+              className={BTN + 'rounded whitespace-nowrap ' + (zoomOff ? OFF : ON)}
+            >
+              <i className="pi pi-search-minus text-[12px]" />
+              <span>Reset zoom</span>
+            </button>
+            <AllianceWhSearchButton />
+          </span>
         )}
       </div>
     </div>

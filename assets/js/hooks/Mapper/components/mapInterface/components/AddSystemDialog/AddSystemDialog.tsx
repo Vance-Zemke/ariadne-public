@@ -43,9 +43,11 @@ export const AddSystemDialog = ({
 
   const [filteredItems, setFilteredItems] = useState<SearchSystemItem[]>([]);
   const [selectedItem, setSelectedItem] = useState<SearchSystemItem[] | null>(null);
+  const [alShort, setAlShort] = useState(false); // Alliance Map theme: fewer than 2 characters typed (no search yet)
 
   const searchItems = useCallback(
     async (event: { query: string }) => {
+      setAlShort(event.query.length < 2); // Alliance Map theme
       if (event.query.length < 2) {
         setFilteredItems([]);
         return;
@@ -133,7 +135,7 @@ export const AddSystemDialog = ({
                   onChange={e => {
                     setSelectedItem(e.value.length < 2 ? e.value : [e.value[e.value.length - 1]]);
                   }}
-                  emptyMessage="Not found any system..."
+                  emptyMessage={alShort ? 'Type at least 2 letters or numbers' : 'Not found any system...'} // Alliance Map theme
                   placeholder="Type here..."
                   field="label"
                   id="value"
