@@ -16,11 +16,13 @@ import clsx from 'clsx';
 import { useMapRootState } from '@/hooks/Mapper/mapRootProvider';
 import { useToast } from '@/hooks/Mapper/ToastProvider';
 import { useAllianceAppearance } from '@/hooks/Mapper/components/map/allianceAppearance';
+import { useTransformWhile } from '@/hooks/Mapper/components/map/allianceWhLightMove';
 import { getSystemStaticInfo } from '@/hooks/Mapper/mapRootProvider/hooks/useLoadSystemStatic';
 import { Box, boxOf, curveAt, distToBox, edgeCurveOf, makeAllianceEdge } from '../SolarSystemEdge/allianceEdgeGeometry';
 import { RegionPing, pingText, useRegionPings } from '../AllianceRegionMap/allianceRegionPings';
 import { spotParts, whClassOf } from '../AllianceRally/allianceRally';
 import { useRegionMapSystem } from '../AllianceRegionMap/allianceRegionStore';
+import { commsElseName } from '../AllianceComms/allianceComms';
 import classes from './AllianceWhRegionPings.module.scss';
 
 type Seg = [number, number, number, number];
@@ -42,7 +44,6 @@ const segHitsRect = (s: Seg, x0: number, y0: number, x1: number, y1: number) => 
 export const AllianceWhRegionPings = ({ alliance }: { alliance: boolean }) => {
   const nodeInternals = useStore(s => s.nodeInternals);
   const edges = useStore(s => s.edges) as Edge[];
-  const transform = useStore(s => s.transform);
   const appearance = useAllianceAppearance();
   const E = useMemo(() => makeAllianceEdge(appearance), [appearance]);
   const S = appearance.boxSize / 100;
@@ -59,7 +60,7 @@ export const AllianceWhRegionPings = ({ alliance }: { alliance: boolean }) => {
     const p = fresh[0];
     show({
       severity: 'success',
-      summary: `RALLY by ${p.character_name}: ${pingText(p, sysName)}`,
+      summary: `RALLY by ${commsElseName(p.character_name, p.character_eve_id)}: ${pingText(p, sysName)}`,
       detail: p.text || p.gate_to ? `in ${sysName(p.solar_system_id)}` : undefined,
       life: 4000,
     });
@@ -116,7 +117,7 @@ export const AllianceWhRegionPings = ({ alliance }: { alliance: boolean }) => {
     connSpotOf(m) ?? (m.p.target?.k === 's' ? (structSpots[m.key] ?? null) : null);
 
   // the pinged cards' own text (measured from the page), so rings + stripes never cover it
-  const [tx, ty, zoom] = transform;
+  const [tx, ty, zoom] = useTransformWhile(rp.pings.length > 0);
   const [texts, setTexts] = useState<Record<string, TextRect[]>>({});
   useLayoutEffect(() => {
     const spots: Record<string, [number, number]> = {};
@@ -186,7 +187,7 @@ export const AllianceWhRegionPings = ({ alliance }: { alliance: boolean }) => {
         : [[{ t: 'RALLY: Meet in ' }, ...sp]];
     if (p.target?.t) rows.splice(1, 0, spotParts(`at the ${p.target.t}`)); // bug 11: "at the C3 J654321 WH"
     const len = (r: Part[]) => r.reduce((a, x) => a + x.t.length, 0);
-    const who = `${p.character_name}, ${rp.age(p)}, ${rp.left(p)}`;
+    const who = `${commsElseName(p.character_name, p.character_eve_id)}, ${rp.age(p)}, ${rp.left(p)}`;
     const w = Math.max(len(rows[0]) * 9.6, ...rows.slice(1).map(r => len(r) * 9), who.length * 7.4) + 22;
     return { rows, w, h: 29 + rows.length * 19 };
   };
@@ -310,14 +311,6 @@ export const AllianceWhRegionPings = ({ alliance }: { alliance: boolean }) => {
               <g>
                 <rect x={0} y={0} width={5} height={14} fill="rgba(34, 197, 94, 0.32)" />
                 <rect x={-14} y={0} width={5} height={14} fill="rgba(34, 197, 94, 0.32)" />
-                <animateTransform
-                  attributeName="transform"
-                  type="translate"
-                  from="0 0"
-                  to="14 0"
-                  dur="3s"
-                  repeatCount="indefinite"
-                />
               </g>
             </pattern>
             {[...pinged].map(sys => (
@@ -424,15 +417,15 @@ export const AllianceWhRegionPings = ({ alliance }: { alliance: boolean }) => {
             return [...sets.entries()].map(([k, v]) => (
               <g key={`g${k}`}>
                 <g mask={`url(#alWhRegionPingRings${v.sys})`}>
-                  {[0, 1, 2, 3].map(i => (
+                  {[0, 1, 2].map(i => (
                     <circle
                       key={i}
                       className={classes.Ring}
-                      style={{ animationDelay: `${-i * 0.6}s` }}
+                      style={{ opacity: 0.85 - i * 0.25 }}
                       cx={v.x}
                       cy={v.y}
-                      r={150 * S}
-                      strokeWidth={7 * S}
+                      r={150 * S * (0.5 + i * 0.25)}
+                      strokeWidth={5 * S}
                     />
                   ))}
                 </g>
@@ -498,7 +491,8 @@ export const AllianceWhRegionPings = ({ alliance }: { alliance: boolean }) => {
                     </text>
                   ))}
                   <text className={classes.Sub} x={0} y={lab.h / 2 - 9} textAnchor="middle">
-                    <tspan className={classes.Who}>{m.p.character_name}</tspan>, {rp.age(m.p)}, {rp.left(m.p)}
+                    <tspan className={classes.Who}>{commsElseName(m.p.character_name, m.p.character_eve_id)}</tspan>,{' '}
+                    {rp.age(m.p)}, {rp.left(m.p)}
                   </text>
                 </g>
               </g>

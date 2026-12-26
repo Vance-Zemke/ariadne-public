@@ -10,6 +10,7 @@ import classes from './AllianceRegionMap.module.scss';
 import nodeClasses from '../SolarSystemNode/SolarSystemNodeAlliance.module.scss';
 import { PingBoxShape } from './AlliancePingBox';
 import { FOLLOW_COLOURS, useAllianceAppearance } from '../../allianceAppearance';
+import { useTransformWhile } from '../../allianceWhLightMove';
 import { useFollowState, useOutlineOn, useWhPingRequest } from './allianceRegionStore';
 
 const PING_MS = 2100;
@@ -37,10 +38,10 @@ export const measureBox = (id: string, k: number, n: Node): Box => {
 const WhPing = () => {
   const req = useWhPingRequest();
   const rf = useReactFlow();
-  const [x, y, zoom] = useStore(s => s.transform);
   const width = useStore(s => s.width);
   const height = useStore(s => s.height);
   const [ping, setPing] = useState<{ id: string; seq: number; box: Box } | null>(null);
+  const [x, y, zoom] = useTransformWhile(!!ping);
 
   useEffect(() => {
     // a fresh click only (not an old one left over when the map is opened again)

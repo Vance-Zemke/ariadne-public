@@ -1,5 +1,6 @@
 import { useMapState } from '@/hooks/Mapper/components/map/MapProvider.tsx';
 import { SolarSystemRawType } from '@/hooks/Mapper/types';
+import { whLightOn, withSpare } from '@/hooks/Mapper/components/map/allianceWhLightMove'; // Alliance Map theme
 import { useCallback, useEffect, useRef } from 'react';
 import { Node, useOnViewportChange, useReactFlow } from 'reactflow';
 
@@ -73,8 +74,15 @@ export const useUpdateNodes = (nodes: Node<SolarSystemRawType>[]) => {
       return;
     }
 
-    const visibleNodes = new Set(nodes.filter(x => isNodeVisible(x, viewport)).map(x => x.id));
-    update({ visibleNodes });
+    const visibleNodes = new Set(nodes.filter(x => isNodeVisible(x, withSpare(viewport))).map(x => x.id));
+    // Alliance Map theme: the same systems on screen as before = nothing to redraw (was: every system, 5 times a second)
+    update(prev =>
+      whLightOn() &&
+      prev.visibleNodes.size === visibleNodes.size &&
+      [...visibleNodes].every(x => prev.visibleNodes.has(x))
+        ? {}
+        : { visibleNodes },
+    );
   }, [getViewport, nodes, update]);
 
   useOnViewportChange({

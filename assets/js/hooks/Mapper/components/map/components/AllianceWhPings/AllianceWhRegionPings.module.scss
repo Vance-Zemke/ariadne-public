@@ -19,27 +19,10 @@
   fill: none;
   stroke: #22c55e;
 }
+// three still circles round the system, the outer ones fainter (they do not move)
 .Ring {
   fill: none;
   stroke: #22c55e;
-  transform-box: fill-box;
-  transform-origin: center;
-  opacity: 0;
-  animation: alWhRegionPingRing 2.4s linear infinite;
-}
-// start big, shrink onto the system, fading out as they get close (same as the rally rings)
-@keyframes alWhRegionPingRing {
-  0% {
-    transform: scale(1);
-    opacity: 0;
-  }
-  10% {
-    opacity: 0.95;
-  }
-  100% {
-    transform: scale(0.08);
-    opacity: 0;
-  }
 }
 .LeadUnder {
   stroke: #000000;

@@ -10,9 +10,11 @@
 // Drawn as one layer over the map (like the bubbles / eyes), because the system box cuts off anything
 // that sticks out past its edge.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Edge, Node, useStore } from 'reactflow';
 import { useMapRootState } from '@/hooks/Mapper/mapRootProvider';
 import { useAllianceAppearance } from '@/hooks/Mapper/components/map/allianceAppearance';
+import { useTransformWhile } from '@/hooks/Mapper/components/map/allianceWhLightMove';
 import { SolarSystemRawType } from '@/hooks/Mapper/types';
 import { Box, boxOf, curveAt, distToBox, edgeCurveOf, makeAllianceEdge } from '../SolarSystemEdge/allianceEdgeGeometry';
 import { getSystemStaticInfo } from '@/hooks/Mapper/mapRootProvider/hooks/useLoadSystemStatic';
@@ -20,7 +22,7 @@ import { structureKind, useSystemStructuresOnMap } from '../AllianceStructures/a
 import { rallyConnChoices, rallyTargetFor, useRallyPing } from './allianceRally';
 import { ageText } from '../AllianceRegionMap/allianceRegionPings';
 import classes from './AllianceRally.module.scss';
-import { syncComms, withComms } from '../AllianceComms/allianceComms';
+import { commsElseName, syncComms } from '../AllianceComms/allianceComms';
 
 type Spot = { x: number; y: number; r: number; centre: number };
 type Seg = [number, number, number, number];
@@ -84,16 +86,15 @@ const segHitsRect = (s: Seg, x0: number, y0: number, x1: number, y1: number) => 
 export const AllianceRallyRings = () => {
   const nodeInternals = useStore(s => s.nodeInternals);
   const edges = useStore(s => s.edges) as Edge[];
-  const transform = useStore(s => s.transform);
   const appearance = useAllianceAppearance();
   const E = useMemo(() => makeAllianceEdge(appearance), [appearance]);
   const S = appearance.boxSize / 100;
   const ping = useRallyPing();
+  const transform = useTransformWhile(!!ping);
   const {
     data: { connections, characters },
   } = useMapRootState();
   syncComms(characters); // bug 71
-  const commsAll = appearance.commsEverywhere !== 0;
   const rootRef = useRef<HTMLDivElement>(null);
   const [structSpot, setStructSpot] = useState<Spot | null>(null);
 
@@ -126,14 +127,14 @@ export const AllianceRallyRings = () => {
     const g = edgeCurveOf(edge, nodeInternals, edges, E);
     if (!g) return null;
     const p = edge.source === sys ? g.pa : g.pb;
-    return { x: p.x, y: p.y, r: 140 * S, centre: 8 * S };
+    return { x: p.x, y: p.y, r: 240 * S, centre: 8 * S };
   }, [sys, connId, edges, nodeInternals, E, S]);
 
   // any other signature: the middle of the system box
   const boxSpot = useMemo<Spot | null>(() => {
     if (!sys || target?.k !== 'g' || connId) return null;
     const b = boxOf(nodeInternals.get(sys), E);
-    return b ? { x: b.cx, y: b.cy, r: 160 * S, centre: 6 * S } : null;
+    return b ? { x: b.cx, y: b.cy, r: 270 * S, centre: 6 * S } : null;
   }, [sys, target?.k, connId, nodeInternals, E, S]);
 
   // structure: measured from the page (the icon inside the system box), turned into map coordinates
@@ -151,7 +152,7 @@ export const AllianceRallyRings = () => {
         next = {
           x: ((b.left + b.right) / 2 - r.left - tx) / zoom,
           y: ((b.top + b.bottom) / 2 - r.top - ty) / zoom,
-          r: Math.max(140 * S, half * 10),
+          r: Math.max(240 * S, half * 10),
           centre: half * 1.45,
         };
       }
@@ -169,49 +170,12 @@ export const AllianceRallyRings = () => {
 
   const spot = connSpot ?? (target?.k === 's' ? structSpot : boxSpot);
 
-  // job T (29 Oct 2026): every OTHER system box, so the rings can be hidden over them (never covering a
-  // neighbour's text); over the rally system's own box they stay on top, so you see them close in on the spot
-  const otherBoxes = useMemo(() => {
-    const out: { id: string; b: Box }[] = [];
-    if (!spot) return out;
-    nodeInternals.forEach(n => {
-      if (n.id === sys || n.hidden) return;
-      const b = boxOf(n, E);
-      if (b) out.push({ id: n.id, b });
-    });
-    return out;
-  }, [spot, nodeInternals, sys, E]);
-
-  // job T (29 Oct 2026): the rally system's OWN text (measured from the page, each line), so the rings are hidden
-  // under it too and the text stays readable on top of the animation
-  type TextRect = [number, number, number, number];
-  const [textRects, setTextRects] = useState<TextRect[]>([]);
+  // 26 Dec 2026: the three circles are drawn at the very back of React Flow's viewport, under the systems, the
+  // connection lines and their labels (they were on top, with holes cut for the boxes and the text)
+  const [under, setUnder] = useState<HTMLElement | null>(null);
   useLayoutEffect(() => {
-    const next: TextRect[] = [];
-    const root = rootRef.current;
-    const flow = root?.closest('.react-flow');
-    const el = flow && sys && spot ? flow.querySelector<HTMLElement>(`.react-flow__node[data-id="${sys}"]`) : null;
-    if (root && el) {
-      const r = root.getBoundingClientRect();
-      const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-      const range = document.createRange();
-      const q = (v: number) => Math.round(v * 10) / 10;
-      for (let t = walker.nextNode(); t; t = walker.nextNode()) {
-        if (!t.textContent?.trim()) continue;
-        range.selectNodeContents(t);
-        for (const b of Array.from(range.getClientRects())) {
-          if (b.width < 0.5 || b.height < 0.5) continue;
-          next.push([
-            q((b.left - r.left - tx) / zoom),
-            q((b.top - r.top - ty) / zoom),
-            q(b.width / zoom),
-            q(b.height / zoom),
-          ]);
-        }
-      }
-    }
-    setTextRects(prev => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
-  });
+    setUnder(rootRef.current?.closest('.react-flow')?.querySelector<HTMLElement>('.react-flow__viewport') ?? null);
+  }, []);
 
   // the label's two lines, each a list of [text, colour?, in a letter box?]
   const ORANGE = '#16a34a'; // green since 29 Oct 2026 (all rallies green) — name kept
@@ -308,7 +272,7 @@ export const AllianceRallyRings = () => {
     const at = !isNaN(n) && n > 0 ? (n < 1e12 ? n * 1000 : n) : Date.parse(String(ping.inserted_at));
     if (isNaN(at)) return '';
     const who = (characters ?? []).find(c => c.eve_id === ping.character_eve_id);
-    const name = who ? (commsAll ? withComms(who.name, who.eve_id) : who.name) : 'Someone'; // bug 71
+    const name = who ? commsElseName(who.name, who.eve_id) : 'Someone'; // comms name only (26 Dec 2026)
     const leftM = Math.max(1, Math.ceil((at + 60 * 60 * 1000 - Date.now()) / 60000));
     return `${name}|, ${ageText(Date.now() - at)}, ${leftM === 1 ? '1 min' : `${leftM} mins`} left`;
   })();
@@ -423,49 +387,31 @@ export const AllianceRallyRings = () => {
 
   return (
     <div ref={rootRef} className={classes.Root}>
+      {spot &&
+        under &&
+        createPortal(
+          <svg className={classes.RingsUnder}>
+            {[
+              [0.6, 0.85],
+              [0.8, 0.6],
+              [1, 0.35],
+            ].map(([k, o], i) => (
+              <circle
+                key={i}
+                className={classes.Ring}
+                cx={spot.x}
+                cy={spot.y}
+                r={spot.r * k}
+                opacity={o}
+                strokeWidth={7 * S}
+              />
+            ))}
+          </svg>,
+          under,
+        )}
       {spot && (
         <svg className={classes.Svg}>
           <g transform={`translate(${tx} ${ty}) scale(${zoom})`}>
-            <defs>
-              <mask id="alRallyRingMask" maskUnits="userSpaceOnUse" x={-1e6} y={-1e6} width={2e6} height={2e6}>
-                <rect x={-1e6} y={-1e6} width={2e6} height={2e6} fill="white" />
-                {otherBoxes.map(({ id, b }) => (
-                  <rect
-                    key={id}
-                    x={b.cx - b.hw - 1}
-                    y={b.cy - b.hh - 1}
-                    width={b.hw * 2 + 2}
-                    height={b.hh * 2 + 2}
-                    rx={b.rc + 1}
-                    fill="black"
-                  />
-                ))}
-                {textRects.map(([x, y, w, h], i) => (
-                  <rect
-                    key={`t${i}`}
-                    x={x - 1.5 * S}
-                    y={y - 0.5 * S}
-                    width={w + 3 * S}
-                    height={h + 1 * S}
-                    rx={2 * S}
-                    fill="black"
-                  />
-                ))}
-              </mask>
-            </defs>
-            <g mask="url(#alRallyRingMask)">
-              {[0, 1, 2, 3].map(i => (
-                <circle
-                  key={i}
-                  className={classes.Ring}
-                  style={{ animationDelay: `${-i * 0.6}s` }}
-                  cx={spot.x}
-                  cy={spot.y}
-                  r={spot.r}
-                  strokeWidth={7 * S}
-                />
-              ))}
-            </g>
             <circle className={classes.Centre} cx={spot.x} cy={spot.y} r={spot.centre} strokeWidth={2.5 * S} />
 
             {label && (

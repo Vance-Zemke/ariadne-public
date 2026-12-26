@@ -47,7 +47,7 @@ export const blipSecsText = (b: Blip) => {
 
 export const useRegionBlips = (outCommand: OutCommandHandler, onNoMain: () => void) => {
   const [list, setList] = useState<Blip[]>([]);
-  const [, setTick] = useState(0);
+  const [tick, setTick] = useState(0);
   const lastSent = useRef(0);
   const onNoMainRef = useRef(onNoMain);
   onNoMainRef.current = onNoMain;
@@ -79,17 +79,27 @@ export const useRegionBlips = (outCommand: OutCommandHandler, onNoMain: () => vo
     });
   });
 
-  // redraw a few times a second while blips are showing (for the fade at the end), drop them when done
-  const busy = list.length > 0;
+  // redraw only when something changes: a blip starts to fade, a blip ends, or (only while a "30s" label shows)
+  // once a second for its count down. Was every 0.15 s, which redrew the whole region map 7 times a second (26 Dec 2026)
   useEffect(() => {
-    if (!busy) return;
-    const t = setInterval(() => {
-      const now = Date.now();
-      setList(l => (l.some(x => x.until <= now) ? l.filter(x => x.until > now) : l));
-      setTick(x => x + 1);
-    }, 150);
-    return () => clearInterval(t);
-  }, [busy]);
+    if (list.length === 0) return;
+    const now = Date.now();
+    let next = Infinity;
+    for (const x of list) {
+      if (x.until - BLIP_FADE_MS > now) next = Math.min(next, x.until - BLIP_FADE_MS);
+      next = Math.min(next, x.until);
+      if (x.total > BLIP_MS + 100) next = Math.min(next, now + 1000);
+    }
+    const t = setTimeout(
+      () => {
+        const at = Date.now();
+        setList(l => (l.some(x => x.until <= at) ? l.filter(x => x.until > at) : l));
+        setTick(x => x + 1);
+      },
+      Math.max(20, next - now + 10),
+    );
+    return () => clearTimeout(t);
+  }, [list, tick]);
 
   const send = useCallback(
     async (systemId: string) => {

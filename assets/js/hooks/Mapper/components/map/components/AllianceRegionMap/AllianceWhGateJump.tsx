@@ -8,6 +8,7 @@
 // Same timing as the region map's own gate jump (allianceGateJump.ts). "Smooth movement" unticked = no animation.
 import { useEffect, useRef } from 'react';
 import { useOnViewportChange, useReactFlow, useStoreApi, Viewport } from 'reactflow';
+import { withSpare } from '../../allianceWhLightMove';
 import { useMapState } from '../../MapProvider';
 import { measureBox } from './AllianceWhPing';
 import { JUMP, JumpSet, JumpView, jumpFrame, jumpSet, jumpTotal, swapZoom } from './allianceGateJump';
@@ -57,15 +58,16 @@ export const AllianceWhGateJump = () => {
       const a = rf.screenToFlowPosition({ x: r.left, y: r.top });
       const b = rf.screenToFlowPosition({ x: r.right, y: r.bottom });
       const m = 50;
+      const v = withSpare({ x: a.x, y: a.y, width: b.x - a.x, height: b.y - a.y }); // the same area as Wanderer's check
       const visibleNodes = new Set(
         rf
           .getNodes()
           .filter(
             n =>
-              n.position.x + (n.width ?? 0) + m > a.x &&
-              n.position.x - m < b.x &&
-              n.position.y + (n.height ?? 0) + m > a.y &&
-              n.position.y - m < b.y,
+              n.position.x + (n.width ?? 0) + m > v.x &&
+              n.position.x - m < v.x + v.width &&
+              n.position.y + (n.height ?? 0) + m > v.y &&
+              n.position.y - m < v.y + v.height,
           )
           .map(n => n.id),
       );

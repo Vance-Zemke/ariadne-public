@@ -1,6 +1,7 @@
 // Alliance Map theme - radar rings for new kills on the region map (15 Dec 2026): a system on the map being
-// looked at where a player ship was killed in the last 5 minutes plays three faint red rings that grow outward,
-// once for each kill this browser has not shown yet. Several systems play one after the other, the oldest kill
+// looked at where a player ship was killed in the last 5 minutes shows six faint red rings in steps (they
+// appear one after the other from the inside outward, then go one after the other from the inside outward), once for each kill this browser has not
+// shown yet. Nothing glides: a smooth movement made the whole region map be drawn again at every frame. Several systems play one after the other, the oldest kill
 // first, 5 seconds apart. A kill whose system was not on screen plays when its system is (if it is still new).
 import { useEffect, useSyncExternalStore } from 'react';
 import './AllianceKillRings.scss';
@@ -11,9 +12,9 @@ export type RecentKills = Record<string, [number, number][]>;
 const LS_SEEN = 'alKillRingsSeen';
 const LS_ON = 'alRegionMapKillRings';
 const GAP_MS = 5000; // from the start of one system's rings to the start of the next
-const PLAY_MS = 18600; // three rings: the last one starts 5.6 s after the first and takes 12.8 s
+const STEP_MS = 800; // from one ring appearing (or going) to the next; the last ring goes 8.8 s after the first came
 const KEEP_MS = 15 * 60_000; // a shown kill is remembered a while longer than the server sends it
-const RING_R = 260;
+const RING_R = [90, 132, 175, 217, 260, 302]; // the six rings, the small one first
 
 const readSeen = (): Map<number, number> => {
   try {
@@ -38,7 +39,8 @@ const markSeen = (kills: [number, number][]) => {
 
 type Waiting = { sys: string; t: number; kills: [number, number][] };
 let queue: Waiting[] = [];
-let playing: Record<string, number> = {}; // system id -> the number of its play (a new number = play again)
+// system id -> id: the number of its play (a new number = play again); the rings from..to-1 of RING_R show now
+let playing: Record<string, { id: number; from: number; to: number }> = {};
 let plays = 0;
 let lastStart = 0;
 let timer: number | null = null;
@@ -58,15 +60,20 @@ const step = () => {
   markSeen(next.kills);
   lastStart = Date.now();
   const mine = ++plays;
-  playing = { ...playing, [next.sys]: mine };
+  const N = RING_R.length;
+  playing = { ...playing, [next.sys]: { id: mine, from: 0, to: 1 } };
   emit();
-  window.setTimeout(() => {
-    if (playing[next.sys] !== mine) return;
-    const rest = { ...playing };
-    delete rest[next.sys];
-    playing = rest;
-    emit();
-  }, PLAY_MS);
+  // steps 1 to N-1: one more ring outside; steps N to 2N-1: the innermost ring goes; after the last nothing is left
+  for (let k = 1; k < 2 * N; k++)
+    window.setTimeout(() => {
+      if (playing[next.sys]?.id !== mine) return;
+      if (k === 2 * N - 1) {
+        const rest = { ...playing };
+        delete rest[next.sys];
+        playing = rest;
+      } else playing = { ...playing, [next.sys]: { id: mine, from: Math.max(0, k - N + 1), to: Math.min(N, k + 1) } };
+      emit();
+    }, k * STEP_MS);
   if (queue.length) timer = window.setTimeout(step, GAP_MS);
 };
 
@@ -143,21 +150,15 @@ export const KillRingsTick = ({ className }: { className?: string }) => {
   );
 };
 
-/** under everything else of the region map: the three rings round each system that plays (x, y = its middle) */
+/** under everything else of the region map: the rings round each system that plays (x, y = its middle) */
 export const KillRingsLayer = ({ nodes }: { nodes: { id: string; x: number; y: number }[] }) => {
   const now = useSyncExternalStore(subscribe, () => playing);
   return (
     <g className="al-kill-rings" style={{ pointerEvents: 'none' }}>
       {nodes.map(n =>
         now[n.id]
-          ? [0, 1, 2].map(i => (
-              <circle
-                key={`${n.id}:${now[n.id]}:${i}`}
-                cx={n.x}
-                cy={n.y}
-                r={RING_R}
-                style={{ animationDelay: `${i * 2.8}s` }}
-              />
+          ? RING_R.slice(now[n.id].from, now[n.id].to).map(r => (
+              <circle key={`${n.id}:${now[n.id].id}:${r}`} cx={n.x} cy={n.y} r={r} />
             ))
           : null,
       )}

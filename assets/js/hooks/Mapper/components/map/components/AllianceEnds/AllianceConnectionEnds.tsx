@@ -30,6 +30,7 @@ import {
 } from '@/hooks/Mapper/components/map/components/AllianceFlags/allianceFlags';
 import { ConnectionType, SolarSystemConnection, SolarSystemRawType } from '@/hooks/Mapper/types';
 import { useAllianceAppearance } from '@/hooks/Mapper/components/map/allianceAppearance';
+import { FollowMapG, useTransformWhile } from '@/hooks/Mapper/components/map/allianceWhLightMove';
 import {
   Box,
   boxOf,
@@ -320,7 +321,7 @@ export const AllianceConnectionEnds = () => {
   useFlagClock(true); // a flag that runs out leaves the hover by itself
   const nodeInternals = useStore(s => s.nodeInternals);
   const edges = useStore(s => s.edges) as ConnEdge[];
-  const transform = useStore(s => s.transform);
+  useTransformWhile(false); // the layer follows the map through FollowMapG
   const appearance = useAllianceAppearance();
   const E = useMemo(() => makeAllianceEdge(appearance), [appearance]);
   const S = appearance.boxSize / 100;
@@ -760,8 +761,7 @@ export const AllianceConnectionEnds = () => {
     );
   };
 
-  const [tx, ty, zoom] = transform;
-  const hitR = Math.max(E.spotW / 2, 7 / zoom); // = foot size (Appearance → Foot size), never smaller than 7 px on screen
+  const hitR = useStore(s => Math.max(E.spotW / 2, 7 / s.transform[2])); // = foot size (Appearance → Foot size), never smaller than 7 px on screen
   // the click ring: full size, centred on the joining point, but cut off where it reaches more than 2 px
   // into the system box, so it never covers the structure icons (13 Oct 2026)
   const spotClip = (p: Port) => {
@@ -782,7 +782,7 @@ export const AllianceConnectionEnds = () => {
       style={menu ? { zIndex: 6 } : undefined}
     >
       <svg className={classes.Svg}>
-        <g transform={`translate(${tx} ${ty}) scale(${zoom})`}>
+        <FollowMapG>
           {drawn.bubbles}
           {drawn.eyes}
           {geo.ends.map(({ edge, sys, p }) => {
@@ -844,7 +844,7 @@ export const AllianceConnectionEnds = () => {
               </g>
             );
           })}
-        </g>
+        </FollowMapG>
       </svg>
       {renderMenu()}
     </div>

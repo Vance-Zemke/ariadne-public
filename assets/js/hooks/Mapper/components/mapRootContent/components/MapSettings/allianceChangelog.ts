@@ -8,6 +8,65 @@ export type AllianceChangeDay = { date: string; changes: AllianceChange[] };
 
 export const ALLIANCE_CHANGELOG: AllianceChangeDay[] = [
   {
+    date: '26 Dec 2026',
+    changes: [
+      {
+        title: 'Region maps: a shorter pause when the region changes',
+        text: 'When a click takes you to another region map (a half system, or a system of the next region), the map zooms in, changes region and zooms out. The short stop in the middle is now shorter: the bends of the gate lines are worked out faster, and a region you have already looked at since you opened the page is not worked out again. The lines look exactly the same.',
+      },
+      {
+        title: 'Blips: lighter on your computer',
+        text: 'A blip (hold Shift and click a system) now shows a still purple frame round the system straight away, on the wormhole map and on the region maps, instead of a purple splash that grew and shrank. The number, the name and the fade at the end are the same. In our test the processor use of the map tab with 5 blips down a chain went from about 45% to about 27%.',
+      },
+      {
+        title: 'Wormhole map: a rally is lighter on your computer',
+        text: 'The green stripes in a rallied system now stand still, and the shrinking rings are now three still green circles, drawn under the systems, the connection lines and their labels. In our test the processor use of the map tab with a rally shown went from about 16% to about 3%.',
+      },
+      {
+        title: 'Wormhole map: a rally shows the comms name',
+        text: 'The label of a rally on the wormhole map and the "Rally Point" panel at the bottom left now show the comms name of the person who set it, instead of the name of their main character. Someone with no comms name is still shown by their main character.',
+      },
+      {
+        title: 'Assets: the "Reading from EVE" text stands still',
+        text: 'The red text that shows while your assets are read from EVE no longer fades in and out. It is red while reading and goes when the reading is done.',
+      },
+      {
+        title: 'Live Kills Radar: lighter on your computer',
+        text: 'The red rings of a new kill on a region map now come in steps: six rings appear one after the other from the inside outward, then go one after the other the same way. It lasts about 9 seconds for each system. The rings used to glide outward for about 19 seconds, and that made your computer draw the region map again 60 times a second. In our test the processor use of the map tab while the rings show went from about 40 to 45% to about 5 to 7%.',
+      },
+      {
+        title: 'Region maps: a ping or rally is lighter on your computer',
+        text: 'The green stripes in a pinged system now stand still, and the shrinking rings are now three still green circles, drawn under the gate lines and the systems. While a ping or rally was shown, the moving stripes and rings made your computer draw the region map again 60 times a second. In our test the processor use of the map tab went from about 31% to about 3 to 4% with a rally shown.',
+      },
+      {
+        title: 'Pings and rallies show the comms name',
+        text: 'The label of a ping or rally and the Pings list now show the comms name of the person who set it, instead of the name of their main character. Someone with no comms name is still shown by their main character.',
+      },
+    ],
+  },
+  {
+    date: '24 Dec 2026',
+    changes: [
+      {
+        title: 'Region maps: lighter on your computer while nothing moves',
+        text: 'An open region map made your computer draw it again 60 times a second, even when nothing on it changed. Now it is only drawn again when something changes. It looks the same as before.',
+      },
+    ],
+  },
+  {
+    date: '23 Dec 2026',
+    changes: [
+      {
+        title: 'Wormhole map: dragging is lighter on your computer (trial)',
+        text: 'Dragging the wormhole map used about half the processor time it did before in our test. Systems also no longer come in empty when you drag the map fast. It is a trial: if the wormhole map ever looks wrong while it moves, untick "Lighter movement on wormhole map (trial)" in Map settings, Appearance, under the heading "Map", and it moves the old way.',
+      },
+      {
+        title: 'Changing between the two maps is lighter on your computer',
+        text: 'Going from a region map to the wormhole map (click a half system) makes your computer work much less while it zooms in. It looks the same as before.',
+      },
+    ],
+  },
+  {
     date: '22 Dec 2026',
     changes: [
       {
@@ -104,7 +163,7 @@ export const ALLIANCE_CHANGELOG: AllianceChangeDay[] = [
       },
       {
         title: 'Assign Training clones',
-        text: 'On the Characters page, the comms name row has a new button, Assign \'Training\' clones. It opens a list of your characters with a Training clone drop-down for each: pick the clone that character trains in. A clone with an implant that raises Perception, Memory, Willpower, Intelligence or Charisma has a green background, clones in a Home system come first, and the name of the character you are choosing for is orange.',
+        text: "On the Characters page, the comms name row has a new button, Assign 'Training' clones. It opens a list of your characters with a Training clone drop-down for each: pick the clone that character trains in. A clone with an implant that raises Perception, Memory, Willpower, Intelligence or Charisma has a green background, clones in a Home system come first, and the name of the character you are choosing for is orange.",
       },
       {
         title: 'Jump fatigue',
@@ -112,11 +171,11 @@ export const ALLIANCE_CHANGELOG: AllianceChangeDay[] = [
       },
       {
         title: 'A tidier jump range window',
-        text: 'On the region map, the jump range window is narrower. Don\'t cover systems sits on the title line, the drop-downs are shorter, the jump range and the number of systems in range share one line, the list heading says ly for light years, and every system name stays on one line with its security number.',
+        text: "On the region map, the jump range window is narrower. Don't cover systems sits on the title line, the drop-downs are shorter, the jump range and the number of systems in range share one line, the list heading says ly for light years, and every system name stays on one line with its security number.",
       },
       {
         title: 'Target Likelihood Score box',
-        text: 'The box on the region map that sets what counts most in the target score is now called Target Likelihood Score. Drag it by its grey top bar. Tick Lock so the marker and the numbers can\'t change by mistake. Drag its bottom right corner to make it smaller or bigger. Hold the mouse on the i (or click it) to see what Rats, Kills and Jumps do.',
+        text: "The box on the region map that sets what counts most in the target score is now called Target Likelihood Score. Drag it by its grey top bar. Tick Lock so the marker and the numbers can't change by mistake. Drag its bottom right corner to make it smaller or bigger. Hold the mouse on the i (or click it) to see what Rats, Kills and Jumps do.",
       },
       {
         title: 'Permission to read character assets',
@@ -289,7 +348,7 @@ export const ALLIANCE_CHANGELOG: AllianceChangeDay[] = [
     changes: [
       {
         title: 'Jump range on the region map',
-        text: 'Right-click a system on the region map, choose Show jump range from here and pick a ship class. Every low-sec and null-sec system that ship can jump to gets a violet dashed line and a violet tint, and the start system is cross-hatched. The rollover of a system in range gives the distance in light years and the jump fuel in isotopes. A window lists every system in range by region: click a region or a system to go there, the marks stay on. In the window you set the ship class, your Jump Drive Calibration and Jump Fuel Conservation levels, and Don\'t cover systems, which keeps the window at the right edge with the region beside it. The red cross clears the range.',
+        text: "Right-click a system on the region map, choose Show jump range from here and pick a ship class. Every low-sec and null-sec system that ship can jump to gets a violet dashed line and a violet tint, and the start system is cross-hatched. The rollover of a system in range gives the distance in light years and the jump fuel in isotopes. A window lists every system in range by region: click a region or a system to go there, the marks stay on. In the window you set the ship class, your Jump Drive Calibration and Jump Fuel Conservation levels, and Don't cover systems, which keeps the window at the right edge with the region beside it. The red cross clears the range.",
       },
       {
         title: 'Go to region map is green',
@@ -400,7 +459,7 @@ export const ALLIANCE_CHANGELOG: AllianceChangeDay[] = [
       },
       {
         title: 'Assets search: every ship on its own row, with See fit',
-        text: 'In the Search your assets window every assembled ship now has its own row with its own name. Its value is the hull with its fit and cargo, and a See fit button opens the same fit window as Full Asset Details. A character\'s ships are listed first, before what is fitted to them.',
+        text: "In the Search your assets window every assembled ship now has its own row with its own name. Its value is the hull with its fit and cargo, and a See fit button opens the same fit window as Full Asset Details. A character's ships are listed first, before what is fitted to them.",
       },
       {
         title: 'Assets search: search by kind',
@@ -581,7 +640,7 @@ export const ALLIANCE_CHANGELOG: AllianceChangeDay[] = [
       },
       {
         title: 'Clear space round a wormhole on the region map',
-        text: 'On the region map, the short dotted lines out of a wormhole\'s half system (they show that its chain goes on) now keep clear space from every other system, so they no longer look like a connection to a system near them. The half system picks another side, or the system near it moves away a little.',
+        text: "On the region map, the short dotted lines out of a wormhole's half system (they show that its chain goes on) now keep clear space from every other system, so they no longer look like a connection to a system near them. The half system picks another side, or the system near it moves away a little.",
       },
       {
         title: 'IMM lifetime button is easier on the eye',

@@ -1500,27 +1500,10 @@
 .PingMark {
   pointer-events: none;
 }
-.PingRingAnim {
+// three still circles round the spot, the outer ones fainter (they do not move)
+.PingRingStill {
   fill: none;
   stroke: #22c55e; // green, so it isn't mixed up with the orange/amber outlines (29 Oct 2026)
-  transform-box: fill-box;
-  transform-origin: center;
-  opacity: 0;
-  animation: alRegionPingRing 2.4s linear infinite;
-}
-// start big, shrink onto the spot, fading out as they get close (same as the rally rings)
-@keyframes alRegionPingRing {
-  0% {
-    transform: scale(1);
-    opacity: 0;
-  }
-  10% {
-    opacity: 0.95;
-  }
-  100% {
-    transform: scale(0.08);
-    opacity: 0;
-  }
 }
 .PingCentre {
   fill: none;
@@ -1822,29 +1805,10 @@
 .BlipFade {
   opacity: 0;
 }
+// a still border round the box, 22 wide (26 Dec 2026: no splash; the end look of the old one)
 .BlipGlow {
   fill: #a855f7;
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: alBlipSplash 1.6s forwards;
-}
-// expand (1.1 s), then contract faster (0.5 s) to a border round the box as wide as the number circle (22 px):
-// box 166 x 50 → 210 x 94 = scale(1.265, 1.88) (29 Oct 2026)
-@keyframes alBlipSplash {
-  0% {
-    transform: scale(1);
-    opacity: 0.8;
-    animation-timing-function: ease-out;
-  }
-  69% {
-    transform: scale(1.7, 2.6);
-    opacity: 0.45;
-    animation-timing-function: ease-in;
-  }
-  100% {
-    transform: scale(1.265, 1.88);
-    opacity: 0.6;
-  }
+  opacity: 0.6;
 }
 .BlipNum {
   fill: #a855f7;
@@ -2166,18 +2130,9 @@
 .AssetsBusy {
   color: #dc2626;
   font-weight: 700;
-  animation: alAssetsPulse 1s ease-in-out infinite alternate;
 }
 :global(.alliance-dark-theme) .AssetsBusy {
   color: #f87171;
-}
-@keyframes alAssetsPulse {
-  from {
-    opacity: 1;
-  }
-  to {
-    opacity: 0.35;
-  }
 }
 .AssetsTotal {
   pointer-events: all;

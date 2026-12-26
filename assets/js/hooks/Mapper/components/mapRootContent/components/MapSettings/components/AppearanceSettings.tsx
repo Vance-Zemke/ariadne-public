@@ -13,6 +13,7 @@ import {
   resolveAllianceAppearance,
 } from '@/hooks/Mapper/components/map/allianceAppearance.ts';
 import { ARIADNE_VERSION } from '@/hooks/Mapper/components/map/allianceVersion.ts';
+import { saveWhLight, whLightOn } from '@/hooks/Mapper/components/map/allianceWhLightMove.ts';
 import {
   MAP_ZOOM_DEFAULT,
   MAP_ZOOM_MAX,
@@ -64,6 +65,12 @@ export const AppearanceSettings = () => {
     saveQuick(on);
     setQuickState(readQuick());
   };
+  // 23 Dec 2026 (trial): the wormhole map does less work while it moves
+  const [whLight, setWhLightState] = useState(whLightOn);
+  const setWhLight = (on: boolean | null) => {
+    saveWhLight(on);
+    setWhLightState(whLightOn());
+  };
   const setSpeed = (v: number | null) => {
     saveAnimSpeed(v);
     setSpeedState(readAnimSpeed());
@@ -99,6 +106,7 @@ export const AppearanceSettings = () => {
     setSmooth(null);
     setSpeed(null);
     setQuick(null);
+    setWhLight(null);
     setStorms(true);
   }, [setInterfaceSettings]);
 
@@ -335,6 +343,31 @@ export const AppearanceSettings = () => {
             title="Back to 120%"
             disabled={mapZoom === MAP_ZOOM_DEFAULT || !isAlliance}
             onClick={() => requestMapZoom(MAP_ZOOM_DEFAULT)}
+            className="text-stone-400 hover:text-stone-100 disabled:opacity-20 disabled:cursor-default"
+          >
+            <span className="pi pi-replay text-xs" />
+          </button>
+        </div>
+        {/* 23 Dec 2026 (trial setting, orange like the other trial settings) */}
+        <div className="flex items-center gap-x-4 gap-y-1">
+          <label
+            className="flex flex-1 items-center gap-2 text-sm text-orange-400 whitespace-nowrap cursor-pointer"
+            title="Trial. Makes your computer work less while the wormhole map moves or zooms. Not ticked: the way it was before."
+          >
+            <input
+              type="checkbox"
+              checked={whLight}
+              disabled={!isAlliance}
+              onChange={e => setWhLight(e.target.checked)}
+              className="w-4 h-4 accent-sky-500 cursor-pointer disabled:cursor-not-allowed"
+            />
+            Lighter movement on wormhole map (trial)
+          </label>
+          <button
+            type="button"
+            title="Back to default"
+            disabled={whLight || !isAlliance}
+            onClick={() => setWhLight(null)}
             className="text-stone-400 hover:text-stone-100 disabled:opacity-20 disabled:cursor-default"
           >
             <span className="pi pi-replay text-xs" />

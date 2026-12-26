@@ -100,7 +100,8 @@
   // "Selected system: coloured outline" tick box
   &.selectedBorder { border-color: var(--al-sel-col, #9a1af1) !important; }
 
-  // rally point (Ping: RALLY) — green outline (orange until 29 Oct 2026) + Wanderer-style moving diagonal stripes behind the text
+  // rally point (Ping: RALLY) — green outline (orange until 29 Oct 2026) + still diagonal stripes behind the text
+  // (they moved until 26 Dec 2026; still = much lighter on the computer, like the region map's)
   // (the outline alone looked like the amber "you are here" border, so the ping seemed not to work)
   &.rally {
     // the rally rings layer paints above the system boxes (so it can shrink onto a wormhole end or
@@ -121,7 +122,6 @@
       pointer-events: none;
       background: repeating-linear-gradient(45deg, rgba(34, 197, 94, 0.32) 0px, rgba(34, 197, 94, 0.32) 8px, transparent 8px, transparent 21px);
       background-size: 30px 30px;
-      animation: al-rally-stripes 3s linear infinite;
     }
   }
 
@@ -349,12 +349,6 @@ span.secBorderNeg { color: var(--eve-security-color-00) !important; fill: var(--
   width: 1.4cap; height: 1.4cap;   // 40% taller than the statics' capital letters (14 Oct 2026; scales with text size and home size)
   border-radius: 2px;
   margin-left: 1px;
-}
-
-// Alliance Map theme: rally point stripes move sideways (same speed as Wanderer's own)
-@keyframes al-rally-stripes {
-  from { background-position: 0 0; }
-  to { background-position: 30px 0; }
 }
 
 // bug 89 (4 Nov 2026): metaliminal storms. The swirl sits behind the card's text; the icon + "No cloak" / type word sit

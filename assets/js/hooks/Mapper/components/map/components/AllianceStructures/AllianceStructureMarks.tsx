@@ -10,13 +10,14 @@
 // another system (same rule as connection ends: watcherGone()).
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { skipUndo } from '../AllianceUndo/allianceUndoStore';
-import { Node, useStore } from 'reactflow';
+import { Node, useStore, useStoreApi } from 'reactflow';
 import clsx from 'clsx';
 import classes from '../AllianceEnds/AllianceConnectionEnds.module.scss';
 import { useMapState } from '@/hooks/Mapper/components/map/MapProvider';
 import { OutCommand } from '@/hooks/Mapper/types/mapHandlers';
 import { SolarSystemRawType } from '@/hooks/Mapper/types';
 import { useAllianceAppearance } from '@/hooks/Mapper/components/map/allianceAppearance';
+import { FollowMapG, useTransformWhile } from '@/hooks/Mapper/components/map/allianceWhLightMove';
 import { boxOf, makeAllianceEdge } from '../SolarSystemEdge/allianceEdgeGeometry';
 import { getSystemStaticInfo } from '@/hooks/Mapper/mapRootProvider/hooks/useLoadSystemStatic';
 import { syncComms } from '../AllianceComms/allianceComms';
@@ -140,7 +141,8 @@ function rowEyes(
 
 export const AllianceStructureMarks = () => {
   const nodeInternals = useStore(s => s.nodeInternals);
-  const transform = useStore(s => s.transform);
+  const flowStore = useStoreApi();
+  useTransformWhile(false); // the layer follows the map through FollowMapG
   const structures = useAllStructures();
   const appearance = useAllianceAppearance();
   const E = useMemo(() => makeAllianceEdge(appearance), [appearance]);
@@ -205,7 +207,6 @@ export const AllianceStructureMarks = () => {
   }, [anim]);
 
   // ── where the icons are: measured from the page, turned into map coordinates ──
-  const [tx, ty, zoom] = transform;
   // the letter icons SLIDE into place when the one structure icon opens (Grunt level), so the first
   // measurement catches them part of the way: measure again on every frame until the slide is over
   const [, setMeasureTick] = useState(0);
@@ -224,6 +225,7 @@ export const AllianceStructureMarks = () => {
     const root = rootRef.current;
     const flow = root?.closest('.react-flow');
     if (!root || !flow) return;
+    const [tx, ty, zoom] = flowStore.getState().transform;
     const r = root.getBoundingClientRect();
     const out: IconPos[] = [];
     flow.querySelectorAll<HTMLElement>('[data-al-struct]').forEach(el => {
@@ -727,10 +729,10 @@ export const AllianceStructureMarks = () => {
       style={req ? { zIndex: 6 } : undefined}
     >
       <svg className={classes.Svg}>
-        <g transform={`translate(${tx} ${ty}) scale(${zoom})`}>
+        <FollowMapG>
           {drawn.bubbles}
           {drawn.eyes}
-        </g>
+        </FollowMapG>
       </svg>
       {renderMenu()}
     </div>

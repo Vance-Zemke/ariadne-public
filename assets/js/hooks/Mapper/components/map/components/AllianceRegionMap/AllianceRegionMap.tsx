@@ -67,7 +67,17 @@ import { AllianceRegionEnds } from './AllianceRegionEnds';
 import { MAYBE_IMM_MS, PAST_GONE_MS, latestCloseMs } from '../AllianceLifetime/allianceLifetime';
 import { useGateMarksHost } from './allianceGateMarks';
 import { setCynoMark, useAllianceCynoHost, useCyno } from './allianceCyno';
-import { BendBox, BendLine, BendPath, BendPt, bendLines, pathD, pathMiddle, visible } from './allianceGateBends';
+import {
+  BendBox,
+  BendLine,
+  BendPath,
+  BendPt,
+  bendLines,
+  keptBends,
+  pathD,
+  pathMiddle,
+  visible,
+} from './allianceGateBends';
 import {
   PublicHole,
   THERA_ID,
@@ -92,7 +102,7 @@ import { AllianceWhereText } from './AllianceWhereText';
 import { KspaceData, kspaceDataNow, loadKspaceData, secKind, secShown, HIDDEN_REGIONS } from './allianceKspaceData';
 import { useMapRootState } from '@/hooks/Mapper/mapRootProvider';
 import { AvailableThemes } from '@/hooks/Mapper/mapRootProvider/types.ts';
-import { commsOf, useCommsEverywhere, withComms } from '../AllianceComms/allianceComms';
+import { commsElseName, commsOf, useCommsEverywhere, withComms } from '../AllianceComms/allianceComms';
 import { getShipName } from '@/hooks/Mapper/components/ui-kit/CharacterCard/CharacterCard';
 import { SECURITY_FOREGROUND_CLASSES, SOLAR_SYSTEM_CLASS_IDS } from '../../constants'; // bug 132
 import { bubbleOk } from '../AllianceEnds/allianceEnds';
@@ -178,6 +188,7 @@ import { useAllianceRouteRows } from './allianceWhRouteMenu';
 import { NoEntrySign, useAllianceAvoid } from './allianceAvoid';
 import { WaypointSign, useAllianceStops, useRouteEndId, useWaypointNumbers } from './allianceStops';
 import { AllianceJumpRangeWindow, JumpRangeSign, useAllianceJumpRange } from './allianceJumpRange';
+import { GrowStep, setGrown } from './allianceGrowStep';
 import { KillRingsLayer, KillRingsTick, useKillRings } from './allianceKillRings';
 import { AllianceTargetMix, useTargetMix } from './AllianceTargetMix';
 import { AllianceBandPlaces, PLACE_WORDS } from './AllianceBandPlaces';
@@ -1084,7 +1095,7 @@ const RegionMap = ({ startId }: { startId: string }) => {
   // layout editor (8 Nov 2026): its own gate line thickness while it is open
   const gateW = isLayoutEditing() ? getEditGateW() : gateLineSetting;
   const pingWho = (p: { character_name: string; character_eve_id: string }) =>
-    commsAll ? withComms(p.character_name, p.character_eve_id) : p.character_name;
+    commsElseName(p.character_name, p.character_eve_id);
   // bug 18: public Thera + Turnur holes (EVE Scout); bug 19 also draws the hub view from them
   const publicHoles = usePublicHoles(outCommand);
   // bug 221 (21 Nov 2026): the signatures on our map that lead to a system, for the half cards' hover
@@ -1760,7 +1771,7 @@ const RegionMap = ({ startId }: { startId: string }) => {
   // bug 26 (31 Oct 2026): while zooming in for "Go to wormhole map", the half card grows sideways to the
   // full wormhole-card shape (W wide), centred on itself; f = 0 (half) .. 1 (full)
   // bug 41: look = the real wormhole-map card's look, faded in over the half card as it grows
-  const [grow, setGrow] = useState<{ key: string; f: number; look?: RealCardLook | null } | null>(null);
+  const [grow, setGrow] = useState<{ key: string; look?: RealCardLook | null } | null>(null); // how far (f): allianceGrowStep.tsx
   // auto (bug 49): started by Follow me, not by a click, so an old drag doesn't count
   // a public Thera hole's card while Thera itself is on our wormhole map: a click goes to Thera there, like a
   // card from our own map (the Thera view stays a right-click row). Turnur's goes to Turnur's region map
@@ -1798,7 +1809,8 @@ const RegionMap = ({ startId }: { startId: string }) => {
       const s = Math.min(total, now - t0);
       moveView(jumpFrame(a, b, cw, ch, j, s, 40));
       const f = easeAD((s - j.lead) / Math.max(1, j.time), j.zoomAcc, j.zoomDec);
-      if (f !== lastF) setGrow({ key: c.key, f, look });
+      if (f !== lastF) setGrown(f);
+      if (lastF < 0) setGrow({ key: c.key, look });
       lastF = f;
       if (s < total) {
         glide.current = requestAnimationFrame(step);
@@ -1876,6 +1888,7 @@ const RegionMap = ({ startId }: { startId: string }) => {
       ].join('|'),
     [nodes, links, whCards, hubLinks, pinsKey],
   );
+  // 26 Dec 2026: kept between drawings (keptBends), so a region seen before is not worked out again
   const bends = useMemo(() => {
     const boxes: BendBox[] = [...nodes.map(boxOf), ...whCards.map(cardBoxOf)];
     const lines: BendLine[] = [
@@ -1894,7 +1907,8 @@ const RegionMap = ({ startId }: { startId: string }) => {
     const viaCards = whCards.filter(c => c.via);
     const allPins = viaCards.length ? new Map(pins ?? []) : pins;
     for (const c of viaCards) allPins!.set(`whl${c.key}`, c.via!);
-    return bendLines(lines, boxes, allPins);
+    const viaKey = viaCards.map(c => c.via!.map(p => `${Math.round(p.x)},${Math.round(p.y)}`).join(' ')).join(';');
+    return keptBends(`${regionId ?? ''}|${hub ?? ''}|${viaKey}|${bendKey}`, () => bendLines(lines, boxes, allPins));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bendKey]);
   // a gate's path either way round (pts from a's middle to b's middle)
@@ -2506,7 +2520,8 @@ const RegionMap = ({ startId }: { startId: string }) => {
       if (!growKey && hub) setJumpShrink(Math.min(1, Math.max(0, s / total)));
       if (growKey) {
         const f = easeAD((s - j.lead) / Math.max(1, j.time), j.zoomAcc, j.zoomDec);
-        if (f !== lastF) setGrow({ key: growKey, f });
+        if (f !== lastF) setGrown(f);
+        if (lastF < 0) setGrow({ key: growKey });
         lastF = f;
       }
       if (s < total) {
@@ -3381,7 +3396,10 @@ const RegionMap = ({ startId }: { startId: string }) => {
   nodesRef.current = nodes;
   const rp = useRegionPings(outCommand, fresh => {
     const p = fresh[0]; // the newest
-    flashMe(`RALLY by ${p.character_name}: ${pingText(p, sysName)} (${sysName(p.solar_system_id)})`, 3000);
+    flashMe(
+      `RALLY by ${commsElseName(p.character_name, p.character_eve_id)}: ${pingText(p, sysName)} (${sysName(p.solar_system_id)})`,
+      3000,
+    );
     const ids = fresh.map(x => x.solar_system_id).filter(id => nodesRef.current.some(m => m.id === id));
     if (ids.length) setPing({ ids, seq: Date.now() });
   });
@@ -3540,7 +3558,7 @@ const RegionMap = ({ startId }: { startId: string }) => {
     ];
     for (const p of allRallies.filter(x => x.solar_system_id === n.id))
       items.push({
-        label: `Cancel: RALLY by ${p.character_name}`,
+        label: `Cancel: RALLY by ${commsElseName(p.character_name, p.character_eve_id)}`,
         icon: PrimeIcons.TIMES,
         command: () => cancelRally(p),
       });
@@ -4177,7 +4195,7 @@ const RegionMap = ({ startId }: { startId: string }) => {
   // job T (29 Oct 2026): where the pinged boxes' own text sits (measured after drawing), so the rings are hidden
   // under it too and the text stays readable on top of the animation
   type TextRect = [number, number, number, number];
-  const [pingTextRects, setPingTextRects] = useState<TextRect[]>([]);
+  const [, setPingTextRects] = useState<TextRect[]>([]);
   useLayoutEffect(() => {
     const next: TextRect[] = [];
     for (const id of [...pingDraw.boxes, ...[...pingDraw.cards].map(k => `card:${k}`)]) {
@@ -5035,48 +5053,39 @@ const RegionMap = ({ startId }: { startId: string }) => {
               <clipPath id="alStormClip">
                 <rect width={W} height={H} rx={5} />
               </clipPath>
-              {/* region map pings: the wormhole map's rally stripes, moving sideways */}
-              <pattern
-                id="alRegionPingStripes"
-                width={21}
-                height={21}
-                patternUnits="userSpaceOnUse"
-                patternTransform="rotate(45)"
-              >
-                <g>
-                  <rect x={0} y={0} width={8} height={21} fill="rgba(34, 197, 94, 0.32)" />
-                  <rect x={-21} y={0} width={8} height={21} fill="rgba(34, 197, 94, 0.32)" />
-                  <animateTransform
-                    attributeName="transform"
-                    type="translate"
-                    from="0 0"
-                    to="21 0"
-                    dur="3s"
-                    repeatCount="indefinite"
-                  />
-                </g>
-              </pattern>
-              {/* Wanderer's rally shown here (bug list, 29 Oct 2026): green like every rally since 29 Oct 2026 */}
-              <pattern
-                id="alRegionRallyStripes"
-                width={21}
-                height={21}
-                patternUnits="userSpaceOnUse"
-                patternTransform="rotate(45)"
-              >
-                <g>
-                  <rect x={0} y={0} width={8} height={21} fill="rgba(34, 197, 94, 0.32)" />
-                  <rect x={-21} y={0} width={8} height={21} fill="rgba(34, 197, 94, 0.32)" />
-                  <animateTransform
-                    attributeName="transform"
-                    type="translate"
-                    from="0 0"
-                    to="21 0"
-                    dur="3s"
-                    repeatCount="indefinite"
-                  />
-                </g>
-              </pattern>
+              {/* 24 Dec 2026: the moving stripes exist only while a ping or rally is shown. Kept in the svg all the
+                  time, their never-ending animation made Chrome draw the whole region map again at every frame */}
+              {(pingDraw.boxes.size > 0 || pingDraw.cards.size > 0) && (
+                <>
+                  {/* region map pings: the wormhole map's rally stripes, standing still (nothing here moves: a moving
+                      part made the whole region map be drawn again at every frame) */}
+                  <pattern
+                    id="alRegionPingStripes"
+                    width={21}
+                    height={21}
+                    patternUnits="userSpaceOnUse"
+                    patternTransform="rotate(45)"
+                  >
+                    <g>
+                      <rect x={0} y={0} width={8} height={21} fill="rgba(34, 197, 94, 0.32)" />
+                      <rect x={-21} y={0} width={8} height={21} fill="rgba(34, 197, 94, 0.32)" />
+                    </g>
+                  </pattern>
+                  {/* Wanderer's rally shown here (bug list, 29 Oct 2026): green like every rally since 29 Oct 2026 */}
+                  <pattern
+                    id="alRegionRallyStripes"
+                    width={21}
+                    height={21}
+                    patternUnits="userSpaceOnUse"
+                    patternTransform="rotate(45)"
+                  >
+                    <g>
+                      <rect x={0} y={0} width={8} height={21} fill="rgba(34, 197, 94, 0.32)" />
+                      <rect x={-21} y={0} width={8} height={21} fill="rgba(34, 197, 94, 0.32)" />
+                    </g>
+                  </pattern>
+                </>
+              )}
             </defs>
             <g
               ref={viewG}
@@ -5097,6 +5106,25 @@ const RegionMap = ({ startId }: { startId: string }) => {
               })}
               {/* the radar rings of new kills: under the bands, the gate lines and the systems */}
               <KillRingsLayer nodes={nodes} />
+              {/* region map pings: three still circles round the spot, UNDER the gate lines and the systems */}
+              {pingDraw.marks.map(m => {
+                const R = (m.gate ? 70 : m.own.startsWith('card:') ? 90 : 110) * u;
+                return (
+                  <g key={`pc${m.key}`} className={classes.PingMark}>
+                    {[0, 1, 2].map(i => (
+                      <circle
+                        key={i}
+                        className={classes.PingRingStill}
+                        style={{ opacity: 0.85 - i * 0.25 }}
+                        cx={m.sx}
+                        cy={m.sy}
+                        r={R * (0.6 + i * 0.2)}
+                        strokeWidth={5 * u}
+                      />
+                    ))}
+                  </g>
+                );
+              })}
               {/* the amber "busy" bands: under the gate lines (and so under the feet too) — 31 Oct 2026 */}
               {nodes.map(n => {
                 const pingGap = pingDraw.boxes.has(n.id) ? 6 : 0;
@@ -5336,7 +5364,7 @@ const RegionMap = ({ startId }: { startId: string }) => {
                   </g>
                 );
               })}
-              {/* blips (job R): the purple splash, behind the boxes */}
+              {/* blips (job R): a still purple border round the box, behind it (26 Dec 2026: no splash) */}
               {nodes.map(n => {
                 const b = blips.bySystem.get(n.id);
                 if (!b) return null;
@@ -5350,11 +5378,11 @@ const RegionMap = ({ startId }: { startId: string }) => {
                       <rect
                         key={it.key}
                         className={classes.BlipGlow}
-                        x={-drawW(n) / 2}
-                        y={-drawH(n) / 2}
-                        width={drawW(n)}
-                        height={drawH(n)}
-                        rx={12}
+                        x={-drawW(n) / 2 - 22}
+                        y={-drawH(n) / 2 - 22}
+                        width={drawW(n) + 44}
+                        height={drawH(n) + 44}
+                        rx={24}
                       />
                     ))}
                   </g>
@@ -5780,205 +5808,219 @@ const RegionMap = ({ startId }: { startId: string }) => {
                 ? [...whCards.filter(x => x.key !== grow.key), ...whCards.filter(x => x.key === grow.key)]
                 : whCards
               ).map(c => {
-                const [vx, vy] = SIDE_VEC[c.side];
-                // bug 26: the growing card is drawn last (on top) and wider
-                // round 2: a public (Thera/Turnur) card grows into the bigger middle box of the hub view
-                // a card for Thera grows into the Thera view's bigger middle box; any other into a normal box
-                const toHubBox = c.otherId === THERA_ID;
-                const cardW = grow?.key === c.key ? CARD_W + ((toHubBox ? CW : W) - CARD_W) * grow.f : CARD_W;
-                const cardH = grow?.key === c.key && toHubBox ? CARD_H + (CH - CARD_H) * grow.f : CARD_H;
-                // short dotted stubs out of the far side: the chain goes on (one per other connection)
-                const ex = c.x + (vx * cardW) / 2;
-                const ey = c.y + (vy * cardH) / 2;
-                const ns = Math.min(c.stubs, MAX_STUBS);
-                const x0 = c.x - cardW / 2;
-                const y0 = c.y - cardH / 2;
-                return (
-                  <g
-                    key={`whc${c.key}`}
-                    className={clsx(classes.WhCard, c.kspace && c.kind && classes[c.kind])}
-                    data-al-tip={c.tip}
-                    data-al-pingbox={pingDraw.cards.has(c.key) ? `card:${c.key}` : undefined}
-                    // bug 38 (1 Nov 2026): left-click goes there again (wormhole map / Thera view), like a
-                    // neighbour region's box; the right-click menu keeps the same item
-                    onClick={e => {
-                      if (moved.current || e.shiftKey) return; // the end of a drag / a blip try
-                      // a card for a k-space system that has a region map (public or from our wormhole map): that
-                      // map, with the same jump as clicking a neighbour region's box. The wormhole map is a
-                      // right-click row for the ones from our own map
-                      const r = c.kspace ? data?.systems[c.otherId]?.[2] : undefined;
-                      if (r != null && data?.layouts[String(r)]) {
-                        if (jumpEnd.current) return;
-                        endMyArea();
-                        setPing(null);
-                        rememberRegion(String(r));
-                        gateJump({ id: c.otherId, x: c.x, y: c.y }, null, c.key);
-                      } else if (c.fromHub)
-                        return; // a wormhole system behind a public hole: nothing to open
-                      else if (c.public && !hubOnWhMap(c)) goToHub(c.otherId, c, c.key);
-                      else goToWhMap(c);
-                    }}
-                    // (was: no click — going back to the wormhole map is a right-click item, 29 Oct 2026): going back to the wormhole map is a right-click item (29 Oct 2026);
-                    // only the card's own system in the menu — the k-space part is on the k-space box itself (bug list)
-                    // 3 Dec 2026: the two route rows too, with the half system's own system as the destination
-                    onContextMenu={e =>
-                      openMenu(
-                        e,
-                        {
-                          id: c.otherId,
-                          name: c.fromHub
-                            ? c.kspace
-                              ? sysName(c.otherId)
-                              : c.bottom
-                            : c.public
-                              ? hubName(c.otherId)
-                              : sysName(c.otherId),
-                        },
-                        false,
-                        c.fromHub
-                          ? [
-                              nameItem(c.kspace ? sysName(c.otherId) : c.bottom),
-                              { label: 'From EVE Scout, not on our wormhole map', disabled: true },
-                            ]
-                          : c.public
-                            ? [
-                                ...(hubOnWhMap(c)
-                                  ? [
-                                      {
-                                        label: 'Go to wormhole map',
-                                        icon: PrimeIcons.SITEMAP,
-                                        command: () => goToWhMap(c),
-                                      },
-                                    ]
-                                  : []),
-                                {
-                                  label: `Go to ${hubName(c.otherId)}`,
-                                  icon: PrimeIcons.ARROW_CIRCLE_RIGHT,
-                                  command: () => goToHub(c.otherId, c, c.key),
-                                },
-                                { separator: true },
-                                nameItem(`${hubName(c.otherId)} (public hole)`, hubName(c.otherId)),
-                                {
-                                  label: hubOnWhMap(c) ? 'From EVE Scout' : 'From EVE Scout, not on our wormhole map',
-                                  disabled: true,
-                                },
-                              ]
-                            : [
-                                { label: 'Go to wormhole map', icon: PrimeIcons.SITEMAP, command: () => goToWhMap(c) },
-                                { separator: true },
-                                nameItem(sysName(c.otherId)),
-                              ],
-                        true,
-                        c.public ? [] : [...pingMenu({ id: c.otherId, name: sysName(c.otherId) }), ...removeRow(c)],
-                      )
-                    }
-                  >
-                    {Array.from({ length: ns }, (_, i) => {
-                      const a = ((i - (ns - 1) / 2) * 30 * Math.PI) / 180;
-                      const dx = vx * Math.cos(a) - vy * Math.sin(a);
-                      const dy = vx * Math.sin(a) + vy * Math.cos(a);
-                      return (
-                        <line key={i} className={classes.WhStub} x1={ex} y1={ey} x2={ex + dx * 20} y2={ey + dy * 20} />
-                      );
-                    })}
-                    {pingDraw.cards.has(c.key) && (
-                      <rect
-                        className={clsx(
-                          classes.PingOutline,
-                          pingDraw.rallyOnly.has(`card:${c.key}`) && classes.RallyOutline,
-                        )}
-                        x={x0 - 4}
-                        y={y0 - 4}
-                        width={cardW + 8}
-                        height={CARD_H + 8}
-                        rx={9}
-                      />
-                    )}
-                    <rect
-                      className={c.kspace ? classes.Box : classes.WhBox}
-                      x={x0}
-                      y={y0}
-                      width={cardW}
-                      height={cardH}
-                      rx={5}
-                      style={{
-                        ...(c.kspace ? {} : { stroke: c.colour }),
-                        // bug 38: dashed = click to go there; solid once clicked (it widens into a full box)
-                        ...(grow?.key === c.key ? {} : { strokeDasharray: '7 4' }),
-                        // bug 41: the half card's own outline fades out as the real card's look fades in
-                        ...(grow?.key === c.key && grow.look ? { strokeOpacity: 1 - grow.f } : {}),
+                const drawCard = (f: number) => {
+                  const [vx, vy] = SIDE_VEC[c.side];
+                  // bug 26: the growing card is drawn last (on top) and wider
+                  // round 2: a public (Thera/Turnur) card grows into the bigger middle box of the hub view
+                  // a card for Thera grows into the Thera view's bigger middle box; any other into a normal box
+                  const toHubBox = c.otherId === THERA_ID;
+                  const cardW = grow?.key === c.key ? CARD_W + ((toHubBox ? CW : W) - CARD_W) * f : CARD_W;
+                  const cardH = grow?.key === c.key && toHubBox ? CARD_H + (CH - CARD_H) * f : CARD_H;
+                  // short dotted stubs out of the far side: the chain goes on (one per other connection)
+                  const ex = c.x + (vx * cardW) / 2;
+                  const ey = c.y + (vy * cardH) / 2;
+                  const ns = Math.min(c.stubs, MAX_STUBS);
+                  const x0 = c.x - cardW / 2;
+                  const y0 = c.y - cardH / 2;
+                  return (
+                    <g
+                      key={`whc${c.key}`}
+                      className={clsx(classes.WhCard, c.kspace && c.kind && classes[c.kind])}
+                      data-al-tip={c.tip}
+                      data-al-pingbox={pingDraw.cards.has(c.key) ? `card:${c.key}` : undefined}
+                      // bug 38 (1 Nov 2026): left-click goes there again (wormhole map / Thera view), like a
+                      // neighbour region's box; the right-click menu keeps the same item
+                      onClick={e => {
+                        if (moved.current || e.shiftKey) return; // the end of a drag / a blip try
+                        // a card for a k-space system that has a region map (public or from our wormhole map): that
+                        // map, with the same jump as clicking a neighbour region's box. The wormhole map is a
+                        // right-click row for the ones from our own map
+                        const r = c.kspace ? data?.systems[c.otherId]?.[2] : undefined;
+                        if (r != null && data?.layouts[String(r)]) {
+                          if (jumpEnd.current) return;
+                          endMyArea();
+                          setPing(null);
+                          rememberRegion(String(r));
+                          gateJump({ id: c.otherId, x: c.x, y: c.y }, null, c.key);
+                        } else if (c.fromHub)
+                          return; // a wormhole system behind a public hole: nothing to open
+                        else if (c.public && !hubOnWhMap(c)) goToHub(c.otherId, c, c.key);
+                        else goToWhMap(c);
                       }}
-                    />
-                    {/* bug 41 (1 Nov 2026): the real wormhole-map card fades in while it grows (bug 46: all of it) */}
-                    {grow?.key === c.key && grow.look && (
-                      <foreignObject
-                        x={x0}
-                        y={y0}
-                        width={cardW}
-                        height={cardH}
-                        style={{ opacity: Math.max(0, Math.min(1, grow.f)), pointerEvents: 'none' }}
-                      >
-                        {/* bug 46: an exact copy of the real card (border, fill, text, icons) */}
-                        <RealCardCopy look={grow.look} w={cardW} h={CARD_H} />
-                      </foreignObject>
-                    )}
-                    {/* on the route: the same red / blue border inside the edge as a k-space box (29 Oct 2026) */}
-                    {ROUTE_EDGE && routeDraw?.cards.has(c.key) && (
+                      // (was: no click — going back to the wormhole map is a right-click item, 29 Oct 2026): going back to the wormhole map is a right-click item (29 Oct 2026);
+                      // only the card's own system in the menu — the k-space part is on the k-space box itself (bug list)
+                      // 3 Dec 2026: the two route rows too, with the half system's own system as the destination
+                      onContextMenu={e =>
+                        openMenu(
+                          e,
+                          {
+                            id: c.otherId,
+                            name: c.fromHub
+                              ? c.kspace
+                                ? sysName(c.otherId)
+                                : c.bottom
+                              : c.public
+                                ? hubName(c.otherId)
+                                : sysName(c.otherId),
+                          },
+                          false,
+                          c.fromHub
+                            ? [
+                                nameItem(c.kspace ? sysName(c.otherId) : c.bottom),
+                                { label: 'From EVE Scout, not on our wormhole map', disabled: true },
+                              ]
+                            : c.public
+                              ? [
+                                  ...(hubOnWhMap(c)
+                                    ? [
+                                        {
+                                          label: 'Go to wormhole map',
+                                          icon: PrimeIcons.SITEMAP,
+                                          command: () => goToWhMap(c),
+                                        },
+                                      ]
+                                    : []),
+                                  {
+                                    label: `Go to ${hubName(c.otherId)}`,
+                                    icon: PrimeIcons.ARROW_CIRCLE_RIGHT,
+                                    command: () => goToHub(c.otherId, c, c.key),
+                                  },
+                                  { separator: true },
+                                  nameItem(`${hubName(c.otherId)} (public hole)`, hubName(c.otherId)),
+                                  {
+                                    label: hubOnWhMap(c) ? 'From EVE Scout' : 'From EVE Scout, not on our wormhole map',
+                                    disabled: true,
+                                  },
+                                ]
+                              : [
+                                  {
+                                    label: 'Go to wormhole map',
+                                    icon: PrimeIcons.SITEMAP,
+                                    command: () => goToWhMap(c),
+                                  },
+                                  { separator: true },
+                                  nameItem(sysName(c.otherId)),
+                                ],
+                          true,
+                          c.public ? [] : [...pingMenu({ id: c.otherId, name: sysName(c.otherId) }), ...removeRow(c)],
+                        )
+                      }
+                    >
+                      {Array.from({ length: ns }, (_, i) => {
+                        const a = ((i - (ns - 1) / 2) * 30 * Math.PI) / 180;
+                        const dx = vx * Math.cos(a) - vy * Math.sin(a);
+                        const dy = vx * Math.sin(a) + vy * Math.cos(a);
+                        return (
+                          <line
+                            key={i}
+                            className={classes.WhStub}
+                            x1={ex}
+                            y1={ey}
+                            x2={ex + dx * 20}
+                            y2={ey + dy * 20}
+                          />
+                        );
+                      })}
+                      {pingDraw.cards.has(c.key) && (
+                        <rect
+                          className={clsx(
+                            classes.PingOutline,
+                            pingDraw.rallyOnly.has(`card:${c.key}`) && classes.RallyOutline,
+                          )}
+                          x={x0 - 4}
+                          y={y0 - 4}
+                          width={cardW + 8}
+                          height={CARD_H + 8}
+                          rx={9}
+                        />
+                      )}
                       <rect
-                        className={clsx(
-                          classes.RouteLine,
-                          routeDraw.kind === 'red' ? classes.RouteRed : classes.RouteBlue,
-                        )}
-                        x={x0 + Math.min(3.5 * u, 4) / 2}
-                        y={y0 + Math.min(3.5 * u, 4) / 2}
-                        width={cardW - Math.min(3.5 * u, 4)}
-                        height={CARD_H - Math.min(3.5 * u, 4)}
-                        rx={Math.max(1, 5 - Math.min(3.5 * u, 4) / 2)}
-                        style={{ strokeWidth: Math.min(3.5 * u, 4) }}
-                      />
-                    )}
-                    {pingDraw.cards.has(c.key) && (
-                      <rect
-                        className={classes.PingStripes}
+                        className={c.kspace ? classes.Box : classes.WhBox}
                         x={x0}
                         y={y0}
                         width={cardW}
                         height={cardH}
                         rx={5}
-                        fill={
-                          pingDraw.rallyOnly.has(`card:${c.key}`)
-                            ? 'url(#alRegionRallyStripes)'
-                            : 'url(#alRegionPingStripes)'
-                        }
+                        style={{
+                          ...(c.kspace ? {} : { stroke: c.colour }),
+                          // bug 38: dashed = click to go there; solid once clicked (it widens into a full box)
+                          ...(grow?.key === c.key ? {} : { strokeDasharray: '7 4' }),
+                          // bug 41: the half card's own outline fades out as the real card's look fades in
+                          ...(grow?.key === c.key && grow.look ? { strokeOpacity: 1 - f } : {}),
+                        }}
                       />
-                    )}
-                    <text
-                      className={c.kspace ? classes.Name : classes.WhClass}
-                      x={x0 + 7}
-                      y={y0 + 21 + TDY}
-                      style={{
-                        ...(c.kspace ? {} : { fill: c.colour }),
-                        // bug 46: the half card's own words fade out as the real card's copy fades in
-                        ...(grow?.key === c.key && grow.look ? { opacity: 1 - grow.f } : {}),
-                      }}
-                    >
-                      {c.top}
-                    </text>
-                    <text
-                      className={c.kspace && (!c.public || c.fromHub) ? classes.Sec : classes.WhName}
-                      x={x0 + 7}
-                      y={y0 + 41 + TDY}
-                      style={grow?.key === c.key && grow.look ? { opacity: 1 - grow.f } : undefined}
-                    >
-                      {c.bottom}
-                    </text>
-                    {(c.label || c.toHome) && (
-                      <text className={classes.WhHome} x={c.x} y={y0 - 4} textAnchor="middle">
-                        {c.label ?? 'To Home'}
+                      {/* bug 41 (1 Nov 2026): the real wormhole-map card fades in while it grows (bug 46: all of it) */}
+                      {grow?.key === c.key && grow.look && (
+                        <foreignObject
+                          x={x0}
+                          y={y0}
+                          width={cardW}
+                          height={cardH}
+                          style={{ opacity: Math.max(0, Math.min(1, f)), pointerEvents: 'none' }}
+                        >
+                          {/* bug 46: an exact copy of the real card (border, fill, text, icons) */}
+                          <RealCardCopy look={grow.look} w={cardW} h={CARD_H} />
+                        </foreignObject>
+                      )}
+                      {/* on the route: the same red / blue border inside the edge as a k-space box (29 Oct 2026) */}
+                      {ROUTE_EDGE && routeDraw?.cards.has(c.key) && (
+                        <rect
+                          className={clsx(
+                            classes.RouteLine,
+                            routeDraw.kind === 'red' ? classes.RouteRed : classes.RouteBlue,
+                          )}
+                          x={x0 + Math.min(3.5 * u, 4) / 2}
+                          y={y0 + Math.min(3.5 * u, 4) / 2}
+                          width={cardW - Math.min(3.5 * u, 4)}
+                          height={CARD_H - Math.min(3.5 * u, 4)}
+                          rx={Math.max(1, 5 - Math.min(3.5 * u, 4) / 2)}
+                          style={{ strokeWidth: Math.min(3.5 * u, 4) }}
+                        />
+                      )}
+                      {pingDraw.cards.has(c.key) && (
+                        <rect
+                          className={classes.PingStripes}
+                          x={x0}
+                          y={y0}
+                          width={cardW}
+                          height={cardH}
+                          rx={5}
+                          fill={
+                            pingDraw.rallyOnly.has(`card:${c.key}`)
+                              ? 'url(#alRegionRallyStripes)'
+                              : 'url(#alRegionPingStripes)'
+                          }
+                        />
+                      )}
+                      <text
+                        className={c.kspace ? classes.Name : classes.WhClass}
+                        x={x0 + 7}
+                        y={y0 + 21 + TDY}
+                        style={{
+                          ...(c.kspace ? {} : { fill: c.colour }),
+                          // bug 46: the half card's own words fade out as the real card's copy fades in
+                          ...(grow?.key === c.key && grow.look ? { opacity: 1 - f } : {}),
+                        }}
+                      >
+                        {c.top}
                       </text>
-                    )}
-                  </g>
-                );
+                      <text
+                        className={c.kspace && (!c.public || c.fromHub) ? classes.Sec : classes.WhName}
+                        x={x0 + 7}
+                        y={y0 + 41 + TDY}
+                        style={grow?.key === c.key && grow.look ? { opacity: 1 - f } : undefined}
+                      >
+                        {c.bottom}
+                      </text>
+                      {(c.label || c.toHome) && (
+                        <text className={classes.WhHome} x={c.x} y={y0 - 4} textAnchor="middle">
+                          {c.label ?? 'To Home'}
+                        </text>
+                      )}
+                    </g>
+                  );
+                };
+                return grow?.key === c.key ? <GrowStep key={`whc${c.key}`} draw={drawCard} /> : drawCard(0);
               })}
               <g className={classes.Dots}>
                 {dots.map(d => {
@@ -6077,67 +6119,12 @@ const RegionMap = ({ startId }: { startId: string }) => {
                   </g>
                 );
               })}
-              {/* region map pings: the wormhole map's rally look (rings shrinking onto the spot, label box, dotted line) */}
-              {pingDraw.marks.map((m, mi) => {
-                const R = (m.gate ? 70 : m.own.startsWith('card:') ? 90 : 110) * u;
+              {/* region map pings: label box, dotted line (the circles are drawn earlier, under the systems) */}
+              {pingDraw.marks.map(m => {
                 const lab = pingLabelOf(m);
                 const at = pingLabels.get(m.key);
                 return (
                   <g key={`pm${m.key}`} className={clsx(classes.PingMark, isRally(m.p) && classes.RallyMark)}>
-                    {/* job T (29 Oct 2026): the rings are hidden over every OTHER system box and half wormhole card,
-                      so they never cover a neighbour's text; over the pinged box itself they stay on top */}
-                    <mask
-                      id={`alRegionPingMask${mi}`}
-                      maskUnits="userSpaceOnUse"
-                      x={-1e6}
-                      y={-1e6}
-                      width={2e6}
-                      height={2e6}
-                    >
-                      <rect x={-1e6} y={-1e6} width={2e6} height={2e6} fill="white" />
-                      {nodes.map(o =>
-                        o.id === m.own ? null : (
-                          <rect
-                            key={o.id}
-                            x={o.x - drawW(o) / 2 - 1}
-                            y={o.y - drawH(o) / 2 - 1}
-                            width={drawW(o) + 2}
-                            height={drawH(o) + 2}
-                            rx={6}
-                            fill="black"
-                          />
-                        ),
-                      )}
-                      {pingTextRects.map(([x, y, w, h], ti) => (
-                        <rect key={`t${ti}`} x={x - 2} y={y - 1} width={w + 4} height={h + 2} rx={3} fill="black" />
-                      ))}
-                      {whCards.map(c =>
-                        m.own === `card:${c.key}` ? null : (
-                          <rect
-                            key={`c${c.key}`}
-                            x={c.x - CARD_W / 2 - 1}
-                            y={c.y - CARD_H / 2 - 1}
-                            width={CARD_W + 2}
-                            height={CARD_H + 2}
-                            rx={6}
-                            fill="black"
-                          />
-                        ),
-                      )}
-                    </mask>
-                    <g mask={`url(#alRegionPingMask${mi})`}>
-                      {[0, 1, 2, 3].map(i => (
-                        <circle
-                          key={i}
-                          className={classes.PingRingAnim}
-                          style={{ animationDelay: `${-i * 0.6}s` }}
-                          cx={m.sx}
-                          cy={m.sy}
-                          r={R}
-                          strokeWidth={7 * u}
-                        />
-                      ))}
-                    </g>
                     {m.gate && (
                       <circle className={classes.PingCentre} cx={m.sx} cy={m.sy} r={9 * u} strokeWidth={3 * u} />
                     )}

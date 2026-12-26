@@ -47,16 +47,6 @@
 // "reading from EVE…": red + pulsing, like the region map (5 Nov 2026)
 .Reading {
   color: #dc2626;
-  animation: alAssetsPulse 1.2s ease-in-out infinite;
-}
-@keyframes alAssetsPulse {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.45;
-  }
 }
 
 // 5 Dec 2026: the "FULL DETAILS" row: the whole row filled green

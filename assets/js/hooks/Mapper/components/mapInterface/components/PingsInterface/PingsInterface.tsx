@@ -1,6 +1,6 @@
+import { AllianceWhoSet } from '@/hooks/Mapper/components/map/components/AllianceComms/AllianceWhoSet'; // Alliance Map theme
 import { PingRoute } from '@/hooks/Mapper/components/mapInterface/components/PingsInterface/PingRoute.tsx';
 import {
-  CharacterCardById,
   SystemView,
   TimeAgo,
   TooltipPosition,
@@ -212,7 +212,7 @@ export const PingsInterface = ({ hasLeftOffset }: PingsInterfaceProps) => {
                       </div>
                     </div>
                     <div className="flex flex-col items-end">
-                      <CharacterCardById className="" characterId={ping.character_eve_id} simpleMode />
+                      <AllianceWhoSet characterId={ping.character_eve_id} />
                       <TimeAgo timestamp={ping.inserted_at.toString()} className="text-stone-400 text-[11px]" />
                     </div>
                   </div>

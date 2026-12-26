@@ -34,6 +34,10 @@ export const withComms = (name: string, eveId?: string | number | null) => {
   return c ? `${name} (${c})` : name;
 };
 
+// who set a ping or rally = the person's comms name ONLY (the character is just the one set as main and may
+// not even be online). No comms name = the character name.
+export const commsElseName = (name: string, eveId?: string | number | null) => commsOf(eveId) || name;
+
 // bug 173 (16 Nov 2026): who reported a bubble = the person's comms name ONLY, found by the character's NAME
 // (a bubble saves only the name). Any of their characters may have reported it, and the bubble can stay for hours
 // after that character left, so the character name says little. No comms name = the character name.

@@ -87,13 +87,20 @@
   overflow: visible;
   pointer-events: none;
 }
+// the three still circles: at the very back of React Flow's viewport, under systems, lines and labels (26 Dec 2026)
+.RingsUnder {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+  z-index: -1;
+  pointer-events: none;
+}
 .Ring {
   fill: none;
   stroke: #22c55e; // green like every rally (29 Oct 2026)
-  transform-box: fill-box;
-  transform-origin: center;
-  opacity: 0;
-  animation: al-rally-ring 2.4s linear infinite;
 }
 .Centre {
   fill: none;
@@ -127,9 +134,3 @@
   fill: #16202c;
 }
 
-// start big, shrink onto the spot, fading out as they get close (14 Oct 2026)
-@keyframes al-rally-ring {
-  0% { transform: scale(1); opacity: 0; }
-  10% { opacity: 0.95; }
-  100% { transform: scale(0.08); opacity: 0; }
-}

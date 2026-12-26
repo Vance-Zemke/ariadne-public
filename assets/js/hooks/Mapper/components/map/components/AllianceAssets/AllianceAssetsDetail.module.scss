@@ -514,16 +514,6 @@
   align-self: center;
   color: #dc2626;
   font-size: 12px;
-  animation: alDetailPulse 1.2s ease-in-out infinite;
-}
-@keyframes alDetailPulse {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.35;
-  }
 }
 // bug 113: the suitcase tick boxes are green - they choose suitcases, they don't leave volume out (7 Nov 2026)
 .SuitTick {

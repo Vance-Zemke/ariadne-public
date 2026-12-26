@@ -3,7 +3,8 @@
 // number 1-2-3 for a quick series. Same server event as the region map (alliance_region_blip), so a blip shows on
 // every map where that system has a box, and one series counts across both maps.
 // Works on every theme: our Alliance cards AND Wanderer's own cards (picked A). Drawn as one layer over the
-// map (like the rally rings); the splash is masked out over the box itself, so it looks as if it is behind it.
+// map (like the rally rings). Since 26 Dec 2026 the blip stands still: a purple frame round the box, no splash and
+// no full-screen cut-out (5 blips took a whole map from 5% to 45% CPU).
 // Glow, number and name are drawn in SCREEN pixels, so they look the same as on the region map at any map zoom.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Node, useStore } from 'reactflow';
@@ -11,6 +12,7 @@ import clsx from 'clsx';
 import { useMapRootState } from '@/hooks/Mapper/mapRootProvider';
 import { useToast } from '@/hooks/Mapper/ToastProvider';
 import { useAllianceAppearance } from '@/hooks/Mapper/components/map/allianceAppearance';
+import { useTransformWhile } from '@/hooks/Mapper/components/map/allianceWhLightMove';
 import { boxOf, makeAllianceEdge } from '../SolarSystemEdge/allianceEdgeGeometry';
 import { Blip, blipSecsText, useRegionBlips } from '../AllianceRegionMap/allianceRegionBlips';
 import { useRegionMapSystem } from '../AllianceRegionMap/allianceRegionStore';
@@ -29,7 +31,6 @@ const isTyping = (t: EventTarget | null) => {
 
 export const AllianceWhBlips = ({ alliance }: { alliance: boolean }) => {
   const nodeInternals = useStore(s => s.nodeInternals);
-  const transform = useStore(s => s.transform);
   const domNode = useStore(s => s.domNode);
   const appearance = useAllianceAppearance();
   const E = useMemo(() => makeAllianceEdge(appearance), [appearance]);
@@ -116,7 +117,7 @@ export const AllianceWhBlips = ({ alliance }: { alliance: boolean }) => {
   }, [domNode]);
 
   // ── where each blipped system's box is on the screen ──
-  const [tx, ty, zoom] = transform;
+  const [tx, ty, zoom] = useTransformWhile(blips.bySystem.size > 0);
   const boxes: { sys: string; box: ScreenBox; fading: boolean; items: Blip[] }[] = [];
   blips.bySystem.forEach((b, sys) => {
     const node = nodeInternals.get(sys) as Node | undefined;
@@ -145,61 +146,23 @@ export const AllianceWhBlips = ({ alliance }: { alliance: boolean }) => {
       {boxes.length > 0 && (
         <div className={clsx(classes.Root, !alliance && classes.Wanderer)}>
           <svg className={classes.Svg}>
-            <defs>
-              {boxes.map(({ sys, box }) => (
-                <mask
-                  key={sys}
-                  id={`alWhBlipMask${sys}`}
-                  maskUnits="userSpaceOnUse"
-                  x={-1e5}
-                  y={-1e5}
-                  width={2e5}
-                  height={2e5}
-                >
-                  <rect x={-1e5} y={-1e5} width={2e5} height={2e5} fill="white" />
+            {/* the purple frame round the box (still: the end shape of the old splash, BORDER wide) */}
+            {boxes.map(({ sys, box, fading, items }) => (
+              <g key={`g${sys}`} className={clsx(classes.Blip, fading && classes.BlipFade)}>
+                {items.map(it => (
                   <rect
-                    x={box.x - box.w / 2}
-                    y={box.y - box.h / 2}
-                    width={box.w}
-                    height={box.h}
-                    rx={box.r}
-                    fill="black"
+                    key={it.key}
+                    className={classes.BlipGlow}
+                    strokeWidth={BORDER}
+                    x={box.x - box.w / 2 - BORDER / 2}
+                    y={box.y - box.h / 2 - BORDER / 2}
+                    width={box.w + BORDER}
+                    height={box.h + BORDER}
+                    rx={Math.max(box.r, 8) + BORDER / 2}
                   />
-                </mask>
-              ))}
-            </defs>
-            {/* the purple splash, masked out over the box */}
-            {boxes.map(({ sys, box, fading, items }) => {
-              const ex = (box.w + 2 * BORDER) / box.w;
-              const ey = (box.h + 2 * BORDER) / box.h;
-              // the peak of the splash: same shape as on the region map (166 x 50: 1.7 / 2.6 → 1.265 / 1.88)
-              const style = {
-                '--al-blip-ax': 1 + (ex - 1) * 2.64,
-                '--al-blip-ay': 1 + (ey - 1) * 1.82,
-                '--al-blip-ex': ex,
-                '--al-blip-ey': ey,
-              } as React.CSSProperties;
-              return (
-                <g
-                  key={`g${sys}`}
-                  className={clsx(classes.Blip, fading && classes.BlipFade)}
-                  mask={`url(#alWhBlipMask${sys})`}
-                >
-                  {items.map(it => (
-                    <rect
-                      key={it.key}
-                      className={classes.BlipGlow}
-                      style={style}
-                      x={box.x - box.w / 2}
-                      y={box.y - box.h / 2}
-                      width={box.w}
-                      height={box.h}
-                      rx={Math.max(box.r, 8)}
-                    />
-                  ))}
-                </g>
-              );
-            })}
+                ))}
+              </g>
+            ))}
             {/* number(s) on the box corner + the pilot's name under the box */}
             {boxes.map(({ sys, box, fading, items }) => {
               const names = [...new Set(items.map(it => it.name))];

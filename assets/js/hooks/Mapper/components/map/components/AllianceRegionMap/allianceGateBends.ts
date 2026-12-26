@@ -60,10 +60,6 @@ export function pinnedCurve(a: BendPt, pins: BendPt[], b: BendPt): BendPt[] {
         ? { x: 2 * P[n - 1].x - P[n - 2].x, y: 2 * P[n - 1].y - P[n - 2].y }
         : P[i];
   const knot = (p: BendPt, q: BendPt) => Math.max(1e-3, Math.sqrt(Math.hypot(q.x - p.x, q.y - p.y)));
-  const mix = (p: BendPt, q: BendPt, t0: number, t1: number, t: number): BendPt => {
-    const f = (t - t0) / (t1 - t0);
-    return { x: p.x + (q.x - p.x) * f, y: p.y + (q.y - p.y) * f };
-  };
   const out: BendPt[] = [P[0]];
   for (let i = 0; i + 1 < n; i++) {
     const p0 = at(i - 1);
@@ -75,14 +71,30 @@ export function pinnedCurve(a: BendPt, pins: BendPt[], b: BendPt): BendPt[] {
     const t2 = t1 + knot(p1, p2);
     const t3 = t2 + knot(p2, p3);
     const steps = Math.max(8, Math.min(96, Math.ceil(Math.hypot(p2.x - p1.x, p2.y - p1.y) / 6)));
+    // 26 Dec 2026: the same mixing sums as mix(), written out, so no small objects are made for the
+    // in-between points
     for (let s = 1; s <= steps; s++) {
+      if (s === steps) {
+        out.push(p2);
+        break;
+      }
       const t = t1 + ((t2 - t1) * s) / steps;
-      const a1 = mix(p0, p1, t0, t1, t);
-      const a2 = mix(p1, p2, t1, t2, t);
-      const a3 = mix(p2, p3, t2, t3, t);
-      const b1 = mix(a1, a2, t0, t2, t);
-      const b2 = mix(a2, a3, t1, t3, t);
-      out.push(s === steps ? p2 : mix(b1, b2, t1, t2, t));
+      const f01 = (t - t0) / (t1 - t0);
+      const f12 = (t - t1) / (t2 - t1);
+      const f23 = (t - t2) / (t3 - t2);
+      const f02 = (t - t0) / (t2 - t0);
+      const f13 = (t - t1) / (t3 - t1);
+      const a1x = p0.x + (p1.x - p0.x) * f01;
+      const a1y = p0.y + (p1.y - p0.y) * f01;
+      const a2x = p1.x + (p2.x - p1.x) * f12;
+      const a2y = p1.y + (p2.y - p1.y) * f12;
+      const a3x = p2.x + (p3.x - p2.x) * f23;
+      const a3y = p2.y + (p3.y - p2.y) * f23;
+      const b1x = a1x + (a2x - a1x) * f02;
+      const b1y = a1y + (a2y - a1y) * f02;
+      const b2x = a2x + (a3x - a2x) * f13;
+      const b2y = a2y + (a3y - a2y) * f13;
+      out.push({ x: b1x + (b2x - b1x) * f12, y: b1y + (b2y - b1y) * f12 });
     }
   }
   return out;
@@ -92,37 +104,87 @@ export function pinnedCurve(a: BendPt, pins: BendPt[], b: BendPt): BendPt[] {
 export const visible = (pts: BendPt[], a: BendBox, b: BendBox) => pts.filter(p => !inBox(p, a, 2) && !inBox(p, b, 2));
 
 // segment p→q passes through box (Liang–Barsky)
+// (26 Dec 2026: the four steps written out one after the other instead of a list of pairs — the same sums in the
+// same order, so the same answer, without making four small lists for every stretch of every line)
 function segHitsBox(p: BendPt, q: BendPt, b: BendBox, m: number) {
-  const x0 = b.x - b.hw - m;
-  const x1 = b.x + b.hw + m;
-  const y0 = b.y - b.hh - m;
-  const y1 = b.y + b.hh + m;
   const dx = q.x - p.x;
   const dy = q.y - p.y;
   let t0 = 0;
   let t1 = 1;
-  const pairs: [number, number][] = [
-    [-dx, p.x - x0],
-    [dx, x1 - p.x],
-    [-dy, p.y - y0],
-    [dy, y1 - p.y],
-  ];
-  for (const [pp, qq] of pairs) {
-    if (pp === 0) {
-      if (qq < 0) return false;
-    } else {
-      const r = qq / pp;
-      if (pp < 0) t0 = Math.max(t0, r);
-      else t1 = Math.min(t1, r);
-      if (t0 > t1) return false;
-    }
+  let pp = -dx;
+  let qq = p.x - (b.x - b.hw - m);
+  if (pp === 0) {
+    if (qq < 0) return false;
+  } else {
+    const r = qq / pp;
+    if (pp < 0) t0 = Math.max(t0, r);
+    else t1 = Math.min(t1, r);
+    if (t0 > t1) return false;
+  }
+  pp = dx;
+  qq = b.x + b.hw + m - p.x;
+  if (pp === 0) {
+    if (qq < 0) return false;
+  } else {
+    const r = qq / pp;
+    if (pp < 0) t0 = Math.max(t0, r);
+    else t1 = Math.min(t1, r);
+    if (t0 > t1) return false;
+  }
+  pp = -dy;
+  qq = p.y - (b.y - b.hh - m);
+  if (pp === 0) {
+    if (qq < 0) return false;
+  } else {
+    const r = qq / pp;
+    if (pp < 0) t0 = Math.max(t0, r);
+    else t1 = Math.min(t1, r);
+    if (t0 > t1) return false;
+  }
+  pp = dy;
+  qq = b.y + b.hh + m - p.y;
+  if (pp === 0) {
+    if (qq < 0) return false;
+  } else {
+    const r = qq / pp;
+    if (pp < 0) t0 = Math.max(t0, r);
+    else t1 = Math.min(t1, r);
+    if (t0 > t1) return false;
   }
   return true;
 }
 
+// 26 Dec 2026: a long line is looked at in groups of GROUP stretches, each with its own area: a box that lies
+// wholly to one side of a group's area would fail the per-stretch test below for every stretch in it, so the
+// whole group is skipped at once. Same answer, far fewer tests.
+const GROUP = 8;
+let groupArea = new Float64Array(256);
 function boxHits(pts: BendPt[], boxes: BendBox[], m: number) {
   let n = 0;
   const bb = bboxOf(pts);
+  const segs = pts.length - 1;
+  const groups = segs > GROUP ? Math.ceil(segs / GROUP) : 0;
+  if (groups) {
+    if (groupArea.length < groups * 4) groupArea = new Float64Array(groups * 8);
+    for (let g = 0; g < groups; g++) {
+      let x0 = Infinity;
+      let y0 = Infinity;
+      let x1 = -Infinity;
+      let y1 = -Infinity;
+      const end = Math.min(segs, g * GROUP + GROUP);
+      for (let i = g * GROUP; i <= end; i++) {
+        const p = pts[i];
+        if (p.x < x0) x0 = p.x;
+        if (p.x > x1) x1 = p.x;
+        if (p.y < y0) y0 = p.y;
+        if (p.y > y1) y1 = p.y;
+      }
+      groupArea[g * 4] = x0;
+      groupArea[g * 4 + 1] = y0;
+      groupArea[g * 4 + 2] = x1;
+      groupArea[g * 4 + 3] = y1;
+    }
+  }
   for (const b of boxes) {
     // quick skip: the box is nowhere near the line
     if (b.x + b.hw + m < bb.x0 || b.x - b.hw - m > bb.x1 || b.y + b.hh + m < bb.y0 || b.y - b.hh - m > bb.y1) continue;
@@ -130,16 +192,50 @@ function boxHits(pts: BendPt[], boxes: BendBox[], m: number) {
     const bx1 = b.x + b.hw + m;
     const by0 = b.y - b.hh - m;
     const by1 = b.y + b.hh + m;
-    for (let i = 0; i + 1 < pts.length; i++) {
-      const p = pts[i];
-      const q = pts[i + 1];
-      if ((p.x < bx0 && q.x < bx0) || (p.x > bx1 && q.x > bx1) || (p.y < by0 && q.y < by0) || (p.y > by1 && q.y > by1))
-        continue;
-      if (segHitsBox(p, q, b, m)) {
-        n++;
-        break;
+    let hit = false;
+    if (groups) {
+      for (let g = 0; g < groups && !hit; g++) {
+        if (
+          groupArea[g * 4 + 2] < bx0 ||
+          groupArea[g * 4] > bx1 ||
+          groupArea[g * 4 + 3] < by0 ||
+          groupArea[g * 4 + 1] > by1
+        )
+          continue;
+        const end = Math.min(segs, g * GROUP + GROUP);
+        for (let i = g * GROUP; i < end; i++) {
+          const p = pts[i];
+          const q = pts[i + 1];
+          if (
+            (p.x < bx0 && q.x < bx0) ||
+            (p.x > bx1 && q.x > bx1) ||
+            (p.y < by0 && q.y < by0) ||
+            (p.y > by1 && q.y > by1)
+          )
+            continue;
+          if (segHitsBox(p, q, b, m)) {
+            hit = true;
+            break;
+          }
+        }
       }
-    }
+    } else
+      for (let i = 0; i < segs; i++) {
+        const p = pts[i];
+        const q = pts[i + 1];
+        if (
+          (p.x < bx0 && q.x < bx0) ||
+          (p.x > bx1 && q.x > bx1) ||
+          (p.y < by0 && q.y < by0) ||
+          (p.y > by1 && q.y > by1)
+        )
+          continue;
+        if (segHitsBox(p, q, b, m)) {
+          hit = true;
+          break;
+        }
+      }
+    if (hit) n++;
   }
   return n;
 }
@@ -196,10 +292,10 @@ function bboxOf(pts: BendPt[]) {
   let x1 = -Infinity;
   let y1 = -Infinity;
   for (const p of pts) {
-    x0 = Math.min(x0, p.x);
-    y0 = Math.min(y0, p.y);
-    x1 = Math.max(x1, p.x);
-    y1 = Math.max(y1, p.y);
+    if (p.x < x0) x0 = p.x;
+    if (p.y < y0) y0 = p.y;
+    if (p.x > x1) x1 = p.x;
+    if (p.y > y1) y1 = p.y;
   }
   return { x0, y0, x1, y1 };
 }
@@ -221,6 +317,8 @@ function onTop(vis: BendPt[], others: Placed[], ends: [string, string]) {
       const tx = q.x - r.x;
       const ty = q.y - r.y;
       const tl = Math.hypot(tx, ty) || 1;
+      // 26 Dec 2026: further than LINE_GAP from the other line's whole area = not on top of any part of it
+      if (p.x < o.x0 - LINE_GAP || p.x > o.x1 + LINE_GAP || p.y < o.y0 - LINE_GAP || p.y > o.y1 + LINE_GAP) continue;
       for (let j = 0; j + 1 < o.pts.length; j++) {
         const s = o.pts[j];
         const e = o.pts[j + 1];
@@ -511,6 +609,25 @@ export function bendLines(lines: BendLine[], boxes: BendBox[], pins?: Map<string
   return out;
 }
 
+// 26 Dec 2026: the paths worked out for a drawing are kept (the last KEPT drawings), so going back to a region
+// whose boxes, lines and sticky points are all where they were does not work them out again. key = everything the
+// paths depend on. Nothing changes a kept path afterwards.
+const KEPT = 12;
+const kept = new Map<string, Map<string, BendPath>>();
+export function keptBends(key: string, work: () => Map<string, BendPath>): Map<string, BendPath> {
+  const old = kept.get(key);
+  if (old) {
+    // used again: it becomes the newest
+    kept.delete(key);
+    kept.set(key, old);
+    return old;
+  }
+  const res = work();
+  kept.set(key, res);
+  if (kept.size > KEPT) kept.delete(kept.keys().next().value as string);
+  return res;
+}
+
 // A* on a 10-unit grid through the gaps between boxes (turns and running along other lines cost extra), then
 // pulled tight (corner to corner while clear) and the corners rounded, so it reads as one smooth line
 const CELL = 10;
@@ -543,7 +660,11 @@ function route(a: BendBox, b: BendBox, near: BendBox[], placed: Other[], BM = MA
   }
   // other lines: every cell one touches costs extra, so a crossing costs about as much as ~40 cells of detour and
   // running along a line far more (bug 55: crossings first, length second)
-  for (const pl of placed)
+  // (26 Dec 2026: a line whose whole area is more than two cells outside the grid touches no cell of it — skipped)
+  const gx1 = gx0 + (cols + 2) * CELL;
+  const gy1 = gy0 + (rows + 2) * CELL;
+  for (const pl of placed) {
+    if (pl.x1 < gx0 - 2 * CELL || pl.x0 > gx1 || pl.y1 < gy0 - 2 * CELL || pl.y0 > gy1) continue;
     for (let i = 0; i + 1 < pl.pts.length; i++) {
       const p = pl.pts[i];
       const q = pl.pts[i + 1];
@@ -564,6 +685,7 @@ function route(a: BendBox, b: BendBox, near: BendBox[], placed: Other[], BM = MA
           }
       }
     }
+  }
   // bug 56 (2 Nov 2026): keep down the middle of a corridor — a cell closer than CENTRE_D to a box costs
   // a little extra, more the closer it is (a corridor between two rows is 50 high, so its middle is 25 from both)
   const CENTRE_D = 26;
@@ -613,8 +735,12 @@ function route(a: BendBox, b: BendBox, near: BendBox[], placed: Other[], BM = MA
     while (i > 0) {
       const pi = (i - 1) >> 1;
       if (hf[pi] <= hf[i]) break;
-      [heap[pi], heap[i]] = [heap[i], heap[pi]];
-      [hf[pi], hf[i]] = [hf[i], hf[pi]];
+      const hs = heap[pi];
+      heap[pi] = heap[i];
+      heap[i] = hs;
+      const fs = hf[pi];
+      hf[pi] = hf[i];
+      hf[i] = fs;
       i = pi;
     }
   };
@@ -633,8 +759,12 @@ function route(a: BendBox, b: BendBox, near: BendBox[], placed: Other[], BM = MA
         if (l < heap.length && hf[l] < hf[m]) m = l;
         if (r < heap.length && hf[r] < hf[m]) m = r;
         if (m === i) break;
-        [heap[m], heap[i]] = [heap[i], heap[m]];
-        [hf[m], hf[i]] = [hf[i], hf[m]];
+        const hs = heap[m];
+        heap[m] = heap[i];
+        heap[i] = hs;
+        const fs = hf[m];
+        hf[m] = hf[i];
+        hf[i] = fs;
         i = m;
       }
     }

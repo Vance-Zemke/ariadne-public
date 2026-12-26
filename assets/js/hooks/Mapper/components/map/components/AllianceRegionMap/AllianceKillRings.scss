@@ -1,25 +1,9 @@
-// Alliance Map theme - radar rings for new kills on the region map (15 Dec 2026): three thin red rings,
-// 60% see-through, that grow outward from the system once
+// Alliance Map theme - radar rings for new kills on the region map (15 Dec 2026): six thin red rings,
+// 60% see-through, that appear one after the other and then go the same way (26 Dec 2026: in steps, nothing glides)
 .al-kill-rings circle {
   fill: none;
   stroke: #ff3b30;
   stroke-width: 10;
   vector-effect: non-scaling-stroke;
-  opacity: 0;
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: al-kill-ring 12.8s ease-out forwards;
-}
-@keyframes al-kill-ring {
-  0% {
-    transform: scale(0.18);
-    opacity: 0.4;
-  }
-  70% {
-    opacity: 0.4;
-  }
-  100% {
-    transform: scale(1);
-    opacity: 0;
-  }
+  opacity: 0.4;
 }
