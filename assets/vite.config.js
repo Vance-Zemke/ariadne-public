@@ -1,10 +1,11 @@
 import path from 'path';
 
 import react from '@vitejs/plugin-react';
+import { allianceAsciiOnly } from './alliance-ascii-plugin.js'; // Alliance Map theme: code text at half size in memory
 
 export default {
   publicDir: './static',
-  plugins: [react()],
+  plugins: [react(), allianceAsciiOnly()],
   build: {
     target: 'es2018',
     format: 'esm',

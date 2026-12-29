@@ -447,6 +447,8 @@ export type RouteActions = {
   dropEnd: () => void;
   // 7 Dec 2026: "Avoid system" changed the avoid list: a route that is SET is set again from where the character is
   redoRoute: () => void;
+  // 28 Dec 2026: "Clear route" in the right-click menus does what the route list's own button does
+  clearRoute: () => void;
 };
 let routeActions: RouteActions | null = null;
 export const setRouteActions = (a: RouteActions | null) => {

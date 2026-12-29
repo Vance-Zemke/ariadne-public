@@ -45,6 +45,7 @@ import classes from './AllianceWhSearch.module.scss';
 const BTN = 'flex items-center gap-1.5 h-7 px-2.5 border border-stone-600 bg-stone-900/80 text-stone-200 text-[13px] ';
 const SEEK_KEY = 'alWhSearchSeek3'; // 3: the start values changed twice on 22 Dec 2026, before anyone else had it
 const POS_KEY = 'alWhSearchPos';
+const HOME_KEY = 'alWhSearchHome'; // the Home last picked in the window (kept per browser)
 const NERDS_KEY = 'alWhNerds'; // "Stats for nerds": closed until the person opens it (kept per browser)
 const readNerds = () => {
   try {
@@ -60,6 +61,14 @@ const readSeek = (): Seek => {
     return cleanSeek(JSON.parse(localStorage.getItem(SEEK_KEY) ?? 'null')) ?? SEEK_START;
   } catch {
     return SEEK_START;
+  }
+};
+const readHome = (): string => {
+  try {
+    const v = JSON.parse(localStorage.getItem(HOME_KEY) ?? 'null');
+    return typeof v === 'string' ? v : '';
+  } catch {
+    return '';
   }
 };
 const readPos = (): { x: number; y: number } | null => {
@@ -166,13 +175,13 @@ const short = (s: string) => (s.length > 14 ? `${s.slice(0, 13)}…` : s);
 
 // mirror = Home on the right and the tiers running to the left, like the left half of the wormhole map
 const Tree = ({
-  root,
+  roots,
   seek,
   homeName,
   mirror,
   minRows,
 }: {
-  root: ChainNode;
+  roots: ChainNode[]; // one chain for a static; every other connection of the Home in one picture
   seek: Seek;
   homeName: string;
   mirror: boolean;
@@ -180,7 +189,8 @@ const Tree = ({
 }) => {
   const rows = { n: 0 };
   const homeCol = mirror ? STUB : HOME_COL;
-  const top = place(root, 1, rows, homeCol);
+  const tops = roots.map(r => place(r, 1, rows, homeCol));
+  const top = { x: tops[0].x, y: (tops[0].y + tops[tops.length - 1].y) / 2 };
   const most = Math.max(rows.n, minRows, 1);
   const height = HEAD_H + (most + 1) * ROW; // one row to spare, for levelling the Homes
   const all: Placed[] = [];
@@ -192,7 +202,7 @@ const Tree = ({
       walk(k);
     });
   };
-  walk(top);
+  tops.forEach(walk);
   const width = homeCol + MAX_DEPTH * COL - 6;
   const mid = (p: { y: number }) => p.y + BOX_H / 2;
   const px = (x: number) => (mirror ? width - x : x); // a point
@@ -210,7 +220,16 @@ const Tree = ({
         </text>
       ))}
       <g transform={`translate(0 ${down})`}>
-        <path className={classes.TreeLine} d={`M${px(mirror ? 0 : home.x + HOME_W)} ${mid(home)}H${px(top.x)}`} />
+        {tops.map((t, i) => {
+          const from = mirror ? 0 : home.x + HOME_W;
+          return (
+            <path
+              key={`home${i}`}
+              className={classes.TreeLine}
+              d={`M${px(from)} ${mid(home)}H${px((from + t.x) / 2)}V${mid(t)}H${px(t.x)}`}
+            />
+          );
+        })}
         {lines.map(({ a, b }, i) => {
           const x = a.x + BOX_W + (COL - BOX_W) / 2;
           return (
@@ -301,9 +320,12 @@ const Rows = ({
   </>
 );
 
+// the Home's connections that are no static of the Home are one group, after the statics
+const OTHER = 'other';
 type Side = {
   dest: string;
-  root: ChainNode;
+  other: boolean;
+  roots: ChainNode[];
   found: { id: string; name: string; wh: number }[];
   // every static on this side nobody has scanned that leads on, the best first: the same % as on the map
   toScan: { name: string; cls: string; score: number }[];
@@ -328,7 +350,11 @@ const Window = () => {
   const drag = useRef<{ dx: number; dy: number } | null>(null);
 
   const homes = useWhHomes();
-  const [homePick, setHomePick] = useState('');
+  const [homePick, setHomePickState] = useState(readHome);
+  const setHomePick = (id: string) => {
+    setHomePickState(id);
+    keep(HOME_KEY, id);
+  };
   const home = homes.find(h => h.id === homePick) ?? homes[0];
   // the searches people share, on every Home. Opening the window never changes a person's own search.
   const sharedRows = homes.flatMap(h => h.shared.map(s => ({ h, s })));
@@ -337,12 +363,19 @@ const Window = () => {
 
   const sides = useMemo((): Side[] => {
     if (!home) return [];
-    return chainsOf(home.id, facts).map(({ dest, root }) => {
+    const all = chainsOf(home.id, facts);
+    const others = all.filter(c => c.other);
+    const groups = [
+      ...all.filter(c => !c.other).map(c => ({ dest: c.dest, chains: [c] })),
+      ...(others.length ? [{ dest: OTHER, chains: others }] : []),
+    ];
+    return groups.map(({ dest, chains }) => {
       return {
         dest,
-        root,
-        found: foundIn(seek, root, 99), // a match counts wherever it is in the chain
-        toScan: unscannedOf(home.id, [{ dest, root }])
+        other: dest === OTHER,
+        roots: chains.map(c => c.root),
+        found: chains.flatMap(c => foundIn(seek, c.root, 99)), // a match counts wherever it is in the chain
+        toScan: unscannedOf(home.id, chains)
           .filter(u => !u.end)
           .map(u => ({
             name: u.parentId === home.id ? home.name : (facts.sys(u.parentId)?.name ?? u.parentId),
@@ -350,7 +383,8 @@ const Window = () => {
             score: adviceScore(seek, u.cls),
           }))
           .sort((a, b) => b.score - a.score),
-        perRoll: guessChance(seek, dest, MAX_DEPTH),
+        // rolling a connection that is no static brings no new one: never in the rolling advice
+        perRoll: dest === OTHER ? 0 : guessChance(seek, dest, MAX_DEPTH),
       };
     });
   }, [home, facts, seek]);
@@ -386,14 +420,18 @@ const Window = () => {
 
   const goal = hasGoal(seek); // false: every choice is "Don't care"
   const sideName = (dest: string) => `${classWord(dest)} static`;
-  const best = sides.reduce((m, s) => Math.max(m, s.perRoll), 0);
+  const statics = sides.filter(s => !s.other);
+  const otherSide = sides.find(s => s.other);
+  const sideWords = (dest: string) =>
+    dest === OTHER ? `other connection from ${home?.name ?? 'Home'}` : `${sideName(dest)} side`;
+  const best = statics.reduce((m, s) => Math.max(m, s.perRoll), 0);
   // which static is best to roll depends on how far each new chain gets scanned: one line per answer
   const rollBest: { names: string; tiers: number[] }[] = [];
   TIERS.forEach(n => {
-    const v = sides.map(s => guessChance(seek, s.dest, n));
+    const v = statics.map(s => guessChance(seek, s.dest, n));
     const most = Math.max(0, ...v);
     if (most <= 0) return;
-    const names = [...new Set(sides.filter((_, i) => v[i] === most).map(s => sideName(s.dest)))].join(' or ');
+    const names = [...new Set(statics.filter((_, i) => v[i] === most).map(s => sideName(s.dest)))].join(' or ');
     const last = rollBest[rollBest.length - 1];
     if (last?.names === names) last.tiers.push(n);
     else rollBest.push({ names, tiers: [n] });
@@ -403,7 +441,7 @@ const Window = () => {
   const found = sides.flatMap(s => s.found.map(f => ({ ...f, side: s.dest })));
   const first = sides.flatMap(s => s.toScan).sort((a, b) => b.score - a.score)[0];
   const whole = { ...seek, d: MAX_DEPTH };
-  const tallest = sides.reduce((m, s) => Math.max(m, rowsOf(s.root)), 1);
+  const tallest = statics.reduce((m, s) => Math.max(m, rowsOf(s.roots[0])), 1);
 
   const select = (
     label: string,
@@ -493,6 +531,9 @@ const Window = () => {
                 { v: '1', t: 'Only shattered' },
                 { v: '2', t: 'Not shattered' },
               ])}
+              <button className={classes.Btn} disabled={!goal} onClick={() => setSeek({ ...SEEK_START, d: seek.d })}>
+                Reset
+              </button>
               <button
                 className={classes.Btn}
                 disabled={!goal || home.shared.some(x => myNames.includes(x.by) && sameSeek(x.seek, seek))}
@@ -541,7 +582,7 @@ const Window = () => {
                     Found:{' '}
                     {found
                       .slice(0, 3)
-                      .map(f => `${f.name} (Tier ${f.wh}, ${sideName(f.side)} side)`)
+                      .map(f => `${f.name} (Tier ${f.wh}, ${sideWords(f.side)})`)
                       .join(', ')}
                   </div>
                 )}
@@ -570,9 +611,9 @@ const Window = () => {
             )}
 
             <div className={classes.Sides}>
-              {sides.map((s, at) => {
+              {statics.map((s, at) => {
                 // a Home with two or more statics: the first one runs to the left of the Home, like on the wormhole map
-                const mirror = sides.length > 1 && at === 0;
+                const mirror = statics.length > 1 && at === 0;
                 const side = `${sideName(s.dest)}`;
                 // the best chance on this side is highlighted, in the rolling lines and in the not scanned lines
                 const roll = adviceScore(seek, s.dest);
@@ -626,12 +667,48 @@ const Window = () => {
                       {side} side
                     </div>
                     <div className={classes.TreeWrap}>
-                      <Tree root={s.root} seek={seek} homeName={home.name} mirror={mirror} minRows={tallest} />
+                      <Tree roots={s.roots} seek={seek} homeName={home.name} mirror={mirror} minRows={tallest} />
                     </div>
                   </div>
                 );
               })}
             </div>
+            {/* the Home's connections that are no static of the Home, and what hangs off them */}
+            {otherSide && (
+              <div className={classes.Sides}>
+                <div className={classes.Side}>
+                  {goal && (
+                    <div className={clsx(classes.Facts, classes.FactsRight)}>
+                      <div className={classes.ScanTab}>
+                        <span className={classes.TabHead}>Not scanned yet:</span>
+                        <span className={classes.TabHead}>Chance to find one within {ADVICE_DEPTH} systems</span>
+                        {otherSide.toScan.map((u, i) => (
+                          <div
+                            key={i}
+                            className={clsx(
+                              classes.Fact,
+                              u.score > 0 && u.score === otherSide.toScan[0].score && classes.FactBest,
+                            )}
+                          >
+                            <span>
+                              {u.name}&apos;s {sideName(u.cls)}
+                            </span>
+                            <b>{pct(guessChance(seek, u.cls, ADVICE_DEPTH))}</b>
+                          </div>
+                        ))}
+                        {!otherSide.toScan.length && <span>Nothing left to scan</span>}
+                      </div>
+                    </div>
+                  )}
+                  <div className={classes.SideHead} style={{ paddingLeft: 8 + HOME_COL }}>
+                    Other connections from {home.name}
+                  </div>
+                  <div className={classes.TreeWrap}>
+                    <Tree roots={otherSide.roots} seek={seek} homeName={home.name} mirror={false} minRows={1} />
+                  </div>
+                </div>
+              </div>
+            )}
             {/* the big lists sit straight under the pictures' tiers, closed until someone opens them */}
             <button
               className={classes.Nerds}
@@ -650,18 +727,21 @@ const Window = () => {
                 </div>
                 <div className={classes.Sides}>
                   {sides.map((s, at) => {
-                    const mirror = sides.length > 1 && at === 0;
-                    const value = (k: Seek, n: number) => nodeChance(k, s.root, n);
+                    const mirror = !s.other && statics.length > 1 && at === 0;
+                    const value = (k: Seek, n: number) =>
+                      1 - s.roots.reduce((miss, r) => miss * (1 - nodeChance(k, r, n)), 1);
                     const mine: Thing = {
                       key: 'mine',
                       label: 'Your search',
                       seek: whole,
                       what: `is what you are looking for (${seekWords(seek)})`,
                     };
-                    const side = sideName(s.dest);
+                    const where = s.other
+                      ? `behind the other connections from ${home.name}`
+                      : `on the ${sideName(s.dest)} side`;
                     const tipOf = (n: number) => (t: Thing, v: number) =>
-                      `${pct(v)} chance that ${n === 1 ? `the Tier 1 WH on the ${side} side` : `at least one WH not scanned yet on the ${side} side, from Tier 1 to Tier ${n},`} ${t.what}.\n<g>Tier ${n} = ${n} ${n === 1 ? 'wormhole' : 'wormholes'} from ${home.name}. Systems already scanned are not counted.</g>`;
-                    return (
+                      `${pct(v)} chance that ${n === 1 && !s.other ? `the Tier 1 WH ${where}` : `at least one WH not scanned yet ${where}, from Tier 1 to Tier ${n},`} ${t.what}.\n<g>Tier ${n} = ${n} ${n === 1 ? 'wormhole' : 'wormholes'} from ${home.name}. Systems already scanned are not counted.</g>`;
+                    const cols = (
                       <div key={s.dest} className={clsx(classes.Cols, mirror && classes.ColsMirror)}>
                         {TIERS.map(n => (
                           <div key={n} className={classes.Col}>
@@ -684,6 +764,16 @@ const Window = () => {
                           </div>
                         ))}
                       </div>
+                    );
+                    return s.other ? (
+                      <div key={s.dest} className={classes.Side}>
+                        <div className={classes.SideHead} style={{ paddingLeft: 8 + HOME_COL }}>
+                          Other connections from {home.name}
+                        </div>
+                        {cols}
+                      </div>
+                    ) : (
+                      cols
                     );
                   })}
                 </div>

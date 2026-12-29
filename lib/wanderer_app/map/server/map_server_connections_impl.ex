@@ -237,11 +237,59 @@ defmodule WandererApp.Map.Server.ConnectionsImpl do
     end
   end
 
-  def update_connection_time_status(
-        map_id,
+  # Alliance Map theme (29 Dec 2026): a lifetime changed by hand keeps what the connection had before (the
+  # lifetime and when its countdown started). Setting that earlier lifetime again (the Undo button after a
+  # mistaken change does exactly this) puts its old countdown back instead of starting it again from now
+  def update_connection_time_status(map_id, connection_update),
+    do: al_update_connection_time_status(map_id, al_lifetime_before(map_id, connection_update))
+
+  defp al_lifetime_before(
+         map_id,
+         %{
+           solar_system_source_id: source_id,
+           solar_system_target_id: target_id,
+           time_status: time_status
+         } = connection_update
+       ) do
+    case WandererApp.Map.find_connection(map_id, source_id, target_id) do
+      {:ok, %{id: connection_id, time_status: old_time_status}}
+      when old_time_status != time_status ->
+        key = "map_#{map_id}:conn_#{connection_id}:al_lifetime_before"
+
+        if is_map_key(connection_update, :al_start_time) do
+          # an automatic step-down: what was kept no longer fits
+          WandererApp.Cache.delete(key)
+          connection_update
+        else
+          before = WandererApp.Cache.get(key)
+
+          WandererApp.Cache.put(
+            key,
+            {old_time_status, get_start_time(map_id, connection_id)},
+            ttl: :timer.hours(50)
+          )
+
+          case before do
+            {^time_status, %DateTime{} = start_time} ->
+              Map.put(connection_update, :al_restored_start_time, start_time)
+
+            _ ->
+              connection_update
+          end
+        end
+
+      _ ->
         connection_update
-      ),
-      do:
+    end
+  end
+
+  defp al_lifetime_before(_map_id, connection_update), do: connection_update
+
+  defp al_update_connection_time_status(
+         map_id,
+         connection_update
+       ),
+       do:
         update_connection(map_id, :update_time_status, [:time_status], connection_update, fn
           %{time_status: old_time_status},
           %{id: connection_id, time_status: time_status} = updated_connection ->
@@ -281,7 +329,8 @@ defmodule WandererApp.Map.Server.ConnectionsImpl do
               set_start_time(
                 map_id,
                 connection_id,
-                Map.get(connection_update, :al_start_time) || DateTime.utc_now()
+                Map.get(connection_update, :al_start_time) ||
+                  Map.get(connection_update, :al_restored_start_time) || DateTime.utc_now()
               )
 
               maybe_update_linked_signature_time_status(map_id, updated_connection)

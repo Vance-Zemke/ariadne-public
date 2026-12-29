@@ -912,6 +912,12 @@ const RegionMap = ({ startId }: { startId: string }) => {
   const quick = useRef(quickOn);
   const pad = useRef(quickOn ? QUICK_PAD : 0);
   const moving = useRef(false);
+  // 29 Dec 2026: a gate jump in the trial way draws far less. jumpSoft: how far the picture may be stretched
+  // before the map is drawn again (0 = no gate jump is running: the usual 1.5 and the line thickness rules).
+  // drawAt: the place the map is drawn at while the place on screen (viewRef) is another one: a new region is
+  // drawn once, where its zoom out ends, and the zoom out only moves that picture
+  const jumpSoft = useRef(0);
+  const drawAt = useRef<View | null>(null);
   // where the frame goes for the place v, when the map was drawn at d
   const frameAt = (v: View, d: View) => {
     const s = v.k / d.k;
@@ -952,12 +958,16 @@ const RegionMap = ({ startId }: { startId: string }) => {
     window.clearTimeout(settleT.current);
     viewRef.current = v;
     moving.current = false;
+    jumpSoft.current = 0;
+    drawAt.current = null;
     paintView(v);
     setViewState(v);
   };
   // the move has stopped: draw everything at its place (in the trial way always, so the picture gets sharp again)
   const settle = () => {
     moving.current = false;
+    jumpSoft.current = 0;
+    drawAt.current = null;
     setViewState(quick.current && viewRef.current ? { ...viewRef.current } : viewRef.current);
   };
   // one step of a running move
@@ -968,22 +978,24 @@ const RegionMap = ({ startId }: { startId: string }) => {
     paintView(v);
     const d = drawnK.current;
     const off = (a: number, b: number) => Math.abs(a / b - 1) > 0.08;
+    const soft = quick.current ? jumpSoft.current : 0;
     if (
       !viewG.current ||
       !d ||
-      off(Math.max(1, 1.2 / v.k), Math.max(1, 1.2 / d)) ||
-      off(Math.max(4.5, 3 / v.k), Math.max(4.5, 3 / d)) ||
+      (!soft &&
+        (off(Math.max(1, 1.2 / v.k), Math.max(1, 1.2 / d)) || off(Math.max(4.5, 3 / v.k), Math.max(4.5, 3 / d)))) ||
       // the trial way: a picture stretched this far gets drawn again, so it never looks too soft; and so does one
       // moved or shrunk so far that its frame no longer covers the screen
-      (quick.current && (v.k / d > 1.5 || !frameCovers(v)))
+      (quick.current && (v.k / d > (soft || 1.5) || !frameCovers(v)))
     ) {
+      drawAt.current = null;
       setViewState(v);
       if (quick.current) settleT.current = window.setTimeout(settle, 120);
       return;
     }
     settleT.current = window.setTimeout(settle, 120);
   };
-  const view = viewRef.current;
+  const view = drawAt.current ?? viewRef.current;
   drawnK.current = view?.k ?? 0;
   // after every drawing: the drawn map is at `view` again, so the svg goes back to its own place (and to sharp
   // painting when the move is over); the Zoom slider follows every drawing
@@ -1035,6 +1047,8 @@ const RegionMap = ({ startId }: { startId: string }) => {
   const stopGlide = () => {
     if (glide.current) cancelAnimationFrame(glide.current);
     glide.current = 0;
+    jumpSoft.current = 0;
+    drawAt.current = null;
     if (wholeAfter.current) clearTimeout(wholeAfter.current);
     wholeAfter.current = undefined;
     setJumpTitle(null);
@@ -2029,7 +2043,7 @@ const RegionMap = ({ startId }: { startId: string }) => {
   // character are defined further down, so they are handed over as functions
   const assetRouteRows = useAllianceRouteRows(true);
   // 7 Dec 2026: "Avoid system": the menu row and the mark on an avoided system
-  const { set: avoidSet, row: avoidRow } = useAllianceAvoid();
+  const { set: avoidSet, row: avoidRow, clearRow } = useAllianceAvoid();
   const stopRow = useAllianceStops().row;
   // 9 Dec 2026: jump range: the menu rows, the mark on every system in range and the small window
   const jumpRange = useAllianceJumpRange(data);
@@ -2437,7 +2451,21 @@ const RegionMap = ({ startId }: { startId: string }) => {
         glide.current = s < total ? requestAnimationFrame(step) : 0;
       };
       jumpFade.current = { title: 1, card: 1 };
-      setView(b);
+      // 29 Dec 2026 (trial way): the region is drawn ONCE, at the place where the zoom out ends (mid: the zoom of
+      // `to`, the same spot in the middle as b); the zoom out moves that picture, soft at first, sharp at its end
+      const mid: View = {
+        k: to.k,
+        x: cw / 2 - ((cw / 2 - b.x) / b.k) * to.k,
+        y: ch / 2 + 40 - ((ch / 2 + 40 - b.y) / b.k) * to.k,
+      };
+      if (quick.current && b.k > mid.k) {
+        window.clearTimeout(settleT.current);
+        drawAt.current = mid;
+        jumpSoft.current = (b.k / mid.k) * 1.05;
+        viewRef.current = b;
+        moving.current = true;
+        setViewState({ ...mid });
+      } else setView(b);
       if (title) setJumpTitle({ name: title, o: 1 });
       if (look) setEntryCard({ id: jin.id, look, o: 1 });
       glide.current = requestAnimationFrame(step);
@@ -2488,6 +2516,7 @@ const RegionMap = ({ startId }: { startId: string }) => {
   const gateJump = (n: { id: string; x: number; y: number }, toHub: string | null = null, growKey?: string) => {
     setJumpBox(growKey ? null : n.id);
     const go = (k?: number) => {
+      jumpSoft.current = 0;
       if (growKey) setGrow(null);
       setJumpBox(null);
       setJumpShrink(0);
@@ -2511,6 +2540,8 @@ const RegionMap = ({ startId }: { startId: string }) => {
     const b: View = { k: peak, x: cw / 2 - n.x * peak, y: ch / 2 - n.y * peak + 40 };
     const total = jumpTotal(j);
     const t0 = performance.now();
+    // 29 Dec 2026 (trial way): the old region is drawn again only ONCE while it zooms in, half way
+    if (quick.current) jumpSoft.current = Math.max(1.5, Math.sqrt(peak / a.k) * 1.02);
     jumpEnd.current = () => go(); // stopped half way: just swap, no zoom out
     let lastF = -1;
     const step = (now: number) => {
@@ -3298,8 +3329,8 @@ const RegionMap = ({ startId }: { startId: string }) => {
     // "Show route here", "Avoid system"
     const routeRowsNow: MenuItem[] =
       planItems.length === 2
-        ? [planItems[1], stopRow(n.id), planItems[0], avoidRow(n.id)]
-        : [...planItems, stopRow(n.id), avoidRow(n.id)];
+        ? [planItems[1], stopRow(n.id), planItems[0], avoidRow(n.id), clearRow()]
+        : [...planItems, stopRow(n.id), avoidRow(n.id), clearRow()];
     if (onlyTop && afterRoute) {
       setMenuItems([...top, { separator: true }, ...routeRowsNow, ...afterRoute]);
       showMenu(e);

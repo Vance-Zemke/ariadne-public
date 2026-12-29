@@ -227,3 +227,17 @@ body:has(.alliance-dark-theme) {
     display: none;
   }
 }
+
+// Dragging the mouse across the top bar or a row of buttons must not highlight their words (al-no-select, 27 Dec 2026)
+body:has(.alliance-theme),
+body:has(.alliance-dark-theme) {
+  nav,
+  button,
+  label {
+    user-select: none;
+  }
+  input,
+  textarea {
+    user-select: text;
+  }
+}

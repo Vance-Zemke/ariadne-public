@@ -28,6 +28,9 @@ export type ChainNode =
       parentId: string;
       unsure?: boolean;
       byPerson?: boolean;
+      // the Home has more connections of this class than statics to it and nothing says which is the static:
+      // 'static' = this one is counted as the static, 'other' = this one is not
+      rival?: 'static' | 'other';
     }
   | { kind: 'guess'; cls: string }
   | { kind: 'end'; cls: string; id?: string; name?: string };
@@ -159,47 +162,80 @@ function whose(
   return { who: kidHas ? 'kid' : 'other', unsure: false, byPerson: false };
 }
 
-// One tree per static of the Home. A static is "scanned" when a system of its class is joined to the system
-// it belongs to; other wormholes of a scanned system (wandering ones, other people's) are followed too.
+// One tree per static of the Home, then one per other wormhole of the Home (other: true; its dest is the class
+// of the system there). A static is "scanned" when a system of its class is joined to the system it belongs
+// to; other wormholes of a scanned system (wandering ones, other people's) are followed too.
 // Every system is used once, at its smallest number of wormholes from Home.
-export function chainsOf(homeId: string, facts: MapFacts): { dest: string; root: ChainNode }[] {
+export type ChainSide = { dest: string; root: ChainNode; other?: boolean };
+export function chainsOf(homeId: string, facts: MapFacts): ChainSide[] {
   const home = facts.sys(homeId);
   if (!home) return [];
   const seen = new Set([homeId]);
-  const sides: { dest: string; root: ChainNode }[] = [];
+  const sides: ChainSide[] = [];
   let ring: { node: ChainNode & { kind: 'real' }; who: 'parent' | 'kid' | 'other'; parentCls: string }[] = [];
 
   const free = facts.next(homeId).filter(id => !seen.has(id));
   const left = [...home.statics];
+  const rivals = new Set<string>();
   for (const dest of home.statics) {
     left.splice(left.indexOf(dest), 1);
-    let found: { id: string; unsure: boolean; byPerson: boolean } | null = null;
-    for (const id of free) {
-      const f = facts.sys(id);
-      if (seen.has(id) || !f || f.cls !== dest) continue;
-      const w = whose(facts, homeId, home.cls, [dest], id, f);
-      if (w.who !== 'parent') continue;
-      found = { id, unsure: w.unsure, byPerson: w.byPerson };
-      break;
-    }
+    // every connection that can be this static. First the one a person named, then the one a signature
+    // names, then one that can only be the Home's static, last one that can also be the far system's own.
+    const cands = free
+      .map(id => {
+        const f = facts.sys(id);
+        if (seen.has(id) || !f || f.cls !== dest) return null;
+        const w = whose(facts, homeId, home.cls, [dest], id, f);
+        if (w.who !== 'parent') return null;
+        const said = !!(facts.link?.(homeId, id) ?? '');
+        return { id, unsure: w.unsure, byPerson: w.byPerson, rank: w.byPerson ? 0 : said ? 1 : w.unsure ? 3 : 2 };
+      })
+      .filter((c): c is NonNullable<typeof c> => !!c)
+      .sort((a, b) => a.rank - b.rank);
+    const found = cands[0] ?? null;
+    // more connections than statics of this class, and nothing says which: every one of them gets a "?"
+    const open = cands.filter(c => c.rank >= 2);
+    const tied = !!found && found.rank >= 2 && open.length > 1 + left.filter(d => d === dest).length;
+    if (tied) open.forEach(c => rivals.add(c.id));
     const f = found ? facts.sys(found.id) : null;
     if (!found || !f) {
       sides.push({ dest, root: inPool(dest) ? { kind: 'guess', cls: dest } : { kind: 'end', cls: dest } });
       continue;
     }
     seen.add(found.id);
+    rivals.delete(found.id);
     if (!inPool(f.cls)) {
       sides.push({ dest, root: { kind: 'end', cls: f.cls, id: found.id, name: f.name } });
       continue;
     }
     const node = real(found.id, f, homeId);
-    if (found.unsure) node.unsure = true;
+    if (found.unsure || tied) node.unsure = true;
+    if (tied) node.rival = 'static';
     if (found.byPerson) node.byPerson = true;
     sides.push({ dest, root: node });
     ring.push({ node, who: 'parent', parentCls: home.cls });
   }
-  // the Home's other wormholes belong to no static: they are left out
-  free.forEach(id => seen.add(id));
+  // the Home's other wormholes are no static of the Home (wandering ones, or the far system's own static):
+  // each is a chain too. Rolling one of them brings no new one, so they are never in the rolling advice.
+  for (const id of free) {
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const f = facts.sys(id);
+    if (!f) continue;
+    if (!inPool(f.cls)) {
+      sides.push({ dest: f.cls, other: true, root: { kind: 'end', cls: f.cls, id, name: f.name } });
+      continue;
+    }
+    const w = whose(facts, homeId, home.cls, [], id, f);
+    const node = real(id, f, homeId);
+    if (rivals.has(id)) {
+      node.unsure = true;
+      node.rival = 'other';
+    }
+    if (w.byPerson) node.byPerson = true;
+    sides.push({ dest: f.cls, other: true, root: node });
+    ring.push({ node, who: w.who, parentCls: home.cls });
+  }
 
   while (ring.length) {
     const nextRing: typeof ring = [];
@@ -239,7 +275,7 @@ export function chainsOf(homeId: string, facts: MapFacts): { dest: string; root:
 
 // every static nobody has scanned, with the system it belongs to and its tier (wormholes from Home)
 export type Unscanned = { parentId: string; cls: string; tier: number; end: boolean; side: string };
-export function unscannedOf(homeId: string, sides: { dest: string; root: ChainNode }[]): Unscanned[] {
+export function unscannedOf(homeId: string, sides: ChainSide[]): Unscanned[] {
   const out: Unscanned[] = [];
   const walk = (node: ChainNode, parentId: string, tier: number, side: string) => {
     if (node.kind === 'real') node.kids.forEach(k => walk(k, node.id, tier + 1, side));
@@ -250,7 +286,7 @@ export function unscannedOf(homeId: string, sides: { dest: string; root: ChainNo
 }
 
 // every scanned system of the chains, with its tier
-export function realOf(sides: { dest: string; root: ChainNode }[]) {
+export function realOf(sides: ChainSide[]) {
   const out: { node: ChainNode & { kind: 'real' }; tier: number; side: string }[] = [];
   const walk = (node: ChainNode, tier: number, side: string) => {
     if (node.kind !== 'real') return;

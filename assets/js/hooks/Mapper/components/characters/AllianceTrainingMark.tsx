@@ -25,9 +25,10 @@ export const AllianceTrainingMark = ({ eveId }: { eveId: string }) => {
   if (!mark) return null;
   return (
     <span
-      className="absolute top-0 left-0 z-20 flex h-[12px] w-[10px] items-center justify-center rounded-br-[3px] pointer-events-none"
+      className="absolute top-0 left-0 z-20 flex h-[12px] w-[10px] items-center justify-center rounded-br-[3px] pointer-events-none select-none"
       style={{
         background: 'rgba(0, 0, 0, 0.72)',
+        userSelect: 'none',
         color: mark === 'in' ? '#4ade80' : '#f2f2f2',
         fontSize: 11,
         lineHeight: 1,

@@ -275,10 +275,13 @@ export const AllianceWhPredictMap = ({ predict }: { predict: WhPredict }) => {
       if (!(e.target as Element | null)?.closest?.('[data-al-wh-menu]')) close();
     };
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close();
-    window.addEventListener('mousedown', onDown);
+    // on the way down (capture): the map stops a press on it from reaching the window afterwards
+    window.addEventListener('pointerdown', onDown, true);
+    window.addEventListener('mousedown', onDown, true);
     window.addEventListener('keydown', onKey);
     return () => {
-      window.removeEventListener('mousedown', onDown);
+      window.removeEventListener('pointerdown', onDown, true);
+      window.removeEventListener('mousedown', onDown, true);
       window.removeEventListener('keydown', onKey);
     };
   }, [menu]);
@@ -404,7 +407,10 @@ export const AllianceWhPredictMap = ({ predict }: { predict: WhPredict }) => {
     // nothing left worth scanning: which static to roll (also when one is found: it may be no good)
     let roll = '';
     if (hasGoal(seek) && best <= 0) {
-      const top = sides.map(s => ({ dest: s.dest, v: adviceScore(seek, s.dest) })).sort((a, b) => b.v - a.v)[0];
+      const top = sides
+        .filter(s => !s.other)
+        .map(s => ({ dest: s.dest, v: adviceScore(seek, s.dest) }))
+        .sort((a, b) => b.v - a.v)[0];
       if (top && top.v > 0) roll = `Roll the ${classWord(top.dest)} static`;
     }
     return { ghosts, fans, best, found, asked, roll, homeRect, nameOf };
@@ -583,7 +589,9 @@ export const AllianceWhPredictMap = ({ predict }: { predict: WhPredict }) => {
             const y = (a.y + b.y) / 2;
             const tip = q.node.byPerson
               ? `A person said which system this connection is a static from.\n<g>Right-click to change it</g>`
-              : `Not sure if this connection is a static from ${nameOf(q.node.parentId)} or ${q.node.name}.\nCounted as a static from ${nameOf(q.node.parentId)}.\n<g>Right-click to say which</g>`;
+              : q.node.rival
+                ? `${nameOf(q.node.parentId)} has more than one ${classWord(q.node.sys.cls)} connection. Not sure which one is its ${classWord(q.node.sys.cls)} static.\n${q.node.rival === 'static' ? 'This one is counted as the static.' : 'This one is NOT counted as the static.'}\n<g>Right-click to say which</g>`
+                : `Not sure if this connection is a static from ${nameOf(q.node.parentId)} or ${q.node.name}.\nCounted as a static from ${nameOf(q.node.parentId)}.\n<g>Right-click to say which</g>`;
             return (
               <g
                 key={q.node.id}

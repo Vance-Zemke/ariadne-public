@@ -54,7 +54,7 @@ export const useAllianceRouteRows = (on: boolean) => {
   const follow = useFollowState();
   const simpleSec = useAllianceAppearance().simpleSec === 1;
   const dark = interfaceSettings.theme === AvailableThemes.allianceDark;
-  const avoidRow = useAllianceAvoid().row;
+  const { row: avoidRow, clearRow } = useAllianceAvoid();
   const stopRow = useAllianceStops().row;
   const routeRows = useCallback(
     (systemId: string, station?: EndStation | null): MenuItem[] => {
@@ -134,10 +134,11 @@ export const useAllianceRouteRows = (on: boolean) => {
       const rows = routeRows(systemId, station);
       // 10 Dec 2026, his order: "Set route now" first, then "Add waypoint" (when shown), then "Show route here",
       // then "Avoid system"
-      if (rows.length !== 2) return on && !station ? [...rows, stopRow(systemId), avoidRow(systemId)] : rows;
+      if (rows.length !== 2)
+        return on && !station ? [...rows, stopRow(systemId), avoidRow(systemId), clearRow()] : rows;
       const [show, set] = rows;
-      return on && !station ? [set, stopRow(systemId), show, avoidRow(systemId)] : [set, show];
+      return on && !station ? [set, stopRow(systemId), show, avoidRow(systemId), clearRow()] : [set, show];
     },
-    [routeRows, avoidRow, stopRow, on],
+    [routeRows, avoidRow, clearRow, stopRow, on],
   );
 };

@@ -348,31 +348,6 @@ export const AppearanceSettings = () => {
             <span className="pi pi-replay text-xs" />
           </button>
         </div>
-        {/* 23 Dec 2026 (trial setting, orange like the other trial settings) */}
-        <div className="flex items-center gap-x-4 gap-y-1">
-          <label
-            className="flex flex-1 items-center gap-2 text-sm text-orange-400 whitespace-nowrap cursor-pointer"
-            title="Trial. Makes your computer work less while the wormhole map moves or zooms. Not ticked: the way it was before."
-          >
-            <input
-              type="checkbox"
-              checked={whLight}
-              disabled={!isAlliance}
-              onChange={e => setWhLight(e.target.checked)}
-              className="w-4 h-4 accent-sky-500 cursor-pointer disabled:cursor-not-allowed"
-            />
-            Lighter movement on wormhole map (trial)
-          </label>
-          <button
-            type="button"
-            title="Back to default"
-            disabled={whLight || !isAlliance}
-            onClick={() => setWhLight(null)}
-            className="text-stone-400 hover:text-stone-100 disabled:opacity-20 disabled:cursor-default"
-          >
-            <span className="pi pi-replay text-xs" />
-          </button>
-        </div>
       </div>
 
       {groups.map(g => (
@@ -434,11 +409,59 @@ export const AppearanceSettings = () => {
             <span className="pi pi-replay text-xs" />
           </button>
         </div>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+          <label
+            className="flex items-center gap-2 text-sm text-stone-300 whitespace-nowrap cursor-pointer"
+            title="Shows Metaliminal storms on both maps. Electrical storms stop all cloaking. From EVE Scout, checked every 10 minutes."
+          >
+            <input
+              type="checkbox"
+              checked={stormsOn}
+              disabled={!isAlliance}
+              onChange={e => setStorms(e.target.checked)}
+              className="w-4 h-4 accent-sky-500 cursor-pointer disabled:cursor-not-allowed"
+            />
+            Show storms
+          </label>
+        </div>
+      </div>
+
+      <div className="flex flex-col gap-1">
+        <div className={headingClass}>Lighter on your computer (trial)</div>
+        {/* 23 Dec 2026 (trial setting, orange like the other trial settings); 29 Dec 2026: in a block of its own */}
+        <div className="flex items-center gap-x-4 gap-y-1">
+          <label
+            className="flex flex-1 items-center gap-2 text-sm text-orange-400 whitespace-nowrap cursor-pointer"
+            title={
+              'Makes your computer work less while the wormhole map moves or zooms.\n\nLeave it ticked: it is better on every computer, except perhaps an old laptop with no graphics card. If your map moves worse with it ticked, untick it: the map then moves the way it did before.\n\nIt is still here as a trial, until enough people have used it.'
+            }
+          >
+            <input
+              type="checkbox"
+              checked={whLight}
+              disabled={!isAlliance}
+              onChange={e => setWhLight(e.target.checked)}
+              className="w-4 h-4 accent-sky-500 cursor-pointer disabled:cursor-not-allowed"
+            />
+            Lighter movement on wormhole map (trial)
+          </label>
+          <button
+            type="button"
+            title="Back to default"
+            disabled={whLight || !isAlliance}
+            onClick={() => setWhLight(null)}
+            className="text-stone-400 hover:text-stone-100 disabled:opacity-20 disabled:cursor-default"
+          >
+            <span className="pi pi-replay text-xs" />
+          </button>
+        </div>
         {/* 21 Dec 2026 (trial setting, orange like the other trial settings) */}
         <div className="flex items-center gap-x-4 gap-y-1">
           <label
             className="flex flex-1 items-center gap-2 text-sm text-orange-400 whitespace-nowrap cursor-pointer"
-            title="Trial. Makes your computer work less while the region map moves. The map may look slightly soft until it stops. Not ticked: the way it was before."
+            title={
+              'While a region map moves, zooms or changes region, your computer moves a finished picture of it instead of drawing it again at every step. The map can look slightly soft until it stops.\n\nLeave it ticked: it is better on every computer, except perhaps an old laptop with no graphics card. If your map moves worse with it ticked, untick it: the map then moves the way it did before.\n\nIt is still here as a trial, until enough people have used it.'
+            }
           >
             <input
               type="checkbox"
@@ -458,21 +481,6 @@ export const AppearanceSettings = () => {
           >
             <span className="pi pi-replay text-xs" />
           </button>
-        </div>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-          <label
-            className="flex items-center gap-2 text-sm text-stone-300 whitespace-nowrap cursor-pointer"
-            title="Shows Metaliminal storms on both maps. Electrical storms stop all cloaking. From EVE Scout, checked every 10 minutes."
-          >
-            <input
-              type="checkbox"
-              checked={stormsOn}
-              disabled={!isAlliance}
-              onChange={e => setStorms(e.target.checked)}
-              className="w-4 h-4 accent-sky-500 cursor-pointer disabled:cursor-not-allowed"
-            />
-            Show storms
-          </label>
         </div>
       </div>
 

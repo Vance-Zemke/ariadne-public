@@ -9,6 +9,7 @@ import { getSystemStaticInfo } from '@/hooks/Mapper/mapRootProvider/hooks/useLoa
 import { AvailableThemes } from '@/hooks/Mapper/mapRootProvider/types.ts';
 import { getRouteActions, useRouteDest } from './allianceRoute';
 import { KspaceData, kspaceDataNow, loadKspaceData } from './allianceKspaceData';
+import { routePilotOf } from './AllianceRouteList';
 import classes from './AllianceRegionMap.module.scss';
 
 // 8 Dec 2026 (his wish): a coloured no-entry sign (red circle, white bar) for everything about "Avoid system"
@@ -65,6 +66,16 @@ export const useAllianceAvoid = () => {
   // the menu row for a system: only while a route is shown, as an avoid lasts for this route only
   const rd = useRouteDest();
   const hasRoute = !!rd && !rd.arrived;
+  // 28 Dec 2026 (his bug): the two ends of the route can't be avoided - its destination (there would be no route)
+  // and the system the route's character is in
+  const {
+    data: { characters, userCharacters, mainCharacterEveId },
+  } = useMapRootState();
+  const startId = useMemo(() => {
+    const c = rd ? routePilotOf(rd, characters, userCharacters, mainCharacterEveId) : null;
+    const at = c?.online ? c.location?.solar_system_id : null;
+    return at == null ? '' : String(at);
+  }, [rd, characters, userCharacters, mainCharacterEveId]);
   const dark = useMapRootState().storedSettings.interfaceSettings.theme === AvailableThemes.allianceDark;
   const avoidClass = dark ? classes.MenuAvoidDark : classes.MenuAvoidLight;
   const row = useCallback(
@@ -81,11 +92,21 @@ export const useAllianceAvoid = () => {
             className: avoidClass,
             icon: <NoEntryIcon size={15} className="p-menuitem-icon" />,
             command: () => toggle(systemId),
-            visible: hasRoute,
+            visible: hasRoute && String(systemId) !== String(rd?.dest) && String(systemId) !== startId,
           },
-    [set, toggle, hasRoute, avoidClass],
+    [set, toggle, hasRoute, avoidClass, rd?.dest, startId],
   );
-  return { ids, set, toggle, row, clear };
+  // 28 Dec 2026 (his wish): "Clear route" with the other route rows, while a route is shown
+  const clearRow = useCallback(
+    (): MenuItem => ({
+      label: 'Clear route',
+      icon: PrimeIcons.TIMES,
+      command: () => getRouteActions()?.clearRoute(),
+      visible: !!rd,
+    }),
+    [rd],
+  );
+  return { ids, set, toggle, row, clear, clearRow };
 };
 
 // 8 Dec 2026: mounted ONCE (in the route list hook): no route, a finished route, or a route to another destination

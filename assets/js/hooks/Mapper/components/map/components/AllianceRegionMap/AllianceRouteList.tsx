@@ -1458,6 +1458,7 @@ export const useAllianceRouteList = ({
       planRoute,
       setRouteNow,
       redoRoute,
+      clearRoute: () => (routeDest?.arrived ? clearRouteDest() : void clearRoute()),
       nextStop,
       stopFront,
       stopBest: sys => void stopBest(sys),

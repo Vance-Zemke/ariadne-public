@@ -8,6 +8,57 @@ export type AllianceChangeDay = { date: string; changes: AllianceChange[] };
 
 export const ALLIANCE_CHANGELOG: AllianceChangeDay[] = [
   {
+    date: '29 Dec 2026',
+    changes: [
+      {
+        title: 'Map settings: the two trial tick boxes have a block of their own',
+        text: '"Lighter movement on wormhole map (trial)" and "Move region map as a picture (trial)" are now together at the bottom of Map settings, Appearance, under "Lighter on your computer (trial)". Hold the mouse on one to read what it does and when to leave it ticked. Both are ticked from the start.',
+      },
+      {
+        title: 'Region maps: a shorter pause when the region changes, and less work while it zooms',
+        text: 'When you click a neighbour system and the region map changes region, the new region is now drawn once and then moved as a picture while it zooms out, and the old region is drawn again only once while it zooms in. The pause in between is shorter. The picture looks slightly soft while it moves and is sharp when it stops. This only applies while "Move region map as a picture (trial)" is ticked in Map settings, Appearance, "Region map".',
+      },
+      {
+        title: 'Connection lifetime: a mistaken change can be undone properly',
+        text: 'In the right-click menu of a wormhole connection, clicking the lifetime that is already highlighted no longer takes the lifetime off. If you change a lifetime by mistake, click "Undo" on the wormhole map (or click the earlier lifetime again): the earlier lifetime comes back with its old countdown, not a fresh one.',
+      },
+    ],
+  },
+  {
+    date: '28 Dec 2026',
+    changes: [
+      {
+        title: 'Routes: "Clear route" in the right-click menu',
+        text: 'While a route is shown, the right-click menu of a system on both maps has a "Clear route" row, under the other route rows. It does the same as the clear button on the route list.',
+      },
+      {
+        title: 'Routes: the two ends of a route can no longer be avoided',
+        text: '"Avoid system (this route only)" is no longer offered on the system the route goes to, or on the system the route\'s character is in.',
+      },
+    ],
+  },
+  {
+    date: '27 Dec 2026',
+    changes: [
+      {
+        title: 'A little less memory in every tab',
+        text: 'Ariadne now takes about 7 MB less memory in each browser tab it is open in. Nothing on the map changes.',
+      },
+      {
+        title: 'No more blue highlight when you drag across the top bar or buttons',
+        text: 'Pressing the mouse and dragging across the top bar, the portraits, buttons or tick box words no longer highlights their words in blue. A green "T" on a portrait used to look white while it was highlighted. Text in typing boxes can still be highlighted and copied.',
+      },
+      {
+        title: '"Looking for": every connection of the Home is counted',
+        text: "The Home's connections that are not one of its statics (a wandering wormhole, or another system's static into the Home) used to be left out, with everything behind them. They are now in the window as a third picture, \"Other connections from Home\", and their statics nobody has scanned are dashed systems on the map like the rest. The \"Best to roll\" lines are still about the Home's statics only. When the Home has two connections that could be the same static, each has a \"?\" on it: right-click it to say which one is the static.",
+      },
+      {
+        title: '"Looking for": a "Reset" button, and the Home is remembered',
+        text: 'The "Reset" button on the top line of the window puts Class, With a static to, Effect and Shattered back to "Don\'t care" (the Home stays). On a map with more than one Home the window now opens on the Home you picked last time, remembered by your browser. The small menu of a "?" now closes when you click anywhere else.',
+      },
+    ],
+  },
+  {
     date: '26 Dec 2026',
     changes: [
       {
