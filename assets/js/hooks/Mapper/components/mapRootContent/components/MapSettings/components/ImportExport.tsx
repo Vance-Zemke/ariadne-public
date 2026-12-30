@@ -18,6 +18,35 @@ type PendingImport = {
   systems: number;
   connections: number;
   signatures: number;
+  leftOut: number;
+};
+
+// Alliance Map: a system of the file with no connection in the file is left out, unless it is locked
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const alLeaveOutLoose = (doc: any) => {
+  if (!doc || !Array.isArray(doc.systems) || !Array.isArray(doc.connections)) {
+    return doc;
+  }
+
+  const joined = new Set<string>();
+  for (const c of doc.connections) {
+    joined.add(String(c?.source));
+    joined.add(String(c?.target));
+  }
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const systems = doc.systems.filter((s: any) => s?.locked === true || joined.has(String(s?.solar_system_id)));
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const kept = new Set<string>(systems.map((s: any) => String(s?.solar_system_id)));
+
+  return {
+    ...doc,
+    systems,
+    signatures: Array.isArray(doc.signatures)
+      ? // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        doc.signatures.filter((g: any) => kept.has(String(g?.solar_system_id)))
+      : doc.signatures,
+  };
 };
 
 export const ImportExport = () => {
@@ -30,6 +59,11 @@ export const ImportExport = () => {
   const toast = useRef<Toast | null>(null);
   const [mapDataBusy, setMapDataBusy] = useState(false);
   const [includeSignatures, setIncludeSignatures] = useState(true);
+  // Alliance Map: "Replace what is on this map"
+  const [replaceMap, setReplaceMap] = useState(false);
+  const [skipLoose, setSkipLoose] = useState(true);
+  // Alliance Map: what the last import did, as a line that stays in the tab
+  const [importNote, setImportNote] = useState<{ ok: boolean; text: string } | null>(null);
   const [pendingImport, setPendingImport] = useState<PendingImport | null>(null);
 
   const handleImportFromClipboard = useCallback(async () => {
@@ -214,14 +248,20 @@ export const ImportExport = () => {
       return;
     }
 
+    const inFile = Array.isArray(parsed?.systems) ? parsed.systems.length : 0;
+    if (skipLoose) {
+      parsed = alLeaveOutLoose(parsed);
+    }
+
     // the map is shared and an import cannot be undone, so the counts get confirmed first
     setPendingImport({
       document: parsed,
+      leftOut: inFile - (Array.isArray(parsed?.systems) ? parsed.systems.length : 0),
       systems: Array.isArray(parsed?.systems) ? parsed.systems.length : 0,
       connections: Array.isArray(parsed?.connections) ? parsed.connections.length : 0,
       signatures: Array.isArray(parsed?.signatures) ? parsed.signatures.length : 0,
     });
-  }, []);
+  }, [skipLoose]);
 
   const handleConfirmImport = useCallback(async () => {
     if (!pendingImport) {
@@ -232,12 +272,13 @@ export const ImportExport = () => {
 
     setPendingImport(null);
     setMapDataBusy(true);
+    setImportNote({ ok: true, text: 'Importing...' });
 
     try {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const res: any = await outCommand({
         type: OutCommand.importMapData,
-        data: { data: document, include_signatures: includeSignatures },
+        data: { data: document, include_signatures: includeSignatures, replace: replaceMap },
       });
 
       if (!res?.result) {
@@ -246,17 +287,24 @@ export const ImportExport = () => {
 
       const { systems, connections, signatures } = res.result;
 
-      toast.current?.show({
-        severity: 'success',
-        summary: 'Import map',
-        detail:
-          systems + connections + signatures === 0
-            ? 'Everything in that file was already on the map - nothing was added.'
-            : `Added ${systems} systems, ${connections} connections, ${signatures} signatures.`,
-        life: 4000,
-      });
+      if (replaceMap && !res.replaced) {
+        const detail = `The map was NOT replaced: that needs the rights to delete and lock systems, and a file with systems in it. Added ${systems} systems, ${connections} connections, ${signatures} signatures.`;
+        setImportNote({ ok: false, text: `Import done. ${detail}` });
+        toast.current?.show({ severity: 'warn', summary: 'Import map', detail, life: 9000 });
+        return;
+      }
+
+      // a replace only touches what differs, so the numbers shown are what the file holds
+      const detail = res.replaced
+        ? `The map now holds what the file holds: ${pendingImport.systems} systems, ${pendingImport.connections} connections, ${includeSignatures ? pendingImport.signatures : 0} signatures.`
+        : systems + connections + signatures === 0
+          ? 'Everything in that file was already on the map - nothing was added.'
+          : `Added ${systems} systems, ${connections} connections, ${signatures} signatures.`;
+      setImportNote({ ok: true, text: `Import done. ${detail}` });
+      toast.current?.show({ severity: 'success', summary: 'Import map', detail, life: 4000 });
     } catch (error) {
       console.error('Import map data Error: ', error);
+      setImportNote({ ok: false, text: 'The import failed.' });
 
       toast.current?.show({
         severity: 'error',
@@ -267,7 +315,7 @@ export const ImportExport = () => {
     } finally {
       setMapDataBusy(false);
     }
-  }, [includeSignatures, outCommand, pendingImport]);
+  }, [includeSignatures, outCommand, pendingImport, replaceMap]);
 
   const importItems = useMemo(
     () => [
@@ -355,10 +403,40 @@ export const ImportExport = () => {
           onChange={e => setIncludeSignatures(!!e.checked)}
         />
 
+        <div
+          data-al-tip={
+            "For an import. The map becomes the same as the file.\n\nSystems, connections and signatures that are not in the file are removed. A Home and its Home Name stay.\n\nBubbles, flags and '?' answers on a connection that changes are lost."
+          }
+        >
+          <WdCheckbox
+            label="Replace what is on this map"
+            value={replaceMap}
+            onChange={e => setReplaceMap(!!e.checked)}
+          />
+        </div>
+
+        <div
+          data-al-tip={
+            'For an import. A system of the file that has no connection is not put on the map.\n\nA locked system is always put on the map.'
+          }
+        >
+          <WdCheckbox
+            label="Leave out systems with no connection (except locked systems)"
+            value={skipLoose}
+            onChange={e => setSkipLoose(!!e.checked)}
+          />
+        </div>
+
         <span className="text-stone-500 text-[12px]">
           *Map contents - systems, connections and signatures - as a file. Import adds what is missing, systems already
           on the map are left untouched.
         </span>
+
+        {importNote && (
+          <span className={importNote.ok ? 'text-[13px] text-green-400' : 'text-[13px] text-red-400'}>
+            {importNote.text}
+          </span>
+        )}
       </div>
 
       <Dialog
@@ -369,20 +447,42 @@ export const ImportExport = () => {
         onHide={() => setPendingImport(null)}
       >
         <div className="flex flex-col gap-3">
-          <span className="text-stone-200 text-[13px]">
+          {replaceMap && (
+            <span className="text-[13px] text-red-400">
+              &quot;Replace what is on this map&quot; is ticked. Everything on <b>{map_slug ?? 'this map'}</b> that is
+              not in the file is removed, for everyone on the map: systems, connections
+              {includeSignatures ? ', signatures' : ''}, and the bubbles, flags and &quot;?&quot; answers on connections
+              that change. Then the file&apos;s {pendingImport?.systems} systems, {pendingImport?.connections}{' '}
+              connections and {includeSignatures ? pendingImport?.signatures : 0} signatures are put on the map. A Home
+              and its Home Name stay. This cannot be undone.
+            </span>
+          )}
+          <span className={replaceMap ? 'hidden' : 'text-stone-200 text-[13px]'}>
             This adds up to {pendingImport?.systems} systems, {pendingImport?.connections} connections and{' '}
             {includeSignatures ? pendingImport?.signatures : 0} signatures to <b>{map_slug ?? 'this map'}</b>, for
             everyone on the map. Systems already there are left alone, and an import cannot be undone.
           </span>
 
+          {!!pendingImport?.leftOut && (
+            <span className="text-stone-400 text-[13px]">
+              Left out: {pendingImport.leftOut} systems of the file that have no connection.
+            </span>
+          )}
+
           <div className="flex justify-end gap-2">
             <WdButton size="small" outlined label="Cancel" onClick={() => setPendingImport(null)} />
-            <WdButton size="small" severity="warning" label="Import" onClick={handleConfirmImport} />
+            <WdButton
+              size="small"
+              severity={replaceMap ? 'danger' : 'warning'}
+              label="Import"
+              onClick={handleConfirmImport}
+            />
           </div>
         </div>
       </Dialog>
 
-      <Toast ref={toast} />
+      {/* Alliance Map: inside the settings window the message was cut off and never seen */}
+      <Toast ref={toast} appendTo={document.body} />
     </div>
   );
 };

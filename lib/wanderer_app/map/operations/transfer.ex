@@ -62,6 +62,9 @@ defmodule WandererApp.Map.Operations.Transfer do
 
   Options:
   - `:include_signatures` - import system signatures (default: true)
+  - `:replace` - Alliance Map: make the map the same as the document (default: false). Systems,
+    connections and signatures that the document does not have are removed first, and a system
+    that stays takes the document's position and attributes. A Home mark and Home Name stay.
   """
   @spec import(binary(), map(), binary(), binary() | nil, keyword()) ::
           {:ok, stats()} | {:error, term()}
@@ -74,12 +77,17 @@ defmodule WandererApp.Map.Operations.Transfer do
     connections = Map.get(data, "connections", [])
     signatures = if include_signatures, do: Map.get(data, "signatures", []), else: []
 
+    # Alliance Map: "Replace what is on this map"
+    replace =
+      Keyword.get(opts, :replace, false) and
+        al_replace_clear(map_id, systems, connections, signatures, include_signatures, user_id, character_id)
+
     existing_ids = existing_solar_system_ids(map_id)
 
     imported_systems =
       systems
       |> Enum.filter(&is_map/1)
-      |> Enum.map(&import_system(map_id, &1, user_id, character_id, existing_ids))
+      |> Enum.map(&import_system(map_id, &1, user_id, character_id, existing_ids, replace))
       |> Enum.count(& &1)
 
     imported_connections = import_connections(map_id, connections, user_id, character_id)
@@ -175,7 +183,27 @@ defmodule WandererApp.Map.Operations.Transfer do
     end
   end
 
-  defp import_system(map_id, system, user_id, character_id, existing_ids) do
+  # Alliance Map: with "Replace what is on this map" every system of the document takes the
+  # document's position and attributes, whether it was on the map or not
+  defp import_system(map_id, system, user_id, character_id, _existing_ids, true) do
+    with {:ok, solar_system_id} <- parse_solar_system_id(system["solar_system_id"]),
+         :ok <-
+           Server.add_system(
+             map_id,
+             %{solar_system_id: solar_system_id, coordinates: position(system["position"])},
+             user_id,
+             character_id
+           ) do
+      al_replace_system(map_id, solar_system_id, system)
+      true
+    else
+      error ->
+        Logger.warning("[Transfer] skipped system #{inspect(system)}: #{inspect(error)}")
+        false
+    end
+  end
+
+  defp import_system(map_id, system, user_id, character_id, existing_ids, _replace) do
     with {:ok, solar_system_id} <- parse_solar_system_id(system["solar_system_id"]),
          :ok <-
            Server.add_system(
@@ -220,6 +248,202 @@ defmodule WandererApp.Map.Operations.Transfer do
     end)
   end
 
+  # -- Alliance Map: "Replace what is on this map" --------------------------------------------
+  #
+  # Only what differs from the document is touched: every change is sent to every open map, and a
+  # few hundred of them at once keep the browsers busy for many seconds.
+
+  # Takes off the map what the document does not have. Returns false, and touches nothing, when
+  # the document names no system at all: an empty or wrong file must never empty a map.
+  defp al_replace_clear(map_id, systems, connections, signatures, include_signatures, user_id, character_id) do
+    file_ids = systems |> al_solar_system_ids() |> MapSet.new()
+
+    if MapSet.size(file_ids) == 0 do
+      false
+    else
+      visible =
+        case WandererApp.MapSystemRepo.get_visible_by_map(map_id) do
+          {:ok, list} -> list
+          _ -> []
+        end
+
+      al_remove_connections(map_id, connections)
+
+      if include_signatures do
+        wanted = al_signature_ids(signatures)
+
+        Enum.each(visible, fn system ->
+          keep =
+            if MapSet.member?(file_ids, system.solar_system_id),
+              do: Map.get(wanted, system.solar_system_id, MapSet.new()),
+              else: MapSet.new()
+
+          al_remove_signatures(map_id, system, keep)
+        end)
+      end
+
+      gone = Enum.reject(visible, &MapSet.member?(file_ids, &1.solar_system_id))
+
+      # a locked system is not deleted by the map server, so the lock comes off first
+      gone
+      |> Enum.filter(& &1.locked)
+      |> Enum.each(&Server.update_system_locked(map_id, %{solar_system_id: &1.solar_system_id, locked: false}))
+
+      Server.delete_systems(map_id, Enum.map(gone, & &1.solar_system_id), user_id, character_id)
+
+      Logger.info("[Transfer] replace: removed #{length(gone)} systems from map #{map_id}")
+      true
+    end
+  end
+
+  defp al_solar_system_ids(list) do
+    list
+    |> Enum.filter(&is_map/1)
+    |> Enum.flat_map(fn item ->
+      case parse_solar_system_id(item["solar_system_id"]) do
+        {:ok, id} -> [id]
+        _ -> []
+      end
+    end)
+  end
+
+  # solar system id => the signature ids the document has for it
+  defp al_signature_ids(signatures) do
+    signatures
+    |> Enum.filter(&is_map/1)
+    |> Enum.reduce(%{}, fn signature, acc ->
+      case parse_solar_system_id(signature["solar_system_id"]) do
+        {:ok, id} -> Map.update(acc, id, MapSet.new([to_string(signature["eve_id"])]), &MapSet.put(&1, to_string(signature["eve_id"])))
+        _ -> acc
+      end
+    end)
+  end
+
+  @al_connection_keys [
+    {"type", :type},
+    {"mass_status", :mass_status},
+    {"time_status", :time_status},
+    {"ship_size_type", :ship_size_type},
+    {"wormhole_type", :wormhole_type},
+    {"locked", :locked}
+  ]
+
+  # A connection the document also has, with the same values, stays as it is. Any other one is
+  # removed; the document's version of it is added afterwards with the rest.
+  defp al_remove_connections(map_id, connections) do
+    in_file =
+      connections
+      |> Enum.filter(&is_map/1)
+      |> Map.new(&{connection_pair(&1["source"], &1["target"]), &1})
+
+    case WandererApp.MapConnectionRepo.get_by_map(map_id) do
+      {:ok, on_map} ->
+        Enum.each(on_map, fn connection ->
+          file = Map.get(in_file, connection_pair(connection.solar_system_source, connection.solar_system_target))
+
+          unless al_same_connection?(connection, file) do
+            Server.delete_connection(map_id, %{
+              solar_system_source_id: connection.solar_system_source,
+              solar_system_target_id: connection.solar_system_target
+            })
+          end
+        end)
+
+      _ ->
+        :ok
+    end
+  end
+
+  defp al_same_connection?(_connection, nil), do: false
+
+  defp al_same_connection?(connection, file) do
+    Enum.all?(@al_connection_keys, fn {key, attribute} ->
+      value = Map.get(file, key)
+      is_nil(value) or value == Map.get(connection, attribute) or (value == false and is_nil(Map.get(connection, attribute)))
+    end)
+  end
+
+  # removes the signatures of a system that are not in `keep`
+  defp al_remove_signatures(map_id, system, keep) do
+    case MapSystemSignature.by_system_id_all(system.id) do
+      {:ok, [_ | _] = signatures} ->
+        extra = Enum.reject(signatures, &MapSet.member?(keep, to_string(&1.eve_id)))
+
+        Enum.each(extra, fn signature ->
+          try do
+            MapSystemSignature.destroy!(signature)
+          rescue
+            e -> Logger.warning("[Transfer] replace: signature not removed: #{inspect(e)}")
+          end
+        end)
+
+        if extra != [] do
+          if Enum.any?(extra, &(to_string(&1.eve_id) == to_string(system.linked_sig_eve_id))) do
+            Server.update_system_linked_sig_eve_id(map_id, %{
+              solar_system_id: system.solar_system_id,
+              linked_sig_eve_id: nil
+            })
+          end
+
+          Server.Impl.broadcast!(map_id, :signatures_updated, system.solar_system_id)
+        end
+
+      _ ->
+        :ok
+    end
+  end
+
+  # An attribute is written when the document's value differs from the map's, an empty one too:
+  # what the map had and the document does not have must go. The Home mark and Home Name are the
+  # map's own and stay.
+  defp al_replace_system(map_id, solar_system_id, system) do
+    current =
+      case WandererApp.MapSystemRepo.get_by_map_and_solar_system_id(map_id, solar_system_id) do
+        {:ok, %{} = row} -> row
+        _ -> %{}
+      end
+
+    case position(system["position"]) do
+      %{"x" => x, "y" => y} ->
+        if Map.get(current, :position_x) != x or Map.get(current, :position_y) != y do
+          Server.update_system_position(map_id, %{solar_system_id: solar_system_id, position_x: x, position_y: y})
+        end
+
+      _ ->
+        :ok
+    end
+
+    case system["name"] do
+      name when is_binary(name) and name != "" ->
+        if Map.get(current, :name) != name,
+          do: Server.update_system_name(map_id, %{solar_system_id: solar_system_id, name: name})
+
+      _ ->
+        :ok
+    end
+
+    labels = WandererApp.Server.AllianceHome.keep(Map.get(current, :labels), al_text(system["labels"]))
+    status = if is_integer(system["status"]), do: system["status"], else: 0
+
+    [
+      {:update_system_custom_name, :custom_name, al_text(system["custom_name"]), al_text(Map.get(current, :custom_name))},
+      {:update_system_description, :description, al_text(system["description"]), al_text(Map.get(current, :description))},
+      {:update_system_labels, :labels, labels, Map.get(current, :labels)},
+      {:update_system_status, :status, status, Map.get(current, :status) || 0},
+      {:update_system_tag, :tag, al_text(system["tag"]), al_text(Map.get(current, :tag))},
+      {:update_system_temporary_name, :temporary_name, al_text(system["temporary_name"]),
+       al_text(Map.get(current, :temporary_name))},
+      {:update_system_locked, :locked, system["locked"] == true, Map.get(current, :locked) == true}
+    ]
+    |> Enum.each(fn {fun, attribute, value, now} ->
+      if value != now,
+        do: apply(Server, fun, [map_id, %{:solar_system_id => solar_system_id, attribute => value}])
+    end)
+  end
+
+  defp al_text(value) when is_binary(value) and value != "", do: value
+  defp al_text(_value), do: nil
+
   defp import_connections(map_id, connections, user_id, character_id) do
     existing_pairs = existing_connection_pairs(map_id)
 
@@ -240,6 +464,8 @@ defmodule WandererApp.Map.Operations.Transfer do
               "locked"
             ])
             |> Map.merge(%{"source" => to_string(source), "target" => to_string(target)})
+            # Alliance Map: an import never opens the "Select signature to link" window
+            |> Map.put("al_quiet", true)
           ]
         else
           _ -> []

@@ -4,6 +4,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AllianceSoundToggle } from './AllianceSoundToggle';
+import { AllianceUpdateBar } from './AllianceUpdateBar';
 import { useMapRootState } from '@/hooks/Mapper/mapRootProvider';
 import { AvailableThemes } from '@/hooks/Mapper/mapRootProvider/types.ts';
 import { ARIADNE_VERSION } from './allianceVersion.ts';
@@ -82,6 +83,10 @@ export const AllianceVersionTag = () => {
     >
       <span>Ariadne version:</span>
       <span style={{ fontSize: 9 }}>{shortVersion}</span>
+      {textW > 0 && (
+        // 30 Dec 2026: "Ariadne has been updated", just right of the Sounds button, only when there is a newer version
+        <AllianceUpdateBar top={at.top} height={at.height} fallbackLeft={at.left + textW + 120} />
+      )}
       {textW > 0 &&
         createPortal(
           <AllianceSoundToggle

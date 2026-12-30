@@ -8,6 +8,19 @@ export type AllianceChangeDay = { date: string; changes: AllianceChange[] };
 
 export const ALLIANCE_CHANGELOG: AllianceChangeDay[] = [
   {
+    date: '30 Dec 2026',
+    changes: [
+      {
+        title: 'Import map: "Replace what is on this map"',
+        text: 'Map settings, Import/Export has two new tick boxes for "Import map". With "Replace what is on this map" ticked, the map becomes the same as the file: systems, connections and signatures that are not in the file are removed, and a system that stays takes the place, name, labels, tag, status and lock of the file. A Home and its Home Name stay. Only what differs is touched, so a connection that is the same keeps its bubble and flag. With "Leave out systems with no connection (except locked systems)" ticked (it is from the start), loose systems of the file are not put on the map. Also: an import no longer opens the "Select signature to link" window, and when it is done a green line in the tab says what it did.',
+      },
+      {
+        title: 'A box tells you when Ariadne has been updated',
+        text: 'A map left open keeps running the version it was opened with until you refresh the page. Now, when the server has a newer version (for example after an update and a restart), an orange box appears on the top bar, just right of the "Sounds" button: "Ariadne has been updated. Refresh this page (F5) to get the new version." Click "Refresh now" when it suits you. The map checks every 2 minutes, and when you come back to its tab. It never refreshes by itself.',
+      },
+    ],
+  },
+  {
     date: '29 Dec 2026',
     changes: [
       {
@@ -50,7 +63,7 @@ export const ALLIANCE_CHANGELOG: AllianceChangeDay[] = [
       },
       {
         title: '"Looking for": every connection of the Home is counted',
-        text: "The Home's connections that are not one of its statics (a wandering wormhole, or another system's static into the Home) used to be left out, with everything behind them. They are now in the window as a third picture, \"Other connections from Home\", and their statics nobody has scanned are dashed systems on the map like the rest. The \"Best to roll\" lines are still about the Home's statics only. When the Home has two connections that could be the same static, each has a \"?\" on it: right-click it to say which one is the static.",
+        text: 'The Home\'s connections that are not one of its statics (a wandering wormhole, or another system\'s static into the Home) used to be left out, with everything behind them. They are now in the window as a third picture, "Other connections from Home", and their statics nobody has scanned are dashed systems on the map like the rest. The "Best to roll" lines are still about the Home\'s statics only. When the Home has two connections that could be the same static, each has a "?" on it: right-click it to say which one is the static.',
       },
       {
         title: '"Looking for": a "Reset" button, and the Home is remembered',

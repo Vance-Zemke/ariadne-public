@@ -240,22 +240,29 @@ defmodule WandererAppWeb.MapCoreEventHandler do
             current_user: %{id: current_user_id},
             has_tracked_characters?: true,
             main_character_id: main_character_id,
-            user_permissions: %{add_system: true}
+            user_permissions: %{add_system: true} = user_permissions
           }
         } = socket
       )
       when not is_nil(main_character_id) do
     include_signatures = Map.get(params, "include_signatures", true)
 
+    # Alliance Map: "Replace what is on this map" removes things, so it also needs the rights
+    # to delete and to lock systems. Without them the import only adds, as before.
+    replace =
+      Map.get(params, "replace") == true and Map.get(user_permissions, :delete_system) == true and
+        Map.get(user_permissions, :lock_system) == true
+
     case WandererApp.Map.Operations.Transfer.import(
            map_id,
            data,
            current_user_id,
            main_character_id,
-           include_signatures: include_signatures
+           include_signatures: include_signatures,
+           replace: replace
          ) do
       {:ok, stats} ->
-        {:reply, %{result: stats}, socket}
+        {:reply, %{result: stats, replaced: replace}, socket}
 
       {:error, {:unsupported_version, version}} ->
         {:reply, %{error: "Unsupported export version: #{version}"}, socket}
